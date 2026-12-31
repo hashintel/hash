@@ -11,6 +11,10 @@ import { use } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { EditorContext } from "../../../../react/state/editor-context";
+import {
+  createWindowFrames,
+  WindowFramesContext,
+} from "../../shared/window-frames";
 import { WindowBar, WindowFrame } from "../shared/window-frame";
 import { EditorWindows } from "./editor-windows";
 import { WindowsEditor } from "./editor-windows.test-helpers";
@@ -303,6 +307,29 @@ describe("a window that closes where windows fly", () => {
 
     expect(frameOf("experiment:a")).toBeNull();
     expect(frameOf("experiment:b")).not.toBeNull();
+  });
+
+  test("counts among the windows of the editor until it closes, not until it is gone", () => {
+    const windows = createWindowFrames();
+    const listener = vi.fn();
+    windows.subscribe(listener);
+    render(
+      <WindowFramesContext value={windows}>
+        <WindowsEditor initial={[experiment("a")]}>
+          <EditorWindows kinds={kinds} />
+        </WindowsEditor>
+      </WindowFramesContext>,
+    );
+    const close = screen.getByRole("button", { name: "Close window" });
+    expect(windows.contains(close)).toBe(true);
+    expect(windows.boxes()).toHaveLength(1);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(close);
+    expect(frameOf("experiment:a")).not.toBeNull();
+    expect(windows.contains(close)).toBe(false);
+    expect(windows.boxes()).toEqual([]);
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 
   test("is open again when it reopens on its way back", () => {

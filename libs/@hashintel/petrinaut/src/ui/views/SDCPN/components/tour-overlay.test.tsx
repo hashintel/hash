@@ -18,6 +18,10 @@ import { isFloatingKey } from "../../../shared/floating-keys";
 import { TourCardHostContext } from "../../../tour/tour-card-host";
 import { createTourPlayer, type TourPlayer } from "../../../tour/tour-player";
 import { TourPlayerContext } from "../../../tour/tour-player-context";
+import {
+  createWindowFrames,
+  WindowFramesContext,
+} from "../../shared/window-frames";
 import { TourOverlay } from "./tour-overlay";
 
 afterEach(cleanup);
@@ -177,6 +181,30 @@ it("keeps the keys pressed on it from the shortcuts of the canvas", () => {
   window.removeEventListener("keydown", onKeyDown);
 
   expect(pressed).toEqual([true, false]);
+});
+
+it("ends on Escape in a window too, but not in one of its fields", () => {
+  const windows = createWindowFrames();
+  render(
+    <WindowFramesContext value={windows}>
+      <Canvas />
+      <section ref={(frame) => (frame ? windows.register(frame) : undefined)}>
+        <button type="button">Chart options</button>
+        <input aria-label="Name" />
+      </section>
+    </WindowFramesContext>,
+  );
+  act(() => {
+    tours.start({ title: "SIR", steps });
+  });
+  const control = screen.getByText("Chart options");
+
+  fireEvent.keyDown(control, { key: "ArrowRight" });
+  expect(screen.queryByText("1 of 2")).not.toBeNull();
+  fireEvent.keyDown(screen.getByLabelText("Name"), { key: "Escape" });
+  expect(screen.queryByRole("dialog")).not.toBeNull();
+  fireEvent.keyDown(control, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("stands in the element the editor gives it, and answers its keys there", () => {

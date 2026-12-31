@@ -13,27 +13,36 @@ import {
   sameInsets,
 } from "../../../shared/use-canvas-insets";
 import { TourPlayerContext } from "../../../tour/tour-player-context";
+import { WindowFramesContext } from "../../shared/window-frames";
 import { nodesShowing } from "../canvas-scene";
 import {
-  clearanceOf,
+  clearAreaOf,
   fitSceneViewport,
   fitViewportToBounds,
+  insetsAround,
   revealBounds,
+  type ScreenArea,
 } from "../canvas-viewport";
 
 import type { TourStep } from "../../../tour/tour-player";
 import type { CanvasController, CanvasViewport } from "../canvas-renderer";
 import type { CanvasScene } from "../canvas-scene";
 
-/**
- * The clearance of the objects of a step: room for the card of the tour under
- * them, up to a third of the height the panels leave.
- */
-const stepClearanceOf = (insets: CanvasInsets, { height }: Size) => {
-  const { top = 0, bottom = 0, ...sides } = clearanceOf(insets);
-  const cardRoom = Math.min(180, Math.max(0, height - top - bottom) / 3);
+/** What the card of the tour takes beside the objects, with the gap between them. */
+const cardRoom = { width: 320, height: 180 };
 
-  return { ...sides, top, bottom: bottom + cardRoom };
+/**
+ * The part of the clear area left for the objects of a step: over the card of
+ * the tour, or to the left of it where the area is too low for both.
+ */
+const areaBesideCard = (area: ScreenArea): ScreenArea => {
+  const width = area.right - area.left;
+  const height = Math.max(0, area.bottom - area.top);
+  const isLow = height < 330 && width >= 2 * cardRoom.width;
+
+  return isLow
+    ? { ...area, right: area.right - cardRoom.width }
+    : { ...area, bottom: area.bottom - Math.min(cardRoom.height, height / 3) };
 };
 
 /** The kinds of object the canvas draws. An object of another kind has no node to bring into view. */
@@ -54,24 +63,29 @@ const isSameViewport = (a: CanvasViewport, b: CanvasViewport) =>
  * Brings the objects of each step of a tour into view.
  *
  * The camera pans as little as it can, zooms out only for objects that do not
- * fit, and shows the whole net for a step without objects. When the tour ends
- * the camera goes back to where the tour found it, unless the person has moved
- * it since the last step.
+ * fit, and shows the whole net for a step without objects. It keeps them clear
+ * of the panels and of the windows, as far as those leave room. When the tour
+ * ends the camera goes back to where the tour found it, unless the person has
+ * moved it since the last step.
  */
 export const useTourCamera = ({
   controller,
   scene,
+  canvas,
   containerSize,
   insets,
   minZoom,
 }: {
   controller: CanvasController;
   scene: CanvasScene;
+  /** The element the scene is drawn in, for where the windows are over it. */
+  canvas: () => Element | null;
   containerSize: Size;
   insets: () => CanvasInsets;
   minZoom: number;
 }) => {
   const tours = use(TourPlayerContext);
+  const windows = use(WindowFramesContext);
   const { activeComponentId } = use(ActiveNetContext);
   /** Where the tour found the camera, and where it last sent it. */
   const borrowedRef = useRef<{
@@ -83,7 +97,13 @@ export const useTourCamera = ({
     { items }: TourStep,
     viewport: CanvasViewport,
   ): CanvasViewport | null => {
-    const clearance = stepClearanceOf(insets(), containerSize);
+    const { x = 0, y = 0 } = canvas()?.getBoundingClientRect() ?? {};
+    const clearArea = clearAreaOf(
+      { x, y, ...containerSize },
+      insets(),
+      windows.boxes(),
+    );
+    const clearance = insetsAround(areaBesideCard(clearArea), containerSize);
     if (items.length === 0) {
       return fitSceneViewport(
         getBoundsOfCenteredBoxes(scene.nodes),
@@ -156,13 +176,15 @@ export const useTourCamera = ({
     return tours.running.subscribe(() => follow());
   }, [tours, activeComponentId]);
 
-  // A panel that slides or is dragged during a step: a tour can start while
-  // the Properties panel still closes. A camera the person moved stays.
-  const followPanels = useEffectEvent(() => {
+  // A panel that slides or is dragged during a step, or a window that opens or
+  // closes: a tour can start while the Properties panel still closes, and its
+  // plugin can open a window beside a step. A camera the person moved stays.
+  const followCover = useEffectEvent(() => {
     const borrowed = borrowedRef.current;
     if (borrowed && isSameViewport(controller.getRestViewport(), borrowed.to)) {
       follow();
     }
   });
-  useEffect(() => watch(insets, () => followPanels(), sameInsets), [insets]);
+  useEffect(() => watch(insets, () => followCover(), sameInsets), [insets]);
+  useEffect(() => windows.subscribe(() => followCover()), [windows]);
 };

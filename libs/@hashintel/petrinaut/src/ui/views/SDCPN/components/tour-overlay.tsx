@@ -18,9 +18,13 @@ import { useAnimationsEnabled } from "../../../shared/use-animations-enabled";
 import { useCanvasInsetsReader } from "../../../shared/use-canvas-insets";
 import { TourCardHostContext } from "../../../tour/tour-card-host";
 import { TourPlayerContext } from "../../../tour/tour-player-context";
+import { WindowFramesContext } from "../../shared/window-frames";
+import { clearAreaOf } from "../canvas-viewport";
+import { useTourNet } from "../hooks/use-tour-net";
 import { followObjects } from "./tour-overlay/follow-objects";
 
 import type { RunningTour } from "../../../tour/tour-player";
+import type { Rect } from "@hashintel/petrinaut-core";
 
 const layerStyle = css({
   position: "absolute",
@@ -95,11 +99,19 @@ const textStyle = css({
 
 const buttonsStyle = css({ display: "flex", gap: "1" });
 
+/** Whether Escape may mean something to the element that has the focus, such as a field. */
+const takesEscape = (target: EventTarget | null): boolean =>
+  target instanceof Element &&
+  target.closest(
+    'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+  ) !== null;
+
 const TourCard = ({ running }: { running: RunningTour }) => {
   const { tour, step, index } = running;
   const { goTo, end } = use(TourPlayerContext);
   const objectViews = use(ObjectViewsContext);
   const host = use(TourCardHostContext);
+  const windows = use(WindowFramesContext);
   const insets = useCanvasInsetsReader();
   const isAnimated = useAnimationsEnabled();
   const layerRef = useRef<HTMLDivElement>(null);
@@ -117,7 +129,9 @@ const TourCard = ({ running }: { running: RunningTour }) => {
 
   const shown = useEffectEvent(() => running);
   const animated = useEffectEvent(() => isAnimated);
-  const currentInsets = useEffectEvent(() => insets());
+  const clearArea = useEffectEvent((canvas: Rect) =>
+    clearAreaOf(canvas, insets(), windows.boxes()),
+  );
   const objects = useEffectEvent(() =>
     step.items
       .flatMap((item) => objectViews.elementsOf(item))
@@ -137,7 +151,7 @@ const TourCard = ({ running }: { running: RunningTour }) => {
           line,
           shown: () => shown(),
           objects: () => objects(),
-          insets: () => currentInsets(),
+          clearArea: (canvas) => clearArea(canvas),
           animated: () => animated(),
         })
       : undefined;
@@ -185,16 +199,17 @@ const TourCard = ({ running }: { running: RunningTour }) => {
       document.removeEventListener("pointerdown", onPointerDown, true);
   }, []);
 
-  // On the document, because a press on the canvas takes the focus from the
-  // card. The arrow keys move a selected node.
+  // On the document, because a press on the canvas or in a window takes the
+  // focus from the card. The arrow keys move a selected node, and a window.
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const target = event.target as Node;
     const isOnCard =
       (target === document.body && isPressedHereRef.current) ||
       cardRef.current?.contains(target);
     const isOnCanvas = layerRef.current?.parentElement?.contains(target);
+    const isInWindow = windows.contains(target) && !takesEscape(target);
     const action = {
-      Escape: isOnCard || isOnCanvas ? end : undefined,
+      Escape: isOnCard || isOnCanvas || isInWindow ? end : undefined,
       ArrowRight: isOnCard ? () => goTo(index + 1) : undefined,
       ArrowLeft: isOnCard ? () => goTo(index - 1) : undefined,
     }[event.key];
@@ -269,6 +284,7 @@ const TourCard = ({ running }: { running: RunningTour }) => {
 /** The card of the running tour, over the canvas and beside the objects of its step. */
 export const TourOverlay = () => {
   const running = useStore(use(TourPlayerContext).running);
+  useTourNet();
 
   return running && <TourCard running={running} />;
 };

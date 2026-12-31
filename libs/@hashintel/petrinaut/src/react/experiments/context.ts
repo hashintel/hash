@@ -53,7 +53,10 @@ export type ExperimentStatus =
  */
 export type ExperimentMetricSpecInput =
   | Exclude<MonteCarloMetricSpec, MonteCarloExpressionMetricSpec>
-  | Omit<MonteCarloExpressionMetricSpec, "artifact">;
+  | (Omit<MonteCarloExpressionMetricSpec, "artifact"> & {
+      /** The metric of the net this measures. Absent for code written for the experiment. */
+      readonly modelMetricId?: string;
+    });
 
 /** What an experiment's runs were computed on: worker threads, or the GPU. */
 export type ExperimentComputeBackend = "cpu" | "webgpu";

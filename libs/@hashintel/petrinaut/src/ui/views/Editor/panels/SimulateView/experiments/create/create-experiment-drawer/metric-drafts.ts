@@ -251,6 +251,9 @@ export function buildMetricSpecs(
           ...sampledMetricBase,
           kind: "expression",
           code: draft.code,
+          ...(draft.sourceMetricId !== null && {
+            modelMetricId: draft.sourceMetricId,
+          }),
         };
       }
       default: {

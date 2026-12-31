@@ -49,6 +49,7 @@ it.each(["simulate", "optimize"] as const)(
         id: toPetrinautId("metric__infected_fraction"),
         label: entityLabel(sirDefinition.metrics![0]!),
         kind: "expression",
+        modelMetricId: toPetrinautId("metric__infected_fraction"),
         // The body the metric is compiled from.
         code: metricBodiesOf(sirDefinition)[0],
         sampleRuns: "all",

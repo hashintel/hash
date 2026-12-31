@@ -1,9 +1,8 @@
-import { clearanceOf, uncoveredArea } from "../../canvas-viewport";
 import { centerOf, createGuide } from "./guide";
 import { boxAround, type CardPlace, placeCard } from "./place-card";
 
-import type { CanvasInsets } from "../../../../shared/use-canvas-insets";
 import type { RunningTour } from "../../../../tour/tour-player";
+import type { ScreenArea } from "../../canvas-viewport";
 import type { Rect } from "@hashintel/petrinaut-core";
 
 /** How much of the way to its place the card goes in a millisecond. */
@@ -27,10 +26,10 @@ export const followObjects = ({
   line,
   shown,
   objects,
-  insets,
+  clearArea,
   animated,
 }: {
-  /** The element over the whole canvas, which the card keeps inside. */
+  /** The element over the whole canvas. */
   layer: HTMLElement;
   card: HTMLElement;
   dot: HTMLElement;
@@ -39,7 +38,8 @@ export const followObjects = ({
   shown: () => RunningTour;
   /** The elements on the canvas that show the objects of the step. */
   objects: () => readonly Element[];
-  insets: () => CanvasInsets;
+  /** The part of the canvas the card keeps inside, given the box of the layer. */
+  clearArea: (canvas: Rect) => ScreenArea;
   /** Whether the card and the dot glide to a new place; if not, they jump. */
   animated: () => boolean;
 }): (() => void) => {
@@ -55,7 +55,7 @@ export const followObjects = ({
     const place = placeCard(
       boxAround(boxes),
       size,
-      uncoveredArea(origin, clearanceOf(insets())),
+      clearArea(origin),
       at?.side,
     );
     const from = at ?? place;

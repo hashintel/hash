@@ -8,10 +8,15 @@ import { describe, expect, it, vi } from "vitest";
 import { ActiveNetContext } from "../../../../react/document/active-net-context";
 import { createTourPlayer, type TourStep } from "../../../tour/tour-player";
 import { TourPlayerContext } from "../../../tour/tour-player-context";
+import {
+  createWindowFrames,
+  WindowFramesContext,
+} from "../../shared/window-frames";
 import { useTourCamera } from "./use-tour-camera";
 
 import type { CanvasController, CanvasViewport } from "../canvas-renderer";
 import type { CanvasScene } from "../canvas-scene";
+import type { Rect } from "@hashintel/petrinaut-core";
 
 const node = (id: string, x: number) => ({
   id,
@@ -47,6 +52,7 @@ const setup = ({
     },
   } as Partial<CanvasController> as CanvasController;
   const tours = createTourPlayer();
+  const windows = createWindowFrames();
   const right = motionValue(rightPanel);
   const insets = () => ({ left: 200, right: right.get(), bottom: bottomPanel });
   const Editor = ({ children }: { children: ReactNode }) => {
@@ -60,7 +66,9 @@ const setup = ({
           setActiveComponentId,
         }}
       >
-        <TourPlayerContext value={tours}>{children}</TourPlayerContext>
+        <WindowFramesContext value={windows}>
+          <TourPlayerContext value={tours}>{children}</TourPlayerContext>
+        </WindowFramesContext>
       </ActiveNetContext>
     );
   };
@@ -69,6 +77,7 @@ const setup = ({
     useTourCamera({
       controller,
       scene: activeComponentId === null ? scene : { ...scene, nodes: [] },
+      canvas: () => null,
       containerSize: { width: 1200, height: 800 },
       insets,
       minZoom: 0.1,
@@ -78,8 +87,20 @@ const setup = ({
   };
   const { result } = renderHook(useCamera, { wrapper: Editor });
 
-  return { controller, tours, result, right };
+  return { controller, tours, windows, result, right };
 };
+
+/** The frame of a window at this place, as far as its box goes. */
+const frameAt = ({ x, y, width, height }: Rect) =>
+  Object.defineProperties(document.createElement("section"), {
+    offsetLeft: { value: x },
+    offsetTop: { value: y },
+    offsetWidth: { value: width },
+    offsetHeight: { value: height },
+  });
+
+/** Over `near`, which is at 550 to 650 across and 170 to 230 down. */
+const overNear = { x: 500, y: 24, width: 600, height: 380 };
 
 const start = (...steps: TourStep[]) => {
   const { controller, tours } = setup();
@@ -159,6 +180,37 @@ describe("useTourCamera", () => {
     await new Promise((resolve) => {
       setTimeout(resolve, 60);
     });
+    expect(controller.getRestViewport()).toEqual(moved);
+  });
+
+  it("keeps the objects clear of an open window", () => {
+    const { controller, tours, windows } = setup();
+    windows.register(frameAt(overNear));
+    tours.start({ title: "Tour", steps: [stepAt("near")] });
+    const { x, y, zoom } = controller.getRestViewport();
+
+    expect(zoom).toBe(1);
+    expect(650 + x <= 500 || 170 + y >= 404).toBe(true);
+  });
+
+  it("makes way for a window that opens during a step, and goes back all the same", () => {
+    const { controller, tours, windows } = setup();
+    tours.start({ title: "Tour", steps: [stepAt("near")] });
+    expect(controller.getRestViewport()).toEqual(origin);
+
+    windows.register(frameAt(overNear));
+    expect(controller.getRestViewport()).not.toEqual(origin);
+    tours.end();
+    expect(controller.getRestViewport()).toEqual(origin);
+  });
+
+  it("stays where the person moved it when a window opens", () => {
+    const { controller, tours, windows } = setup();
+    tours.start({ title: "Tour", steps: [stepAt("near")] });
+    const moved = { x: -50, y: 10, zoom: 0.8 };
+    controller.setViewport(moved);
+
+    windows.register(frameAt(overNear));
     expect(controller.getRestViewport()).toEqual(moved);
   });
 

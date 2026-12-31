@@ -700,9 +700,10 @@ as `navigate({ overlay: { type: "user-settings", section: "general" } })`.
 ### Point at objects of the net
 
 `editor.highlight` marks objects on the canvas, in the entity list and in
-Definitions at once. Name them by type and id: the plugin needs no element and
-no position. The call returns the function that ends the highlight, so an
-effect can return it:
+Definitions at once, and a metric also on the charts of the experiments that
+measure it, in the results and in a window. Name them by type and id: the
+plugin needs no element and no position. The call returns the function that
+ends the highlight, so an effect can return it:
 
 ```tsx
 useEffect(
@@ -744,6 +745,10 @@ the arrow keys:
 - A step with `items: []` is about the whole net.
 - The gesture `"surround"` suits objects that belong together, and `"trace"` a
   path that tokens take.
+- The steps can name objects of the main net and of its components. The editor
+  opens the net of each step.
+- A plugin can open a window during a tour, for the chart of a step for example.
+  The editor keeps the objects of the step beside it.
 - Start a tour from something the person pressed, because the card takes the
   focus.
 - `tours.running` holds the step on screen. A plugin that lists the steps can

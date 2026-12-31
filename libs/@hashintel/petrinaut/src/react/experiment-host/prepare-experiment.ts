@@ -54,6 +54,7 @@ export const prepareExperiment = (
         id: metric.id,
         label: entityLabel(metric),
         kind: "expression",
+        modelMetricId: metric.id,
         code: modelMetricCode(definition, metric.id),
         sampleRuns: "all",
         runOutput: { type: "distribution" },
