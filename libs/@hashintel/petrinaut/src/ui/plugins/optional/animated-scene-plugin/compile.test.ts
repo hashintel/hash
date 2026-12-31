@@ -30,6 +30,15 @@ describe("the code of an animated scene", () => {
     expect(await problemsOf(example?.groups?.code ?? "")).toEqual([]);
   });
 
+  it("points at the invalid attribute in saved scenes and current scenes mentioning the old tag", async () => {
+    for (const tag of ["Animated.Scene", "Visualizer.Scene"]) {
+      const code = `// Animated.Scene\nreturn <${tag}><box position={places.Dock.count} /></${tag}>;`;
+      expect(await problemsOf(code)).toEqual([
+        ["error", expect.stringContaining("`position`"), "places.Dock.count"],
+      ]);
+    }
+  });
+
   it("reads every scene in the user guide", async () => {
     // The assistant answers from the guide, so its examples have to read.
     const section = guide.slice(guide.indexOf("## 3D scenes"));

@@ -10,6 +10,7 @@
  */
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
 
+import { colorAlpha } from "./color";
 import { placement } from "./draw-list";
 
 import type { Placed, SceneNode, SceneVector } from "./scene";
@@ -96,6 +97,8 @@ export const poseOf = (
 ): Pose => {
   const position = new Vector3(...node.position).applyMatrix4(holder.matrix);
   const shape = shapeOf(node);
+  const color = "color" in node ? readColor(node.color) : null;
+  const alpha = color ? colorAlpha(color) : 1;
   if (node.kind === "label") {
     // A label faces the viewer at a point: it is neither turned nor scaled.
     return {
@@ -104,8 +107,8 @@ export const poseOf = (
       stretch: identity,
       scale: new Vector3(1, 1, 1),
       shape,
-      color: readColor(node.color),
-      opacity: 1,
+      color,
+      opacity: alpha,
     };
   }
   const painted = node.kind !== "group" && node.kind !== "model";
@@ -115,8 +118,10 @@ export const poseOf = (
     stretch: holder.stretch,
     scale: new Vector3(...node.scale),
     shape,
-    color: painted ? readColor(node.color) : null,
-    opacity: painted ? node.opacity : 1,
+    color,
+    // A pose interpolates effective opacity. posedNode emits RGB for solids
+    // so drawing the pose does not apply the original CSS alpha a second time.
+    opacity: painted ? node.opacity * alpha : 1,
   };
 };
 
@@ -241,7 +246,13 @@ export const posedNode = (node: SceneNode, pose: Pose): SceneNode => {
     return {
       ...node,
       position,
-      color: color ?? node.color,
+      color:
+        pose.color && pose.opacity < 1
+          ? pose.color
+              .getStyle()
+              .replace("rgb(", "rgba(")
+              .replace(")", `,${pose.opacity})`)
+          : (color ?? node.color),
       fontSize: Math.max(0, first),
     };
   }
