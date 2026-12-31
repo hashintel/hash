@@ -234,13 +234,14 @@ fn create_table(table: &Table) -> String {
         "CREATE TABLE IF NOT EXISTS lake.history.{name} (
              {},
              _run INTEGER NOT NULL,
+             _index INTEGER NOT NULL,
              _operation VARCHAR NOT NULL,
              _hash VARCHAR
          );
          CREATE VIEW IF NOT EXISTS lake.bronze.{name} AS
              SELECT * EXCLUDE (_operation) FROM (
                  SELECT * FROM lake.history.{name}
-                 QUALIFY row_number() OVER (PARTITION BY {key} ORDER BY _run DESC) = 1
+                 QUALIFY row_number() OVER (PARTITION BY {key} ORDER BY _run DESC, _index DESC) = 1
              ) WHERE _operation <> 'delete';
         ",
         columns.join(", "),
@@ -260,14 +261,15 @@ fn tables_with_files(
 
 /// The statement that adds the rows of `table` that changed, as the versions of run `number`.
 ///
-/// 1. `incoming`: the rows of the run's files, deduped. Of the rows with one key, the last row of
-///    the last file stays. dlt names a file after the time of its load.
+/// 1. `incoming`: the rows of the run's files, or none if the lake has versions of the run already.
 /// 2. `hashed`: the hash of the columns that are not empty, each with its name, in the order of the
 ///    names. A row that the vendor reports as deleted gets none.
-/// 3. `held`: the operation and the hash of the latest version in the lake, for those keys only.
-/// 4. The result: `delete` for a held key that is reported as deleted, `create` for a key that is
-///    not held or is held as deleted, `update` for a held key with another hash, and no row
-///    otherwise.
+/// 3. `compared`: next to each row, the hash of the row with the same key that arrived before it.
+///    For the first one it is the hash of the version in the lake, which is empty if the key is not
+///    held or is held as deleted. dlt names a file after the time of its load.
+/// 4. The result: the rows with another hash than before, numbered from 0 per key in the order in
+///    which they arrived. A row without a hash is a `delete`, one without a hash before it a
+///    `create`, and any other an `update`.
 fn capture_table(table: &Table, collected: &str, number: u32) -> String {
     let name = quoted(&table.name, '"');
     let files = quoted(&format!("{collected}/{}/*.parquet", table.name), '\'');
@@ -293,33 +295,29 @@ fn capture_table(table: &Table, collected: &str, number: u32) -> String {
         || "false".to_owned(),
         |column| format!("coalesce({}, false)", quoted(column, '"')),
     );
-    // Not settled whether `incoming` keeps deduping: the team has to discuss it. Today a row that a
-    // run collected several times keeps its last state only, and the last row of a file is the
-    // latest only if the vendor returns rows in that order.
     format!(
-        "INSERT INTO lake.history.{name} ({columns}, _run, _operation, _hash)
+        "INSERT INTO lake.history.{name} ({columns}, _run, _index, _operation, _hash)
          WITH incoming AS (
-             SELECT {typed}, {deleted} AS _deleted
+             SELECT {typed}, {deleted} AS _deleted, _file, file_row_number AS _row
              FROM read_parquet({files}, filename = '_file', file_row_number = true)
-             QUALIFY row_number() OVER (
-                 PARTITION BY {key} ORDER BY _file DESC, file_row_number DESC
-             ) = 1
+             WHERE NOT EXISTS (FROM lake.history.{name} WHERE _run = {number})
          ), hashed AS (
              SELECT *, CASE WHEN NOT _deleted THEN md5(concat_ws(chr(31), {content})) END AS _hash
              FROM incoming
-         ), held AS (
-             SELECT {key}, arg_max({{'operation': _operation, 'hash': _hash}}, _run) AS _held
-             FROM lake.history.{name} SEMI JOIN incoming USING ({key})
-             GROUP BY {key}
+         ), compared AS (
+             SELECT hashed.*, lag(hashed._hash, 1, held._hash) OVER (
+                 PARTITION BY {key} ORDER BY _file, _row
+             ) AS _previous
+             FROM hashed LEFT JOIN lake.bronze.{name} AS held USING ({key})
          )
          SELECT {columns}, {number},
-             CASE WHEN _deleted THEN 'delete'
-                  WHEN _held IS NULL OR _held.operation = 'delete' THEN 'create'
+             row_number() OVER (PARTITION BY {key} ORDER BY _file, _row) - 1,
+             CASE WHEN _hash IS NULL THEN 'delete'
+                  WHEN _previous IS NULL THEN 'create'
                   ELSE 'update' END,
-             hashed._hash
-         FROM hashed LEFT JOIN held USING ({key})
-         WHERE CASE WHEN _deleted THEN _held.operation <> 'delete'
-                    ELSE _held IS NULL OR _held.hash IS DISTINCT FROM hashed._hash END;
+             _hash
+         FROM compared
+         WHERE _hash IS DISTINCT FROM _previous;
         "
     )
 }

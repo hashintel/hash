@@ -91,8 +91,8 @@ async fn each_integration_keeps_its_own_lake() {
         run(
             lake,
             &format!(
-                "INSERT INTO lake.history.issues (id, title, _run, _operation)
-                 VALUES ('{title}', '{title}', {number}, 'create')"
+                "INSERT INTO lake.history.issues (id, title, _run, _index, _operation)
+                 VALUES ('{title}', '{title}', {number}, 0, 'create')"
             ),
         );
     };
@@ -137,6 +137,7 @@ async fn tables_and_their_latest_rows() {
             "updated_at TIMESTAMP WITH TIME ZONE",
             "extra JSON",
             "_run INTEGER required",
+            "_index INTEGER required",
             "_operation VARCHAR required",
             "_hash VARCHAR",
         ]
@@ -144,12 +145,14 @@ async fn tables_and_their_latest_rows() {
 
     run(
         &lake,
-        "INSERT INTO lake.history.issues (id, title, _run, _operation) VALUES
-             ('ABC-1', 'Old', 1, 'create'), ('ABC-2', 'Two', 1, 'create'),
-             ('ABC-1', 'New', 2, 'update'), ('ABC-2', NULL, 10, 'delete');
-         INSERT INTO lake.history.issue_labels (issue_id, label_id, _run, _operation) VALUES
-             ('ABC-1', 'bug', 1, 'create'), ('ABC-1', 'urgent', 1, 'create'),
-             ('ABC-1', 'bug', 2, 'delete');",
+        "INSERT INTO lake.history.issues (id, title, _run, _index, _operation) VALUES
+             ('ABC-1', 'Old', 1, 1, 'update'), ('ABC-1', 'Older', 1, 0, 'create'),
+             ('ABC-2', 'Two', 1, 0, 'create'),
+             ('ABC-1', 'New', 2, 0, 'update'), ('ABC-2', NULL, 10, 0, 'delete');
+         INSERT INTO lake.history.issue_labels
+             (issue_id, label_id, _run, _index, _operation) VALUES
+             ('ABC-1', 'bug', 1, 0, 'create'), ('ABC-1', 'urgent', 1, 0, 'create'),
+             ('ABC-1', 'bug', 1, 1, 'delete');",
     );
 
     assert_eq!(read(&lake, TITLES), ["New"]);
@@ -160,15 +163,15 @@ async fn tables_and_their_latest_rows() {
     assert_eq!(
         read(
             &lake,
-            "SELECT title FROM lake.history.issues WHERE _run = 1 ORDER BY id"
+            "SELECT title FROM lake.history.issues WHERE _run = 1 ORDER BY id, _index"
         ),
-        ["Old", "Two"]
+        ["Older", "Old", "Two"]
     );
 
     run(
         &lake,
-        "INSERT INTO lake.history.issues (id, title, _run, _operation)
-         VALUES ('ABC-2', 'Back', 11, 'create')",
+        "INSERT INTO lake.history.issues (id, title, _run, _index, _operation)
+         VALUES ('ABC-2', 'Back', 11, 0, 'create')",
     );
     assert_eq!(read(&lake, TITLES), ["New", "Back"]);
 }

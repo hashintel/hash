@@ -96,8 +96,8 @@ fn files_of_runs() -> [Vec<(&'static str, u32, String)>; 4] {
                 "('inbox', 1, 0.5, '2026-01-01'), ('work', 2, 1.5, '2026-01-02')".to_owned(),
             ),
         ],
-        // `m1` is unchanged. `m2` comes in two files and twice in the later one: the last row of
-        // the later file counts. `m3` was never held.
+        // `m1` is unchanged. `m2` comes in two files with three states, and is repeated once. `m3`
+        // was never held, and is reported as deleted before and after it comes.
         vec![
             (
                 "messages",
@@ -107,8 +107,9 @@ fn files_of_runs() -> [Vec<(&'static str, u32, String)>; 4] {
             (
                 "messages",
                 2,
-                "('m2', 'older', NULL, NULL, NULL), ('m2', 'edited', NULL, NULL, NULL), ('m3', \
-                 NULL, NULL, NULL, true)"
+                "('m2', 'older', NULL, NULL, NULL), ('m2', 'older', NULL, NULL, NULL), ('m3', \
+                 NULL, NULL, NULL, true), ('m3', 'short', NULL, NULL, NULL), ('m2', 'edited', \
+                 NULL, NULL, NULL), ('m3', NULL, NULL, NULL, true)"
                     .to_owned(),
             ),
             ("message_labels", 1, "('m1', 'work', true)".to_owned()),
@@ -184,16 +185,20 @@ async fn runs_add_only_what_changed() {
     }
 
     let mut lake = open(port, &storage).await.expect("should open the lake");
-    let versions = "SELECT concat_ws(' ', _run, _operation, id, snippet)
-                    FROM lake.history.messages ORDER BY _run, id";
+    let versions = "SELECT concat_ws(' ', _run, _index, _operation, id, snippet)
+                    FROM lake.history.messages ORDER BY _run, id, _index";
     assert_eq!(
         read(&lake, versions),
         [
-            "1 create m1 hello",
-            "1 create m2 bye",
-            "2 update m2 edited",
-            "3 delete m1",
-            "4 create m1 hello",
+            "1 0 create m1 hello",
+            "1 0 create m2 bye",
+            "2 0 update m2 old",
+            "2 1 update m2 older",
+            "2 2 update m2 edited",
+            "2 0 create m3 short",
+            "2 1 delete m3",
+            "3 0 delete m1",
+            "4 0 create m1 hello",
         ]
     );
     assert_eq!(
@@ -253,5 +258,5 @@ async fn runs_add_only_what_changed() {
         error_of(lake.capture(&source, &broken, 5)),
         LakeError::Database
     );
-    assert_eq!(read(&lake, versions).len(), 5, "no message should be added");
+    assert_eq!(read(&lake, versions).len(), 9, "no message should be added");
 }
