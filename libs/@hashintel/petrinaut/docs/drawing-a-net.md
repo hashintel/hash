@@ -304,7 +304,7 @@ the Petri net. Use Petrinaut's Undo / Redo commands for document changes.
 
 Use the **Cmd+Z** / **Ctrl+Z** shortcut to undo the last action. Use the **Cmd+Shift+Z** / **Ctrl+Shift+Z** shortcut to redo the last action.
 
-Undo and redo act on your own changes and on those an AI assistant makes for you. When somebody else edits the same net, or you have it open in another tab, undoing leaves their changes in place. A value they changed after you is left as they set it.
+Undo and redo act on your own changes and on those an AI assistant makes for you. When somebody else edits the same net, or you have it open in another tab, undoing leaves their changes in place. A value they changed after you is left as they set it. In a description or a piece of code, undoing takes back what you typed and keeps what they typed around it, unless they changed the same characters.
 
 **Recent changes**, the clock icon in the top-right corner, lists the last changes made to the net by anybody, with what each one did and when. An edit by an AI assistant carries the assistant's name, and an edit by a person carries theirs where the application knows it. Click one to bring the net back as it was right after it. That is a change like any other: it joins the list, what came in between stays listed, and one undo reverses it.
 

@@ -104,6 +104,99 @@ describe("the history of an instance", () => {
     expect(places()).toEqual(["A@77"]);
   });
 
+  describe("of a text two people edit", () => {
+    const transitionId = toPetrinautId("Serve");
+    const code = () => instance.definition.get().transitions[0]!.lambdaCode;
+    const type = (next: string) =>
+      instance.mutations.updateTransition({
+        transitionId,
+        update: { lambdaCode: next },
+      });
+    const typeElsewhere = (next: string) =>
+      elsewhere((draft) => {
+        draft.transitions[0]!.lambdaCode = next;
+      });
+
+    beforeEach(() => {
+      elsewhere((draft) => {
+        draft.transitions.push({
+          id: transitionId,
+          name: "Serve",
+          inputArcs: [],
+          outputArcs: [],
+          lambdaType: "stochastic",
+          lambdaCode: "const a = 1;\nreturn a;",
+          transitionKernelCode: "",
+          x: 0,
+          y: 0,
+        });
+      });
+    });
+
+    it("undoes and redoes the own part, and keeps the other's", () => {
+      type("const a = 1;\nreturn a * 2;");
+      typeElsewhere("const a = 10;\nreturn a * 2;");
+
+      expect(history().undo()).toBe(true);
+      expect(code()).toBe("const a = 10;\nreturn a;");
+
+      typeElsewhere("// slow\nconst a = 10;\nreturn a;");
+      expect(history().redo()).toBe(true);
+      expect(code()).toBe("// slow\nconst a = 10;\nreturn a * 2;");
+    });
+
+    it("leaves the text alone where the other changed the same characters", () => {
+      type("const a = 2;\nreturn a;");
+      typeElsewhere("const a = 7;\nreturn a;");
+
+      // Goes on to the place added before.
+      expect(history().undo()).toBe(true);
+      expect(code()).toBe("const a = 7;\nreturn a;");
+      expect(places()).toEqual(["A@0"]);
+    });
+  });
+
+  it("replaces a text it showed as empty, and brings it back on undo", () => {
+    elsewhere((draft) => {
+      draft.types.push({
+        id: toPetrinautId("Order"),
+        name: "Order",
+        iconSlug: "circle",
+        displayColor: "#FF0000",
+        elements: [],
+      });
+      draft.places[0]!.colorId = toPetrinautId("Order");
+      draft.transitions.push({
+        id: toPetrinautId("Serve"),
+        name: "Serve",
+        inputArcs: [],
+        outputArcs: [],
+        lambdaType: "stochastic",
+        lambdaCode: "",
+        transitionKernelCode: "code from before",
+        x: 0,
+        y: 0,
+      });
+    });
+    const stored = () => handle.doc().transitions[0]!.transitionKernelCode;
+    // Its outputs carry no colour, so the instance shows no code.
+    expect(instance.definition.get().transitions[0]!.transitionKernelCode).toBe(
+      "",
+    );
+
+    instance.mutations.addArc({
+      transitionId: toPetrinautId("Serve"),
+      arcDirection: "output",
+      placeId: toPetrinautId("A"),
+      weight: 1,
+    });
+    expect(stored()).toMatch(/^\/\*\*/);
+    expect(stored()).not.toContain("code from before");
+
+    expect(history().undo()).toBe(true);
+    expect(stored()).toBe("code from before");
+  });
+
   it("does not take back an item somebody else changed since it was added", () => {
     elsewhere((draft) => {
       draft.places[1]!.x = 77;

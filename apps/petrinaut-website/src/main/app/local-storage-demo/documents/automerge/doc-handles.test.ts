@@ -11,6 +11,7 @@ import {
   createPetrinaut,
   type DocChangeEvent,
   editNet,
+  type NetPatch,
   normalizeSDCPN,
   type PetrinautDocHandle,
   type PetrinautHandleCapabilities,
@@ -153,6 +154,35 @@ describe.each(Object.entries(handles))("%s", (_name, open) => {
     expect(handle.version()).toEqual(version);
     expect(listener).not.toHaveBeenCalled();
     expect(moveA(handle, 3)).not.toBeNull();
+  });
+
+  it("edits a text in place, and takes no edit made on another text", async () => {
+    const path = ["places", place("A").id, "description"];
+    const described = (description: string): SDCPN => ({
+      ...net,
+      places: [{ ...net.places[0]!, description }, net.places[1]!],
+    });
+    const handle = await open(described("Waiting 😀, then served"));
+    const events: DocChangeEvent[] = [];
+    handle.subscribe((event) => events.push(event));
+    const patches: NetPatch[] = [
+      {
+        op: "text",
+        path,
+        edits: [
+          { index: 8, removed: "😀", inserted: "😁😁" },
+          { index: 17, removed: "served", inserted: "out" },
+        ],
+      },
+    ];
+
+    handle.apply(patches);
+
+    expect(handle.doc()).toEqual(described("Waiting 😁😁, then out"));
+    expect(events.map((event) => event.patches)).toEqual([patches]);
+    expect(() => handle.apply(patches)).toThrow("should hold what");
+    expect(handle.doc()).toEqual(described("Waiting 😁😁, then out"));
+    expect(events).toHaveLength(1);
   });
 
   it("makes no change when it is read-only", async () => {

@@ -147,10 +147,9 @@ it("publishes a visualizer somebody else edited at once", () => {
     changes: [],
     patches: [
       {
-        op: "replace",
+        op: "text",
         path: ["places", "place", "visualizerCode"],
-        previous: "code",
-        value: "remote code",
+        edits: [{ index: 0, removed: "", inserted: "remote " }],
       },
     ],
   });

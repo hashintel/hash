@@ -46,9 +46,16 @@ stand. What the contract does not settle:
 - **An arc can lose its place.** One person deletes a place while another
   draws an arc to it. Both changes are kept, and the arc names a place that is
   gone. The checks report it, and nothing repairs it.
-- **Undo skips a whole field.** An undo leaves a value alone once somebody
-  else changed it. For the text of a function, one letter typed elsewhere
-  keeps the whole text from being undone.
+- **Undo skips a text that both changed in one place.** An undo leaves a value
+  alone once somebody else changed it. In a piece of code or a description it
+  takes back the part that was typed, wherever that part has moved to. Where
+  somebody else changed the same characters, the whole edit to that text is
+  left alone, its other parts included.
+- **A focused code editor drops what somebody else types.** While a person
+  types in it, the editor does not take a new text from the net, and each key
+  writes the whole text it shows. What somebody else typed there in the
+  meantime is then removed. The patches carry the ranges it would need to show
+  that text as it arrives.
 - **A list whose items have no id is patched by position.** The token rows of
   a scenario are such a list. Two people who add a row at once each get theirs,
   and an undo after a row was added above can meet another row, which it then

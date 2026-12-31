@@ -1,24 +1,19 @@
 import { copyValue } from "../document/copy-value";
 import { positionOf, valueAt, type Container } from "./net-values";
+import { applyTextEdits, type TextEdit } from "./text-edits";
 
 import type { JsonValue, SDCPN } from "../types/sdcpn";
 import type { NetPatch, NetPath } from "./net-patch";
 
 /**
- * Writes `text` over the text at `path`, whose parts are the keys and the
- * positions in lists that lead to it from the net.
+ * Makes `edits` to the text at `path`, whose parts are the keys and the
+ * positions in lists that lead to it from the net. Every index is a place in
+ * the text before the first edit.
  */
-export type WriteText = (path: (string | number)[], text: string) => void;
-
-/** The fields that hold prose or code, of which two people can edit two parts. */
-const textFields: ReadonlySet<string | number> = new Set([
-  "code",
-  "description",
-  "expression",
-  "lambdaCode",
-  "transitionKernelCode",
-  "visualizerCode",
-]);
+export type EditText = (
+  path: (string | number)[],
+  edits: readonly TextEdit[],
+) => void;
 
 const nothingAt = (path: NetPath): Error =>
   new Error(`The net should hold something at \`${path.join("/")}\``);
@@ -48,7 +43,7 @@ const write = (
   root: Container,
   patches: readonly NetPatch[],
   enter: (container: Container, position: string | number) => unknown,
-  writeText?: WriteText,
+  editText?: EditText,
 ): void => {
   for (const patch of patches) {
     if (patch.path.includes("__proto__")) {
@@ -84,15 +79,20 @@ const write = (
       throw nothingAt(patch.path);
     }
     if (patch.op === "replace") {
-      if (
-        writeText !== undefined &&
-        textFields.has(last) &&
-        typeof patch.value === "string" &&
-        typeof valueAt(container, position) === "string"
-      ) {
-        writeText([...positions, position], patch.value);
+      put(container, position, copyValue(patch.value));
+    } else if (patch.op === "text") {
+      const text = valueAt(container, position);
+      const edited =
+        typeof text === "string" ? applyTextEdits(text, patch.edits) : null;
+      if (edited === null) {
+        throw new Error(
+          `The text at \`${patch.path.join("/")}\` should hold what the patch removes`,
+        );
+      }
+      if (editText === undefined) {
+        put(container, position, edited);
       } else {
-        put(container, position, copyValue(patch.value));
+        editText([...positions, position], patch.edits);
       }
     } else if (!Array.isArray(container)) {
       delete container[position];
@@ -142,12 +142,12 @@ export const applyPatches = (
  * the net it keeps, as Automerge does. A patch sets one field, or adds,
  * removes or moves one item, so the edits of two copies can be merged.
  *
- * `writeText` writes a new version of a piece of code or prose, where the
- * store can merge two people's edits to one text. Without it a text is set
- * like any other field.
+ * `editText` edits a piece of code or prose in place, where the store can
+ * merge two people's edits to one text. Without it the edited text is set like
+ * any other field.
  */
 export const writePatches = (
   draft: SDCPN,
   patches: readonly NetPatch[],
-  writeText?: WriteText,
-): void => write(draft as unknown as Container, patches, valueAt, writeText);
+  editText?: EditText,
+): void => write(draft as unknown as Container, patches, valueAt, editText);

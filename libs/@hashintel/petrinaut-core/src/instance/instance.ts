@@ -268,13 +268,14 @@ export function createPetrinaut(config: CreatePetrinautConfig): Petrinaut {
       if (capabilities.readonly) {
         return;
       }
-      const patches = editNet(definition.get(), (draft) => {
+      const shown = definition.get();
+      const patches = editNet(shown, (draft) => {
         fn(draft);
         // With every extension on, this still removes the code an edit left
         // on a transition that can have none.
         stripDisabledExtensionData(draft, capabilities.extensions);
       });
-      write(patches, { author: editor, action });
+      write(patches, shown, { author: editor, action });
     };
 
     return {

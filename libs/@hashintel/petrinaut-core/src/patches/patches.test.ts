@@ -169,9 +169,9 @@ describe("editNet", () => {
 
     const longer = applyPatches(before, addRow);
     expect(rowsOf(longer)).toEqual([[1], [3], [4], [2]]);
-    const undo = applicablePatches(longer, invertPatches(addRow));
+    const undo = applicablePatches(longer, invertPatches(addRow), longer);
     expect(applyPatches(longer, undo)).toEqual(before);
-    const redo = applicablePatches(before, invertPatches(undo));
+    const redo = applicablePatches(before, invertPatches(undo), before);
     expect(applyPatches(before, redo)).toEqual(longer);
   });
 });
@@ -222,19 +222,25 @@ describe("applyPatches", () => {
 });
 
 describe("writePatches", () => {
-  it("hands a text to the store that merges texts, with where it is now", () => {
+  it("hands the edits of a text to a store that merges texts, with where it is now", () => {
     const before = net();
+    before.transitions[0]!.lambdaCode = "return 1;";
     const texts: unknown[] = [];
     writePatches(
       copy(before),
       editNet(before, (draft) => {
-        draft.transitions[0]!.lambdaCode = "new code";
+        draft.transitions[0]!.lambdaCode = "return 1 / 2;";
         draft.transitions[0]!.name = "Renamed";
       }),
-      (path, text) => texts.push([path, text]),
+      (path, edits) => texts.push([path, edits]),
     );
 
-    expect(texts).toEqual([[["transitions", 0, "lambdaCode"], "new code"]]);
+    expect(texts).toEqual([
+      [
+        ["transitions", 0, "lambdaCode"],
+        [{ index: 8, removed: "", inserted: " / 2" }],
+      ],
+    ]);
   });
 });
 
@@ -254,7 +260,7 @@ describe("applicablePatches", () => {
     );
     const undone = applyPatches(
       theirs,
-      applicablePatches(theirs, invertPatches(edit)),
+      applicablePatches(theirs, invertPatches(edit), mine),
     );
 
     expect(undone.places.map(({ x }) => x)).toEqual([99, 1, 2]);
@@ -268,7 +274,11 @@ describe("applicablePatches", () => {
     const withoutTransition = { ...before, transitions: [] };
 
     expect(
-      applicablePatches(withoutTransition, invertPatches(removeArc)),
+      applicablePatches(
+        withoutTransition,
+        invertPatches(removeArc),
+        applyPatches(before, removeArc),
+      ),
     ).toEqual([]);
   });
 
@@ -282,10 +292,61 @@ describe("applicablePatches", () => {
       applicablePatches(
         { ...before, components: [{ ...oven, ...lists }] },
         invertPatches(addComponent),
+        applyPatches(before, addComponent),
       );
 
     expect(holding({ componentInstances: [], fusions: [] })).toHaveLength(1);
     expect(holding({ fusions: [{ id: "f", members: [] }] })).toEqual([]);
+  });
+
+  it("moves the edits of a text with what somebody else typed in it", () => {
+    const before = net();
+    before.transitions[0]!.lambdaCode = "return 1;";
+    const path = ["transitions", before.transitions[0]!.id, "lambdaCode"];
+    const edit = editNet(before, (draft) => {
+      draft.transitions[0]!.lambdaCode = "return 12;";
+    });
+    const mine = applyPatches(before, edit);
+    const undoOn = (text: string) =>
+      applicablePatches(
+        applyPatches(mine, [
+          { op: "replace", path, previous: "return 12;", value: text },
+        ]),
+        invertPatches(edit),
+        mine,
+      );
+
+    expect(undoOn("// slow\nreturn 12;")).toEqual([
+      { op: "text", path, edits: [{ index: 16, removed: "2", inserted: "" }] },
+    ]);
+    expect(undoOn("return 13;")).toEqual([]);
+  });
+
+  it("moves no edit of a text found by its position in a list", () => {
+    const rows = (...expressions: string[]) =>
+      ({
+        ...net(),
+        scenarios: [
+          {
+            id: "s",
+            name: "S",
+            initialState: {
+              content: expressions.map((expression) => ({ expression })),
+            },
+          },
+        ],
+      }) as unknown as SDCPN;
+    const before = rows("rate * 2");
+    const edit = diffNets(before, rows("rate * 25"));
+    const undo = invertPatches(edit);
+    const mine = applyPatches(before, edit);
+
+    expect(edit).toEqual([expect.objectContaining({ op: "text" })]);
+    expect(applicablePatches(mine, undo, mine)).toEqual(undo);
+    // Somebody else put a row above, so the position is another row's.
+    expect(
+      applicablePatches(rows("base * 25", "rate * 25"), undo, mine),
+    ).toEqual([]);
   });
 
   it("does not add an item the net has already", () => {
@@ -294,7 +355,13 @@ describe("applicablePatches", () => {
       draft.places.splice(0, 1);
     });
 
-    expect(applicablePatches(before, invertPatches(removePlace))).toEqual([]);
+    expect(
+      applicablePatches(
+        before,
+        invertPatches(removePlace),
+        applyPatches(before, removePlace),
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -307,13 +374,17 @@ const seeded = (seed: number) => {
   };
 };
 
+const textFields = ["code", "description", "expression", "lambdaCode"] as const;
+
 /** Shuffles, removes, duplicates and rewrites parts of the lists of a net. */
 const scramble = (document: SDCPN, random: (below: number) => number) => {
   for (const [name, list] of Object.entries(document)) {
     if (!Array.isArray(list) || list.length === 0) {
       continue;
     }
-    const items = list as { id?: string; name?: string }[];
+    const items = list as ({ id?: string; name?: string } & {
+      [Field in (typeof textFields)[number]]?: string;
+    })[];
     for (let round = 0; round < 3; round++) {
       const index = random(items.length);
       const [taken] = items.splice(index, 1);
@@ -326,6 +397,14 @@ const scramble = (document: SDCPN, random: (below: number) => number) => {
       }
       if (action > 1 && taken.name !== undefined) {
         taken.name = `${taken.name}${round}`;
+      }
+      for (const field of textFields) {
+        const text = taken[field];
+        if (typeof text === "string" && random(2) === 0) {
+          const at = random(text.length + 1);
+          taken[field] =
+            `${text.slice(0, at)}/* ${round} */${text.slice(at + random(6))}`;
+        }
       }
       if (action > 2 && taken.id !== undefined) {
         items.splice(random(items.length + 1), 0, {
@@ -361,9 +440,7 @@ describe("the patches of a random edit", () => {
           names(document),
         );
         expect(applyPatches(applied, invertPatches(patches))).toEqual(document);
-        expect(applicablePatches(document, patches)).toHaveLength(
-          patches.length,
-        );
+        expect(applicablePatches(document, patches, document)).toEqual(patches);
       }
     },
   );

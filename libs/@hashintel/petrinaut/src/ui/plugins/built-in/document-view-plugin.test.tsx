@@ -242,6 +242,26 @@ it("gives the places in the list an item moved between", () => {
   expect(patches()[0]).toEqual(["move", pathOf("Stock"), "0 → 1"]);
 });
 
+it("gives what changed in a text, and at which character", () => {
+  const { instance, addPlace } = renderShown();
+  addPlace("Stock");
+  const describe = (description: string) =>
+    act(() => {
+      instance.mutations.updatePlace({
+        placeId: toPetrinautId("stock"),
+        update: { description },
+      });
+    });
+  describe("12 waiting");
+
+  describe("15 waiting now");
+  expect(patches()[0]).toEqual([
+    "text",
+    `${pathOf("Stock")}/description`,
+    '1: "2" → "5", 10: "" → " now"',
+  ]);
+});
+
 it("shows each change as the handle sent it, on request", async () => {
   const { addPlace } = renderShown();
   addPlace("Stock");

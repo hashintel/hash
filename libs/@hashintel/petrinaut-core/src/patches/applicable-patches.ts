@@ -1,5 +1,6 @@
 import { deepEqual } from "../document/deep-equal";
 import { isObject, positionOf, valueAt, type Container } from "./net-values";
+import { applyTextEdits, moveTextEdits } from "./text-edits";
 
 import type { Component, SDCPN } from "../types/sdcpn";
 import type { NetPatch, NetPath } from "./net-patch";
@@ -50,8 +51,64 @@ const withoutEmptyLists = (value: unknown): unknown => {
 const isSame = (held: unknown, expected: unknown): boolean =>
   deepEqual(withoutEmptyLists(held), withoutEmptyLists(expected));
 
+type TextPatch = Extract<NetPatch, { op: "text" }>;
+
+/**
+ * `patch` with its edits where they belong in the text `net` holds, or `null`
+ * when somebody else changed the same characters.
+ */
+const movedTextPatch = (
+  net: SDCPN,
+  patch: TextPatch,
+  madeOn: SDCPN,
+): TextPatch | null => {
+  const text = read(net, patch.path);
+  const textBefore = read(madeOn, patch.path);
+  if (typeof text !== "string" || typeof textBefore !== "string") {
+    return null;
+  }
+  if (text === textBefore) {
+    return patch;
+  }
+  // A position in a list can hold another item by now, with a text of its own.
+  if (patch.path.some((part) => typeof part === "number")) {
+    return null;
+  }
+  const edits = moveTextEdits(patch.edits, textBefore, text);
+  return edits && { ...patch, edits };
+};
+
+/**
+ * `patches`, made on `shown`, for `net`, which `shown` was made from. A text
+ * can be shown empty while `net` holds one, as the code of a transition that
+ * can have none is. An edit to it replaces what `net` holds.
+ */
+export const patchesOnStored = (
+  net: SDCPN,
+  patches: readonly NetPatch[],
+  shown: SDCPN,
+): NetPatch[] =>
+  patches.map((patch) => {
+    if (patch.op !== "text") {
+      return patch;
+    }
+    const previous = read(net, patch.path);
+    const text = read(shown, patch.path);
+    if (previous === text || typeof previous !== "string") {
+      return patch;
+    }
+    const value =
+      typeof text === "string" ? applyTextEdits(text, patch.edits) : null;
+    return value === null
+      ? patch
+      : { op: "replace", path: patch.path, previous, value };
+  });
+
 /** Whether `net` holds what `patch` expects to find. */
-const applies = (net: SDCPN, patch: NetPatch): boolean => {
+const applies = (
+  net: SDCPN,
+  patch: Exclude<NetPatch, { op: "text" }>,
+): boolean => {
   const held = read(net, patch.path);
   switch (patch.op) {
     case "add":
@@ -70,11 +127,21 @@ const applies = (net: SDCPN, patch: NetPatch): boolean => {
 };
 
 /**
- * The patches that still apply to `net`, for patches made on another version
- * of it. One applies where the net holds what the patch expects to find, so
- * applying the rest never writes over somebody else's change.
+ * The patches that still apply to `net`, for patches made on `madeOn`, another
+ * version of it. One applies where the net holds what the patch expects to
+ * find, so applying the rest never writes over somebody else's change.
+ *
+ * The edits of a text move with what others typed around them, and are left
+ * out when others changed the same characters.
  */
 export const applicablePatches = (
   net: SDCPN,
   patches: readonly NetPatch[],
-): NetPatch[] => patches.filter((patch) => applies(net, patch));
+  madeOn: SDCPN,
+): NetPatch[] =>
+  patches.flatMap((patch) => {
+    if (patch.op === "text") {
+      return movedTextPatch(net, patch, madeOn) ?? [];
+    }
+    return applies(net, patch) ? patch : [];
+  });

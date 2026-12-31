@@ -2,6 +2,7 @@ import { MemoryBackend, Repo } from "@automerge/automerge-repo/slim";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  createJsonDocHandle,
   createPetrinaut,
   type DocChangeEvent,
   editNet,
@@ -34,6 +35,24 @@ const net: SDCPN = withEveryList({
   types: [],
   parameters: [],
   differentialEquations: [],
+});
+
+/** `net` with a transition that runs `lambdaCode`. */
+const netWithCode = (lambdaCode: string): SDCPN => ({
+  ...net,
+  transitions: [
+    {
+      id: doneId,
+      name: "Serve",
+      inputArcs: [],
+      outputArcs: [],
+      lambdaType: "stochastic",
+      lambdaCode,
+      transitionKernelCode: "",
+      x: 0,
+      y: 0,
+    },
+  ],
 });
 
 const open = async (
@@ -210,21 +229,9 @@ describe("createAutomergeDocHandle", () => {
   });
 
   it("merges two edits of one piece of code", async () => {
-    const transition: SDCPN["transitions"][number] = {
-      id: doneId,
-      name: "Serve",
-      inputArcs: [],
-      outputArcs: [],
-      lambdaType: "stochastic",
-      lambdaCode: "const rate = 1;\nreturn rate;",
-      transitionKernelCode: "",
-      x: 0,
-      y: 0,
-    };
-    const { copy, mergeFrom, handle } = await open({
-      ...net,
-      transitions: [transition],
-    });
+    const { copy, mergeFrom, handle } = await open(
+      netWithCode("const rate = 1;\nreturn rate;"),
+    );
     const elsewhere = Automerge.change(copy(), (draft) => {
       Automerge.updateText(
         draft,
@@ -444,6 +451,136 @@ type Editor = {
   handle: PetrinautDocHandle;
   instance: ReturnType<typeof createPetrinaut>;
 };
+
+/** Numbers that look random and are the same on every run. */
+const seeded = (seed: number) => {
+  let state = seed;
+  return (below: number): number => {
+    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return Math.floor((state / 2_147_483_648) * below);
+  };
+};
+
+describe("two people who edit one text", () => {
+  const codeOf = ({ handle }: Editor) =>
+    handle.doc().transitions[0]!.lambdaCode;
+  const type = ({ instance }: Editor, lambdaCode: string) =>
+    instance.mutations.updateTransition({
+      transitionId: doneId,
+      update: { lambdaCode },
+    });
+
+  it("undoes and redoes the part of this person, and keeps the other's", async () => {
+    const { ada, ben, sync } = await openForTwo(
+      netWithCode("const rate = 1;\nreturn rate;"),
+    );
+    type(ada, "const rate = 1;\nreturn rate * 2;");
+    type(ben, "// slow\nconst rate = 10;\nreturn rate;");
+    await sync();
+    expect(codeOf(ada)).toBe("// slow\nconst rate = 10;\nreturn rate * 2;");
+
+    expect(ada.instance.history!.undo()).toBe(true);
+    await sync();
+    expect(codeOf(ben)).toBe("// slow\nconst rate = 10;\nreturn rate;");
+
+    type(ben, "const rate = 10;\nreturn rate;");
+    await sync();
+    expect(ada.instance.history!.redo()).toBe(true);
+    expect(codeOf(ada)).toBe("const rate = 10;\nreturn rate * 2;");
+  });
+
+  it("merges two edits of the code of an initial state", async () => {
+    const initial = (content: string): SDCPN => ({
+      ...net,
+      scenarios: [
+        {
+          id: doneId,
+          name: "Base",
+          scenarioParameters: [],
+          parameterOverrides: {},
+          initialState: { type: "code", content },
+        },
+      ],
+    });
+    const { ada, ben, sync } = await openForTwo(
+      initial("return { Queue: 1, Server: 1 };"),
+    );
+    const write = ({ handle }: Editor, content: string) =>
+      edit(handle, (draft) => {
+        draft.scenarios![0]!.initialState = { type: "code", content };
+      });
+
+    write(ada, "return { Queue: 5, Server: 1 };");
+    write(ben, "return { Queue: 1, Server: 2 };");
+    await sync();
+
+    expect(ada.handle.doc()).toEqual(
+      initial("return { Queue: 5, Server: 2 };"),
+    );
+    expect(ben.handle.doc()).toEqual(ada.handle.doc());
+  });
+
+  it.each([1, 2, 3, 4])(
+    "loses nothing the other typed when one undoes everything: run %i",
+    async (seed) => {
+      const random = seeded(seed * 7919);
+      const start = "return rate * 2 😀 + base; // the first part\n";
+      const { ada, ben, sync } = await openForTwo(netWithCode(start));
+      /** A net in memory that hears of every change through Ada's handle. */
+      const mirror = createJsonDocHandle({ initial: ada.handle.doc() });
+      ada.handle.subscribe(({ patches }) => mirror.apply(patches));
+
+      /** Each letter Ben types is typed once. */
+      let typed = 0;
+      const nextOfBen = () => String.fromCharCode(0x4e00 + typed++);
+      const isOfBen = (letter: string) =>
+        letter >= "\u4e00" && letter <= "\u9fff";
+      const nextOfAda = () => ["a", "😁", " ", "\n"][random(4)]!;
+      /** `text` with a few characters replaced, somewhere. */
+      const edited = (text: string, next: () => string) => {
+        const characters = Array.from(text);
+        const added = Array.from({ length: random(4) }, next);
+        characters.splice(
+          random(characters.length + 1),
+          random(2) * random(4),
+          ...added,
+        );
+        return characters.join("");
+      };
+
+      let made = 0;
+      for (let step = 0; step < 40; step++) {
+        const before = codeOf(ada);
+        const after = edited(before, nextOfAda);
+        if (after !== before) {
+          type(ada, after);
+          made++;
+          expect(codeOf(ada)).toBe(after);
+        }
+        type(ben, edited(codeOf(ben), nextOfBen));
+        if (step % 4 === 3) {
+          await sync();
+          expect(codeOf(ben)).toBe(codeOf(ada));
+          expect(mirror.doc()).toEqual(ada.handle.doc());
+        }
+      }
+
+      const ofBen = Array.from(codeOf(ada)).filter(isOfBen);
+      let undone = 0;
+      while (ada.instance.history!.undo()) {
+        undone++;
+        expect(mirror.doc()).toEqual(ada.handle.doc());
+      }
+      const left = codeOf(ada);
+      expect(Array.from(left)).toEqual(expect.arrayContaining(ofBen));
+      // Half of an emoji.
+      expect(left).not.toMatch(/\p{Surrogate}|\uFFFD/u);
+      expect(undone / made).toBeGreaterThan(0.7);
+      await sync();
+      expect(codeOf(ben)).toBe(left);
+    },
+  );
+});
 
 describe("two people who each add the first item of a list", () => {
   const ovenId = "44444444-4444-4444-8444-444444444444";

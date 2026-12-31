@@ -100,19 +100,25 @@ const rename: NetPatch = {
 | `add`     | An item joined a list at `index`, or a key got a value.           | `remove`           |
 | `remove`  | An item left the list, or a key was dropped. Holds what was lost. | `add`              |
 | `replace` | A value took the place of `previous`.                             | `replace`, swapped |
+| `text`    | Ranges of a piece of code or of a description changed.            | `text`, swapped    |
 | `move`    | An item went from one place in its list to another.               | `move`, swapped    |
+
+The `edits` of a `text` patch each hold an `index`, the characters `removed`
+there and those `inserted`. Every index is a place in the text before the first
+of them, counted in UTF-16 code units as `String.prototype.slice` counts them.
+A store that edits in place writes them from the last to the first.
 
 Core has the functions an adapter needs, all exported from
 `@hashintel/petrinaut-core`:
 
-| Function                               | Gives                                                                                                         |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `applyPatches(net, patches)`           | Another net, which shares with the first whatever the patches leave alone.                                    |
-| `writePatches(draft, patches, write?)` | Nothing: it writes into a draft, such as Automerge's. `write` receives a changed text, to merge it by letter. |
-| `diffNets(before, after)`              | The patches from one net to another.                                                                          |
-| `editNet(net, edit)`                   | The patches of an edit written as code on a copy of the net.                                                  |
-| `invertPatches(patches)`               | The patches that undo them.                                                                                   |
-| `applicablePatches(net, patches)`      | Those of the patches that still make sense on a net somebody else changed since.                              |
+| Function                                  | Gives                                                                                                                 |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `applyPatches(net, patches)`              | Another net, which shares with the first whatever the patches leave alone.                                            |
+| `writePatches(draft, patches, editText?)` | Nothing: it writes into a draft, such as Automerge's. `editText` receives the edits of a text, to make them in place. |
+| `diffNets(before, after)`                 | The patches from one net to another.                                                                                  |
+| `editNet(net, edit)`                      | The patches of an edit written as code on a copy of the net.                                                          |
+| `invertPatches(patches)`                  | The patches that undo them.                                                                                           |
+| `applicablePatches(net, patches, madeOn)` | Those of the patches, made on the net `madeOn`, that still make sense on a net somebody else changed since.           |
 
 ## Who made a change
 
