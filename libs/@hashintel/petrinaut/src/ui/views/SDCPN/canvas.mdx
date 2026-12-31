@@ -11,13 +11,14 @@ The editor and the [preview](layer:ui.preview) both mount it, so it imports noth
 
 ## Entry point
 
-`SDCPNView` in `ui/views/SDCPN/sdcpn-view.tsx` composes five parts, in this order:
+`SDCPNView` in `ui/views/SDCPN/sdcpn-view.tsx` composes six parts, in this order:
 
 1. `useAutomaticLayout` gives where the automatic layout draws each node while the `automaticLayout` setting is on, and `null` while it is off.
 2. `useCanvasScene` builds a `CanvasScene`: plain data that says what to draw and holds no React Flow type.
-3. `CanvasPointerContext` carries a `CanvasPointer`: the hover, the item that waits for a release to be hovered, and the drag preview of this canvas. `SDCPNView` creates it once with `createCanvasPointer`.
-4. `CanvasFrameStoreProvider` holds the values of the viewed simulation frame. It is keyed by `petriNetId`, the id of the document, so another document starts with an empty store.
-5. `ReactFlowCanvas`, the [React Flow renderer](layer:ui.views.canvas.react-flow), draws the scene and publishes a `CanvasController`. It mounts once the size of the container is known and, while the automatic layout is on, once the layout of the net is known.
+3. `useLayoutGlide` gives how far each node still is from its place in the scene while the nodes move to a new layout, and `null` while they are at rest.
+4. `CanvasPointerContext` carries a `CanvasPointer`: the hover, the item that waits for a release to be hovered, and the drag preview of this canvas. `SDCPNView` creates it once with `createCanvasPointer`.
+5. `CanvasFrameStoreProvider` holds the values of the viewed simulation frame. It is keyed by `petriNetId`, the id of the document, so another document starts with an empty store.
+6. `ReactFlowCanvas`, the [React Flow renderer](layer:ui.views.canvas.react-flow), draws the scene and publishes a `CanvasController`. It mounts once the size of the container is known and, while the automatic layout is on, once the layout of the net is known.
 
 `SDCPNView` also mounts `CursorTooltip` beside the renderer.
 
@@ -54,6 +55,19 @@ The `automaticLayout` setting changes where the canvas draws the nodes and write
 - A net is first drawn once its layout is known, so the renderer opens on the viewport saved for that layout. `SDCPNView` holds that in `drawnNetKey`.
 - A net that `calculateGraphLayout` rejects, such as one with an arc to a place that is gone, is drawn at the positions the net holds.
 
+### The glide between layouts
+
+When the layout that places the nodes changes under a net already drawn, the nodes move to their new places over `glideSeconds`. That covers the setting turned on or off, and a new layout for a net that changed.
+
+- The scene changes at once and says where the nodes will be. `useLayoutGlide` in `hooks/use-layout-glide.ts` gives how far each node still is from there, and the renderer takes that as `nodeOffsets`: `null` while the nodes are at rest.
+- The renderer draws the nodes and the arc layer from `offsetScene(scene, nodeOffsets)`. The camera reads `scene`, so it sets off once, for the arrangement the nodes end in.
+- A node follows the course of the camera's spring, `springRemainder` of `viewport-animator.ts`, so the nodes and the camera arrive together.
+- A layout that changes during a glide sends each node on from where it is drawn.
+- No node is dragged during a glide.
+- The nodes go to their places in one step on a net first drawn, on another net, while `useAnimationsEnabled` is false, and on a net of more than `maxGlidingNodes` nodes.
+
+A glide renders every node and every arc on each frame, which is the reason for `maxGlidingNodes`. `use-layout-glide.test.tsx` holds the steps and each case that does not glide.
+
 ## What renders
 
 | Gesture        | Nodes and arcs that render                                                                                                                                      |
@@ -62,6 +76,7 @@ The `automaticLayout` setting changes where the canvas draws the nodes and write
 | Hover          | The state tooltip of the place under the pointer, at once. After the pointer rests, the nodes and arcs whose focus changed, and the runs of those arcs.         |
 | Drag frame     | The dragged nodes and the arcs that end at them. The merged paths of a run are written at the first frame and at the drop, and not in between.                  |
 | Pan, zoom      | No node and no arc: React Flow writes one transform on the viewport element. An open place state tooltip renders on each frame, because it reads `useViewport`. |
+| Glide frame    | Every node and every arc, while the nodes move to a new layout.                                                                                                 |
 | Playback frame | The places and transitions whose value moved. No arc: a firing adds a path to the page outside React.                                                           |
 
 The focus of a node or an arc is its `CanvasNodeFocus` or `CanvasArcFocus` in `canvas-focus.ts`: how it relates to the hovered or selected items.

@@ -20,14 +20,14 @@ vi.mock("./hooks/util/use-container-size", () => ({
 vi.mock("./components/cursor-tooltip", () => ({ CursorTooltip: () => null }));
 vi.mock("./renderers/react-flow/react-flow-canvas", async () => {
   const { useState } = await import("react");
-  const ReactFlowCanvas: CanvasRenderer = ({ scene }) => {
+  const ReactFlowCanvas: CanvasRenderer = ({ scene, nodeOffsets }) => {
     const [mount] = useState(() => {
       mounts.count += 1;
       return mounts.count;
     });
     return (
       <output aria-label="Canvas">
-        {`mount ${mount}, ${scene.placement}, input at ${scene.nodes[0]?.position.x}`}
+        {`mount ${mount}, ${scene.placement}, input at ${scene.nodes[0]?.position.x}${nodeOffsets ? ", moving" : ""}`}
       </output>
     );
   };
@@ -103,6 +103,7 @@ describe("SDCPNView", () => {
       expect(canvas()?.textContent).toMatch(/^mount 1, automatic, input at /);
     });
     expect(canvas()?.textContent).not.toContain("input at -500");
+    expect(canvas()?.textContent).not.toContain("moving");
   });
 
   it("keeps the canvas drawn when the layout is turned on under it", async () => {
@@ -113,6 +114,32 @@ describe("SDCPNView", () => {
     await waitFor(() => {
       expect(canvas()?.textContent).toMatch(/^mount 1, automatic/);
     });
+  });
+
+  it("moves the nodes to a layout turned on under the canvas, then to the positions the net holds", async () => {
+    const { rerender } = render(view(false, null));
+
+    rerender(view(true, null));
+    await waitFor(() => {
+      expect(canvas()?.textContent).toMatch(/^mount 1, automatic, .*, moving$/);
+    });
+    await waitFor(
+      () => {
+        expect(canvas()?.textContent).toMatch(/^mount 1, automatic, [^,]*$/);
+      },
+      { timeout: 2_000 },
+    );
+
+    rerender(view(false, null));
+    expect(canvas()?.textContent).toBe(
+      "mount 1, stored, input at -500, moving",
+    );
+    await waitFor(
+      () => {
+        expect(canvas()?.textContent).toBe("mount 1, stored, input at -500");
+      },
+      { timeout: 2_000 },
+    );
   });
 
   it("waits again for the layout of another net", async () => {

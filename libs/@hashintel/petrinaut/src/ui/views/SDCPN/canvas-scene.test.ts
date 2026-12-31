@@ -14,8 +14,9 @@ import { logisticsLibrary } from "../../stories/libraries-story-fixtures";
 import { buildNetAdjacency, resolveCanvasFocus } from "./canvas-focus";
 import {
   buildCanvasScene,
-  transitionLambdaTypes,
   type CanvasSceneInput,
+  offsetScene,
+  transitionLambdaTypes,
 } from "./canvas-scene";
 import { countReads } from "./count-reads.test-helpers";
 import { arcStrokeColor } from "./styles/type-colors";
@@ -163,6 +164,22 @@ describe("buildCanvasScene", () => {
     expect(nodes.find((node) => node.id === "t1")).toMatchObject({
       position: { x: transitionX, y: transitionY },
     });
+  });
+
+  it("draws a node away from its place by its offset, and leaves the others", () => {
+    const scene = buildCanvasScene(input);
+    const moved = offsetScene(scene, new Map([["p1", { x: 30, y: -40 }]]));
+    const placeOf = (nodes: typeof scene.nodes, id: string) =>
+      nodes.find((node) => node.id === id);
+
+    const before = placeOf(scene.nodes, "p1")?.position ?? { x: 0, y: 0 };
+    expect(placeOf(moved.nodes, "p1")?.position).toEqual({
+      x: before.x + 30,
+      y: before.y - 40,
+    });
+    expect(placeOf(moved.nodes, "t1")).toBe(placeOf(scene.nodes, "t1"));
+    expect(moved.arcs).toBe(scene.arcs);
+    expect(moved.placement).toBe(scene.placement);
   });
 
   it("draws the positions the net holds without a layout", () => {

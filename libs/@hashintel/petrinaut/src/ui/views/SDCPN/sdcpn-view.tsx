@@ -13,6 +13,7 @@ import { CanvasFrameStoreProvider } from "./canvas-frame-store";
 import { CanvasPointerContext, createCanvasPointer } from "./canvas-pointer";
 import { CursorTooltip } from "./components/cursor-tooltip";
 import { useAutomaticLayout } from "./hooks/use-automatic-layout";
+import { useLayoutGlide } from "./hooks/use-layout-glide";
 import { useContainerSize } from "./hooks/util/use-container-size";
 import { ReactFlowCanvas } from "./renderers/react-flow/react-flow-canvas";
 import { useCanvasScene } from "./use-canvas-scene";
@@ -27,6 +28,13 @@ const canvasContainerStyle = css({
   position: "relative",
 });
 
+/**
+ * The largest net whose nodes glide to a new arrangement. A glide draws every
+ * node and arc again on each frame, and on a larger net the frames come too
+ * slowly to read as motion: its nodes go to their places in one step.
+ */
+const maxGlidingNodes = 80;
+
 const ignoreControllerChange = (_controller: CanvasController | null) => {};
 
 /**
@@ -40,7 +48,9 @@ const ignoreControllerChange = (_controller: CanvasController | null) => {};
  * While the user has the canvas draw the automatic layout, a net is first
  * drawn once its layout is known: the renderer opens on the viewport saved
  * for that layout, and no node is seen where the net holds it. A layout
- * turned on or changed under a net already drawn arrives in the scene.
+ * turned on, turned off or changed under a net already drawn arrives in the
+ * scene at once, and the nodes glide to it: the scene says where they will
+ * be, and the renderer is told how far each still is from there.
  */
 export const SDCPNView: React.FC<{
   onControllerChange?: (controller: CanvasController | null) => void;
@@ -59,17 +69,26 @@ export const SDCPNView: React.FC<{
 
   const [drawnNetKey, setDrawnNetKey] = useState<string | null>(null);
   const readyToDraw = containerSize !== null && !layout.pending;
-  if (readyToDraw && drawnNetKey !== netKey) {
+  const drawn = drawnNetKey === netKey;
+  if (readyToDraw && !drawn) {
     setDrawnNetKey(netKey);
   }
+  const nodeOffsets = useLayoutGlide({
+    net: activeNet,
+    netKey,
+    layout: layout.positions,
+    drawn,
+    maxNodes: maxGlidingNodes,
+  });
 
   return (
     <div ref={canvasContainer} className={canvasContainerStyle}>
-      {containerSize && (readyToDraw || drawnNetKey === netKey) && (
+      {containerSize && (readyToDraw || drawn) && (
         <CanvasPointerContext value={pointer}>
           <CanvasFrameStoreProvider key={petriNetId}>
             <ReactFlowCanvas
               scene={scene}
+              nodeOffsets={nodeOffsets}
               containerSize={containerSize}
               registerController={onControllerChange}
             />

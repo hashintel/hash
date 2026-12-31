@@ -377,6 +377,7 @@ From the hamburger menu, select **Layout**, or press **Cmd+Shift+L** (Ctrl+Shift
 - The layout follows the net as you edit it: adding or removing a node or an arc arranges the net again.
 - Nodes cannot be dragged while it is on.
 - Turning it on or off fits the whole net in the canvas, or centres the selection when the canvas follows it.
+- The nodes glide to their new places, and the arcs follow them. On a net of more than 80 nodes they go there in one step, as they do when **Animations** is off in Settings or your system asks for reduced motion.
 - The button stays pressed while it is on, and the choice is remembered.
 - It is a setting of the canvas: it works the same in every mode, and whether the left sidebar lists Entities or Definitions.
 
