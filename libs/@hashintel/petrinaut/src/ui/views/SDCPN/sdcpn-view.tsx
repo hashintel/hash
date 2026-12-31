@@ -7,10 +7,12 @@ import { use, useRef, useState } from "react";
 
 import { css } from "@hashintel/ds-helpers/css";
 
+import { ActiveNetContext } from "../../../react/document/active-net-context";
 import { SDCPNContext } from "../../../react/document/sdcpn-context";
 import { CanvasFrameStoreProvider } from "./canvas-frame-store";
 import { CanvasPointerContext, createCanvasPointer } from "./canvas-pointer";
 import { CursorTooltip } from "./components/cursor-tooltip";
+import { useAutomaticLayout } from "./hooks/use-automatic-layout";
 import { useContainerSize } from "./hooks/util/use-container-size";
 import { ReactFlowCanvas } from "./renderers/react-flow/react-flow-canvas";
 import { useCanvasScene } from "./use-canvas-scene";
@@ -34,6 +36,11 @@ const ignoreControllerChange = (_controller: CanvasController | null) => {};
  * from its very first frame. Switching to another net remounts the frame
  * store and the renderer under it, so the store holds only the new net's
  * transitions and the renderer centers on the new net.
+ *
+ * While the user has the canvas draw the automatic layout, a net is first
+ * drawn once its layout is known: the renderer opens on the viewport saved
+ * for that layout, and no node is seen where the net holds it. A layout
+ * turned on or changed under a net already drawn arrives in the scene.
  */
 export const SDCPNView: React.FC<{
   onControllerChange?: (controller: CanvasController | null) => void;
@@ -44,12 +51,21 @@ export const SDCPNView: React.FC<{
     containerSizeSettleMs,
   );
   const { petriNetId } = use(SDCPNContext);
+  const { activeNet, activeComponentId } = use(ActiveNetContext);
   const [pointer] = useState(createCanvasPointer);
-  const scene = useCanvasScene(canvasContainer, pointer);
+  const netKey = `${petriNetId}/${activeComponentId ?? ""}`;
+  const layout = useAutomaticLayout(activeNet, netKey);
+  const scene = useCanvasScene(canvasContainer, pointer, layout.positions);
+
+  const [drawnNetKey, setDrawnNetKey] = useState<string | null>(null);
+  const readyToDraw = containerSize !== null && !layout.pending;
+  if (readyToDraw && drawnNetKey !== netKey) {
+    setDrawnNetKey(netKey);
+  }
 
   return (
     <div ref={canvasContainer} className={canvasContainerStyle}>
-      {containerSize && (
+      {containerSize && (readyToDraw || drawnNetKey === netKey) && (
         <CanvasPointerContext value={pointer}>
           <CanvasFrameStoreProvider key={petriNetId}>
             <ReactFlowCanvas
