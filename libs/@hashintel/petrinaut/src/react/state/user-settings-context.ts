@@ -156,7 +156,7 @@ export const defaultUserSettings: UserSettings = {
   showMinimap: true,
   snapToGrid: true,
   highlightOnHover: true,
-  followSelection: false,
+  followSelection: true,
   partialSelection: true,
   enableNetComponents: false,
   showCompilationOutput: false,
