@@ -26,9 +26,10 @@ vi.mock("./renderer", () => ({
   disposeScene: vi.fn(),
   tooltipAt: vi.fn(() => null),
 }));
-vi.mock("./color", async () => {
+vi.mock("./color", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./color")>();
   const { Color } = await import("three");
-  return { colorOf: (css: string) => new Color(css) };
+  return { ...original, colorOf: (css: string) => new Color(css) };
 });
 
 const drawn = vi.mocked(drawScene);
@@ -242,18 +243,57 @@ describe("the picture of an animated scene", () => {
     // 50 ms later, a tenth of a second of the run has passed.
     expect(draw(50)).toBe(true);
     expect(drawnAlongX()?.[1]).toBeCloseTo(0.4);
-    // A draw that comes late counts for a tenth of a second at most.
-    expect(draw(4000)).toBe(true);
-    expect(drawnAlongX()?.[1]).toBeCloseTo(1.2);
-
-    // Until the part has arrived.
-    let draws = 0;
-    while (draw(100)) {
-      draws += 1;
-    }
-    expect(draws).toBe(3);
+    // Even a long foreground frame counts all the time that passed.
+    expect(draw(4000)).toBe(false);
     expect(drawnAlongX()).toEqual([-9, 4]);
   });
+
+  it.each([0.5, 1, 2])(
+    "keeps up with playback at 5 FPS and speed %s",
+    async (speed) => {
+      const { draw } = await mount(dockAndTruck, holding({ Dock: [7n] }));
+      draw(16, { ...loaded(holding({ Truck: [7n] })), speed });
+
+      const duration = 1000 / speed;
+      let elapsed = 0;
+      while (elapsed < duration) {
+        const step = Math.min(200, duration - elapsed);
+        elapsed += step;
+        draw(step);
+        expect(drawnAlongX()?.[1]).toBeCloseTo((4 * elapsed) / duration);
+      }
+      // Repeated fractional steps can leave a floating-point remainder.
+      expect(draw(1)).toBe(false);
+      expect(drawnAlongX()).toEqual([-9, 4]);
+    },
+  );
+
+  it.each([false, true])(
+    "excludes time in a background tab, with a hidden draw: %s",
+    async (drawWhileHidden) => {
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+      const { draw } = await mount(dockAndTruck, holding({ Dock: [7n] }));
+      draw(16, loaded(holding({ Truck: [7n] })));
+      draw(200);
+      expect(drawnAlongX()?.[1]).toBeCloseTo(0.8);
+
+      hidden.mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      if (drawWhileHidden) {
+        draw(4000);
+        expect(drawnAlongX()?.[1]).toBeCloseTo(0.8);
+      } else {
+        now += 4000;
+      }
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+
+      expect(draw(200)).toBe(true);
+      expect(drawnAlongX()?.[1]).toBeCloseTo(1.6);
+      expect(draw(600)).toBe(false);
+      expect(drawnAlongX()).toEqual([-9, 4]);
+    },
+  );
 
   it("does not replay a round trip completed between draws", async () => {
     const { draw } = await mount(dockAndTruck, holding({ Dock: [7n] }));
@@ -843,14 +883,17 @@ describe("the picture of an animated scene", () => {
     expect(shown()).toBeNull();
   });
 
-  it("asks for nothing once it ended: not for the pointer, and not for a model", async () => {
-    const { canvas, redraw, end } = await mount(
+  it("asks for nothing once it ended: not for the pointer, visibility, or a model", async () => {
+    const { canvas, redraw, end, draw } = await mount(
       dockAndTruck,
       holding({ Dock: [7n] }),
     );
 
+    draw(16, loaded(holding({ Truck: [7n] })));
+    redraw.mockClear();
     end();
     canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -32 }));
+    document.dispatchEvent(new Event("visibilitychange"));
     const other = new AbortController();
     ending.push(other);
     const requestModels = modelStore.subscribe(vi.fn(), other.signal);

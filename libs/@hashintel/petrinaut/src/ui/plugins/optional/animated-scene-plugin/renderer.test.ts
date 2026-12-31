@@ -21,7 +21,10 @@ vi.mock("./renderer/north-light", async () => {
 vi.mock("./renderer/post-process", () => ({
   createPostProcess: () => ({ render: () => {} }),
 }));
-vi.mock("./color", () => ({ colorOf: (css: string) => new Color(css) }));
+vi.mock("./color", () => ({
+  colorOf: (css: string) => new Color(css),
+  colorAlpha: () => 1,
+}));
 
 it("finds a tooltip, and the area it is for, from the top left corner of the canvas", () => {
   const canvas = document.createElement("canvas");
