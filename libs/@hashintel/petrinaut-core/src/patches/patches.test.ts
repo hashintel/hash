@@ -11,7 +11,7 @@ import {
   writePatches,
 } from "./index";
 
-import type { SDCPN } from "../types/sdcpn";
+import type { Component, SDCPN } from "../types/sdcpn";
 
 const net = (): SDCPN =>
   normalizeSDCPN({
@@ -270,6 +270,22 @@ describe("applicablePatches", () => {
     expect(
       applicablePatches(withoutTransition, invertPatches(removeArc)),
     ).toEqual([]);
+  });
+
+  it("takes a component for the same with and without its empty lists", () => {
+    const before = { ...net(), components: [] };
+    const oven = { ...net(), id: "oven", name: "Oven" };
+    const addComponent = editNet(before, (draft) => {
+      draft.components!.push(oven);
+    });
+    const holding = (lists: Partial<Component>) =>
+      applicablePatches(
+        { ...before, components: [{ ...oven, ...lists }] },
+        invertPatches(addComponent),
+      );
+
+    expect(holding({ componentInstances: [], fusions: [] })).toHaveLength(1);
+    expect(holding({ fusions: [{ id: "f", members: [] }] })).toEqual([]);
   });
 
   it("does not add an item the net has already", () => {

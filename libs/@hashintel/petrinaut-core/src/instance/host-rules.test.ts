@@ -124,7 +124,7 @@ describe("an instance that only composes", () => {
         { type: "componentInstance", id: "b" },
       ],
     });
-    expect(definition.get().fusions).toBeUndefined();
+    expect(definition.get().fusions).toEqual([]);
     expect(definition.get().componentInstances).toHaveLength(1);
   });
 
