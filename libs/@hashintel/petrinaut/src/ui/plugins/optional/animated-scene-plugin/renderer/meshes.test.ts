@@ -12,6 +12,7 @@ import {
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   OrthographicCamera,
+  PerspectiveCamera,
   PlaneGeometry,
   Raycaster,
   ShaderLib,
@@ -22,6 +23,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { describe, expect, it, vi } from "vitest";
 
+import { colorAlpha } from "../color";
 import { buildDrawList } from "../draw-list";
 import { homeOrbit } from "../orbit";
 import { sceneCamera } from "../scene-camera";
@@ -34,6 +36,7 @@ import type { SceneNode } from "../scene";
 
 vi.mock("../color", () => ({
   colorOf: (css: string) => new Color(css),
+  colorAlpha: vi.fn(() => 1),
 }));
 
 const box = (x: number, color: string, opacity = 1) => ({
@@ -41,6 +44,31 @@ const box = (x: number, color: string, opacity = 1) => ({
   color,
   opacity,
   matrix: new Matrix4().makeTranslation(x, 0, 0),
+});
+
+it("uses CSS alpha before identifying floors and only once when drawing", () => {
+  const floor = {
+    ...box(0, "grey"),
+    matrix: new Matrix4().makeScale(10, 0.1, 10),
+  };
+  vi.mocked(colorAlpha).mockReturnValue(0.5);
+  try {
+    const draws = drawsOf(
+      { solids: [floor], labels: [], models: [] },
+      new Map(),
+      new Map(),
+    );
+    const hall = findHall(draws.solids, draws.bounds, isPale);
+    expect(hall.surfaces.size).toBe(0);
+    const picture = createMeshes();
+    picture.update(draws, undefined, hall);
+    expect(picture.group.children).toMatchObject([
+      { material: { transparent: true, opacity: 0.5, depthWrite: false } },
+    ]);
+    picture.dispose();
+  } finally {
+    vi.mocked(colorAlpha).mockReset();
+  }
 });
 
 it("updates positions, colours and live counts without replacing the batch", () => {
@@ -75,11 +103,51 @@ it("updates positions, colours and live counts without replacing the batch", () 
     solids: [box(1, "blue", 0.601), box(2, "blue", 0.604), box(3, "blue", 1)],
   });
   expect(picture.group.children).toMatchObject([
-    { count: 2, material: { opacity: 0.6 } },
+    { count: 1, material: { opacity: 0.601 } },
+    { count: 1, material: { opacity: 0.604 } },
     { count: 1, material: { opacity: 1 } },
   ]);
   picture.dispose();
   expect(picture.group.children).toHaveLength(0);
+});
+
+it("keeps overlapping translucent solids separately sortable from either camera side", () => {
+  const picture = createMeshes();
+  picture.update({
+    bounds: new Box3(),
+    instanced: new Map(),
+    solids: [
+      box(1, "red", 0.5),
+      box(-1, "blue", 0.5),
+      box(3, "red"),
+      box(4, "blue"),
+    ],
+  });
+  expect(picture.group.children).toMatchObject([
+    { count: 1, material: { transparent: true, depthWrite: false } },
+    { count: 1, material: { transparent: true, depthWrite: false } },
+    { count: 2, material: { transparent: false, depthWrite: true } },
+  ]);
+  const camera = new PerspectiveCamera();
+  const depthsFrom = (x: number) => {
+    camera.position.set(x, 0, 0);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    return picture.group.children.slice(0, 2).map((mesh) => {
+      if (!(mesh instanceof InstancedMesh)) {
+        throw new Error("Expected a batch");
+      }
+      mesh.computeBoundingSphere();
+      return new Vector3()
+        .copy(mesh.boundingSphere?.center ?? new Vector3())
+        .project(camera).z;
+    });
+  };
+  const [front = 0, rear = 0] = depthsFrom(10);
+  expect(rear).toBeGreaterThan(front);
+  const [behind = 0, ahead = 0] = depthsFrom(-10);
+  expect(behind).toBeGreaterThan(ahead);
+  picture.dispose();
 });
 
 it("gives a dark tinted grey a matte finish and a strong colour a painted one", () => {
