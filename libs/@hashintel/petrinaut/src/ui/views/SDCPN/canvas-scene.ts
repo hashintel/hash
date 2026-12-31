@@ -217,6 +217,35 @@ export type CanvasDragPreview = ReadonlyMap<string, CanvasPoint>;
 /** Where the automatic layout draws each node, by node id. */
 export type CanvasLayout = ReadonlyMap<string, CanvasPoint>;
 
+/**
+ * How far from its place in the scene each node is drawn, by node id, while
+ * the nodes move to a new arrangement. A node it leaves out is in its place.
+ */
+export type CanvasNodeOffsets = ReadonlyMap<string, CanvasPoint>;
+
+/**
+ * The scene with each node drawn `offsets` away from its place. Arcs and
+ * fusion links name their nodes, so they follow.
+ */
+export const offsetScene = (
+  scene: CanvasScene,
+  offsets: CanvasNodeOffsets,
+): CanvasScene => ({
+  ...scene,
+  nodes: scene.nodes.map((node) => {
+    const offset = offsets.get(node.id);
+    return offset
+      ? {
+          ...node,
+          position: {
+            x: node.position.x + offset.x,
+            y: node.position.y + offset.y,
+          },
+        }
+      : node;
+  }),
+});
+
 export type CanvasSceneInput = {
   net: ActiveNetDefinition;
   /** The whole document, for component lookups. */

@@ -68,6 +68,14 @@ export type ViewportAnimator = {
  */
 const defaultOmega = 14;
 
+/**
+ * The share of a move the camera still has to cover `seconds` after it sets
+ * off from rest: 1 at the start, falling towards 0. What moves along with
+ * the camera takes the same course, so the two arrive together.
+ */
+export const springRemainder = (seconds: number): number =>
+  (1 + defaultOmega * seconds) * Math.exp(-defaultOmega * seconds);
+
 /** A frame longer than this is treated as this long, as after a hidden tab. */
 const maxFrameSeconds = 0.064;
 

@@ -34,6 +34,7 @@ import {
   CanvasControllerContext,
   type CanvasRenderer,
 } from "../../canvas-renderer";
+import { offsetScene } from "../../canvas-scene";
 import { fitSceneViewport } from "../../canvas-viewport";
 import { ViewportControls } from "../../components/viewport-controls";
 import { useKeepSelectionInView } from "../../hooks/use-keep-selection-in-view";
@@ -81,6 +82,7 @@ const MIN_ZOOM_DEBOUNCE_MS = 100;
 
 const ReactFlowCanvasInner: CanvasRenderer = ({
   scene,
+  nodeOffsets,
   containerSize,
   registerController,
 }) => {
@@ -116,7 +118,10 @@ const ReactFlowCanvasInner: CanvasRenderer = ({
   } = interactions;
   const flowStore = useStoreApi();
   const readOnlyDragHandlers = useReadOnlyNodeDrag({ readonly, isPanMode });
-  const { nodes, edges, focusDrawn } = useReactFlowElements(scene);
+  // Nodes on their way to a new arrangement are drawn where they have got
+  // to. The camera and the zoom floor answer to `scene`, where they will be.
+  const drawnScene = nodeOffsets ? offsetScene(scene, nodeOffsets) : scene;
+  const { nodes, edges, focusDrawn } = useReactFlowElements(drawnScene);
   const [arcPulses] = useState(createArcPulses);
   const applyChanges = useApplyNodeChanges(interactions);
   const insets = useCanvasInsetsReader();
@@ -241,7 +246,7 @@ const ReactFlowCanvasInner: CanvasRenderer = ({
           <ArcPulsesContext value={arcPulses}>
             <ArcLayerContext
               value={{
-                scene,
+                scene: drawnScene,
                 gestures: { selectLink, enterItem, clearHover, isAddMode },
               }}
             >
@@ -310,8 +315,11 @@ const ReactFlowCanvasInner: CanvasRenderer = ({
                 proOptions={{ hideAttribution: true }}
                 panOnDrag={isPanMode ? true : isAddMode ? false : [1, 2]}
                 selectionOnDrag={interactions.isSelectMode}
-                // The automatic layout places the nodes: none is dragged.
-                nodesDraggable={!readonly && scene.placement === "stored"}
+                // The automatic layout places the nodes: none is dragged,
+                // nor is one on its way to its place.
+                nodesDraggable={
+                  !readonly && scene.placement === "stored" && !nodeOffsets
+                }
                 nodesConnectable={!readonly}
                 elementsSelectable={!isAddMode}
                 selectionMode={
