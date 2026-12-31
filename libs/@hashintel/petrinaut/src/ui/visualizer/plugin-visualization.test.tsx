@@ -627,9 +627,24 @@ describe("a visualizer that names a plugin", () => {
     act(() => screen.getByRole("button", { name: "Reset lighting" }).click());
     expect(reset).toHaveBeenCalledOnce();
 
-    // Realistic materials off takes the button away.
+    // Camera controls stay mounted when Realistic materials is switched off.
+    act(() =>
+      surfaces[0]?.showViewControls({
+        dragMoves: false,
+        setDragMoves: () => {},
+        zoomIn: () => {},
+        zoomOut: () => {},
+        reset: null,
+      }),
+    );
     act(() => surfaces[0]?.showLightControls(null));
     expect(screen.queryByRole("button", { name: "Lighting" })).toBeNull();
+    offer(false);
+    expect(
+      screen
+        .getByRole("button", { name: "Lighting" })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
   });
 
   describe.each([

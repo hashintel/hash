@@ -1,4 +1,4 @@
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 
 import { Button, Popover, Select, Slider } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -52,13 +52,8 @@ const custom = "Custom";
  */
 export const PictureLightControls: React.FC<{
   controls: VisualizerLightControls;
-  open: boolean;
-  setOpen: (open: boolean) => void;
-}> = ({
-  controls: { presets, preset, choosePreset, sliders, set, reset },
-  open,
-  setOpen,
-}) => {
+}> = ({ controls: { presets, preset, choosePreset, sliders, set, reset } }) => {
+  const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const id = useId();
   const options = preset === null ? [...presets, custom] : presets;

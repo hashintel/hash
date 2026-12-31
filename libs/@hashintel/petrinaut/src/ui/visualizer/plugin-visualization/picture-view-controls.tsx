@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { Button } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
@@ -45,7 +43,7 @@ const cornerStyle = css({
   "[data-plugin-visualizer]:hover &": { opacity: "[1]" },
   _focusWithin: { opacity: "[1]" },
   // The light panel stands outside the picture, and the button it hangs from stays.
-  "&[data-open]": { opacity: "[1]" },
+  "&:has(button[aria-expanded='true'])": { opacity: "[1]" },
   // A dot on the light button says the light is not the picture's first.
   "& button[data-changed]::after": {
     content: '""',
@@ -120,26 +118,15 @@ const ViewButtons: React.FC<{ controls: VisualizerViewControls }> = ({
 export const PictureViewControls: React.FC<{
   controls: VisualizerViewControls | null;
   light: VisualizerLightControls | null;
-}> = ({ controls, light }) => {
-  const [lightOpen, setLightOpen] = useState(false);
-  const open = lightOpen && light !== null;
-  return (
-    <div
-      className={cx(
-        cornerStyle,
-        pictureTone({ dark: controls?.dark ?? light?.dark }),
-      )}
-      data-picture-view-controls
-      data-open={open || undefined}
-    >
-      {controls ? <ViewButtons controls={controls} /> : null}
-      {light ? (
-        <PictureLightControls
-          controls={light}
-          open={open}
-          setOpen={setLightOpen}
-        />
-      ) : null}
-    </div>
-  );
-};
+}> = ({ controls, light }) => (
+  <div
+    className={cx(
+      cornerStyle,
+      pictureTone({ dark: controls?.dark ?? light?.dark }),
+    )}
+    data-picture-view-controls
+  >
+    {controls ? <ViewButtons controls={controls} /> : null}
+    {light ? <PictureLightControls controls={light} /> : null}
+  </div>
+);

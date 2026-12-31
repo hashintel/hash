@@ -358,6 +358,9 @@ export const drawScene = (
     );
     if (
       realisticMaterials &&
+      // A model or layer can change during a drag. Never capture the moving
+      // light under the previous light's cache key, even on a cache miss.
+      frame.light === frame.settledLight &&
       !frame.arriving?.size &&
       !states.includes("loading")
     ) {
@@ -367,15 +370,13 @@ export const drawScene = (
       meshes.reflections.take(renderer, rig.scene, {
         of: JSON.stringify([
           sunlight,
-          // Light that moves draws over the reflection of the light before.
-          // Only light that stays is worth taking it again.
           // Haze is in the air, not in what reflects.
-          frame.settledLight && [
-            frame.settledLight.strength,
-            frame.settledLight.fill,
-            frame.settledLight.warmth,
-            frame.settledLight.turn,
-            frame.settledLight.height,
+          light && [
+            light.strength,
+            light.fill,
+            light.warmth,
+            light.turn,
+            light.height,
           ],
           ready,
           [...(frame.hidden ?? [])].sort(),

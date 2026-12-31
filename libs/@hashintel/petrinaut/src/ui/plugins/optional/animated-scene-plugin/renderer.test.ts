@@ -278,15 +278,18 @@ it("takes the reflections again for other layers or models, and not for a turn o
   expect(reflected({ model: "Press" })).not.toBe(first);
   // Light on its way, and haze, which is in the air, leave the reflection.
   const turned = { ...originalLight, preset: null, turn: 20 };
-  expect(reflected({ light: turned })).toBe(first);
+  const hazy = { ...originalLight, preset: null, haze: 0.5 };
+  expect(reflected({ light: hazy, settledLight: hazy })).toBe(first);
+  // A model arriving during a drag must not cache the moving light as the original.
   expect(
-    reflected({ settledLight: { ...originalLight, preset: null, haze: 0.5 } }),
+    reflected({ model: "Press", light: turned, settledLight: originalLight }),
   ).toBe(first);
-  expect(reflected({ settledLight: turned })).not.toBe(first);
-  // With Realistic materials, the light the person turned reaches the rig.
-  expect(fit.mock.lastCall?.[4]).toBe(originalLight);
-  reflected({ light: turned });
   expect(fit.mock.lastCall?.[4]).toBe(turned);
+  const press = reflected({ model: "Press" });
+  expect(press).not.toBe(first);
+  expect(
+    reflected({ model: "Press", light: turned, settledLight: turned }),
+  ).not.toBe(press);
 });
 
 it("draws the air of a hall only with realistic materials, and lights it only with sunlight through windows", () => {
