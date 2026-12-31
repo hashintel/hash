@@ -26,7 +26,16 @@ export function comparisonBase(env, run = git) {
   try {
     return run("merge-base", "HEAD", "origin/main").trim();
   } catch {
-    run("fetch", "--no-tags", "--depth=100", "origin", "refs/heads/main");
+    // Vercel can check out a single ref without leaving a usable origin.
+    // Fetch commit history only. The comparison base must also be in HEAD's history.
+    run(
+      "fetch",
+      "--no-tags",
+      "--depth=100",
+      "--filter=tree:0",
+      "https://github.com/hashintel/hash.git",
+      "refs/heads/main",
+    );
     return run("merge-base", "HEAD", "FETCH_HEAD").trim();
   }
 }

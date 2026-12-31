@@ -77,6 +77,10 @@ test("fetch main when a shallow preview lacks the remote tracking ref", () => {
   const calls = [];
   const base = comparisonBase(preview, (...args) => {
     calls.push(args[0]);
+    if (args[0] === "fetch") {
+      assert.ok(args.includes("https://github.com/hashintel/hash.git"));
+      assert.ok(args.includes("--filter=tree:0"));
+    }
     if (args.includes("origin/main")) throw new Error("missing main");
     return previous;
   });
