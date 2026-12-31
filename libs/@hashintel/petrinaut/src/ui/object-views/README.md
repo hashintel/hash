@@ -5,7 +5,8 @@ role: Records which elements of the editor show which object of the net, and hig
 
 The registry maps an object of the net to the elements that show it. A place
 has up to three: its node on the canvas, its row in the entity list and its
-cell in Definitions.
+cell in Definitions. A metric has its row, its cell, and the chart of each
+experiment that measures it, in the results and in a window.
 
 A view registers its element, and everything else names the object. Code that
 draws attention to a place holds `{ type: "place", id }` and no selector, ref
@@ -33,7 +34,9 @@ const PlaceBadge = ({ id }: { id: string }) => (
 );
 ```
 
-The hook returns a ref and adds no element.
+The hook returns a ref and adds no element. A view that shows an object only
+sometimes, such as the chart of a metric written for one experiment, passes
+`null` when it shows none.
 
 ## Data flow
 

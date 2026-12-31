@@ -700,9 +700,10 @@ as `navigate({ overlay: { type: "user-settings", section: "general" } })`.
 ### Point at objects of the net
 
 `editor.highlight` marks objects on the canvas, in the entity list and in
-Definitions at once. Name them by type and id: the plugin needs no element and
-no position. The call returns the function that ends the highlight, so an
-effect can return it:
+Definitions at once, and a metric also on the charts of the experiments that
+measure it, in the results and in a window. Name them by type and id: the
+plugin needs no element and no position. The call returns the function that
+ends the highlight, so an effect can return it:
 
 ```tsx
 useEffect(

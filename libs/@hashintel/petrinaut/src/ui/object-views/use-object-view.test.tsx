@@ -10,8 +10,10 @@ import { ObjectViewsContext, useObjectView } from "./use-object-view";
 
 afterEach(cleanup);
 
-const Badge = ({ id, label }: { id: string; label: string }) => (
-  <span ref={useObjectView({ type: "place", id })}>{label}</span>
+const Badge = ({ id, label }: { id: string | null; label: string }) => (
+  <span ref={useObjectView(id === null ? null : { type: "place", id })}>
+    {label}
+  </span>
 );
 
 const renderBadge = () => {
@@ -21,7 +23,7 @@ const renderBadge = () => {
     ...createObjectViewRegistry(),
     register,
   };
-  const badge = (id: string, label: string) => (
+  const badge = (id: string | null, label: string) => (
     <ObjectViewsContext value={registry}>
       <Badge id={id} label={label} />
     </ObjectViewsContext>
@@ -31,7 +33,8 @@ const renderBadge = () => {
   return {
     register,
     remove,
-    rerender: (id: string, label: string) => view.rerender(badge(id, label)),
+    rerender: (id: string | null, label: string) =>
+      view.rerender(badge(id, label)),
   };
 };
 
@@ -55,4 +58,13 @@ it("registers the element again when the view shows another object", () => {
     { type: "place", id: "place-2" },
     expect.any(HTMLSpanElement),
   );
+});
+
+it("registers nothing for a view that shows no object", () => {
+  const { register, remove, rerender } = renderBadge();
+
+  rerender(null, "1 token");
+
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(register).toHaveBeenCalledTimes(1);
 });
