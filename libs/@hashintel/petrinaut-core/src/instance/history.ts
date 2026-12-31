@@ -6,7 +6,13 @@
  * other people who have the net open the way an edit does.
  */
 
-import { applicablePatches, diffNets, invertPatches } from "../patches";
+import {
+  applicablePatches,
+  applyPatches,
+  diffNets,
+  invertPatches,
+  patchesOnStored,
+} from "../patches";
 import { createReadableStore } from "../store";
 
 import type {
@@ -45,10 +51,16 @@ export type PetrinautHistory = {
   restore(this: void, id: ChangeId): boolean;
 };
 
+/** A change made through the instance, and the net it was made on. */
+type Made = {
+  readonly patches: readonly NetPatch[];
+  readonly before: SDCPN;
+};
+
 /** The changes to undo and to redo, the next one last. */
 type UndoStack = {
-  readonly done: (readonly NetPatch[])[];
-  readonly undone: (readonly NetPatch[])[];
+  readonly done: Made[];
+  readonly undone: Made[];
   readonly canUndo: ReadableStore<boolean>;
   readonly canRedo: ReadableStore<boolean>;
   /** Brings `canUndo` and `canRedo` up to date with the two lists. */
@@ -128,61 +140,74 @@ export const createHistory = ({
   sinceNow: boolean;
 }): {
   history: PetrinautHistory;
-  write: (patches: readonly NetPatch[], details: ChangeDetails) => boolean;
+  /** `patches` were made on `shown`, the net as the instance shows it. */
+  write: (
+    patches: readonly NetPatch[],
+    shown: SDCPN,
+    details: ChangeDetails,
+  ) => boolean;
 } => {
   const { done, undone, canUndo, canRedo, report } = sinceNow
     ? createUndoStack()
     : undoStackOf(handle);
 
   /**
-   * Makes a change, which `stack` holds by the time the handle reports it: a
-   * listener that edits the net in answer adds its own after it.
+   * Makes a change, of patches made on `shown`. `stack` holds it by the time
+   * the handle reports it: a listener that edits the net in answer adds its
+   * own after it.
    */
   const make = (
-    patches: readonly NetPatch[],
+    patchesOnShown: readonly NetPatch[],
+    shown: SDCPN,
     details: ChangeDetails,
-    stack: (readonly NetPatch[])[],
+    stack: Made[],
   ): boolean => {
-    if (patches.length === 0) {
+    if (patchesOnShown.length === 0) {
       return false;
     }
-    stack.push(patches);
+    const before = handle.doc();
+    const patches = patchesOnStored(before, patchesOnShown, shown);
+    const made = { patches, before };
+    stack.push(made);
     report();
-    let made = false;
+    let isMade = false;
     try {
-      made = handle.apply(patches, details) !== null;
+      isMade = handle.apply(patches, details) !== null;
     } finally {
-      if (!made) {
-        stack.splice(stack.lastIndexOf(patches), 1);
+      if (!isMade) {
+        stack.splice(stack.lastIndexOf(made), 1);
         report();
       }
     }
-    return made;
+    return isMade;
   };
 
   const write = (
     patches: readonly NetPatch[],
+    shown: SDCPN,
     details: ChangeDetails,
   ): boolean => {
     if (patches.length > 0) {
       undone.length = 0;
       done.splice(0, done.length - undoLimit + 1);
     }
-    return make(patches, details, done);
+    return make(patches, shown, details, done);
   };
 
   /** Reverses the last change of `from` that can be, and puts what it did on `to`. */
   const reverse = (
     action: "undo" | "redo",
-    from: (readonly NetPatch[])[],
-    to: (readonly NetPatch[])[],
+    from: Made[],
+    to: Made[],
   ): boolean => {
     for (let last = from.pop(); last !== undefined; last = from.pop()) {
+      const shown = shownAs(handle.doc());
       const patches = applicablePatches(
-        shownAs(handle.doc()),
-        invertPatches(last),
+        shown,
+        invertPatches(last.patches),
+        applyPatches(last.before, last.patches),
       );
-      if (make(patches, { author, action }, to)) {
+      if (make(patches, shown, { author, action }, to)) {
         return true;
       }
     }
@@ -206,13 +231,14 @@ export const createHistory = ({
         const net = changes?.get().some((change) => change.id === id)
           ? log?.at([id])
           : undefined;
-        return (
-          net !== undefined &&
-          write(diffNets(shownAs(handle.doc()), shownAs(net)), {
-            author,
-            action: "restore",
-          })
-        );
+        if (net === undefined) {
+          return false;
+        }
+        const shown = shownAs(handle.doc());
+        return write(diffNets(shown, shownAs(net)), shown, {
+          author,
+          action: "restore",
+        });
       },
     },
   };

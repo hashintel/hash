@@ -141,9 +141,10 @@ export {
   editNet,
   invertPatches,
   writePatches,
+  type EditText,
   type NetPatch,
   type NetPath,
-  type WriteText,
+  type TextEdit,
 } from "./patches";
 
 // --- Stores and event streams: core.store ---

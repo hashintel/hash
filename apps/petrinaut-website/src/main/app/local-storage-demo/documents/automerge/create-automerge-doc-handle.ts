@@ -179,8 +179,18 @@ export const createAutomergeDocHandle = ({
             writePatches(
               draft.petriNetDefinition,
               [...missing, ...made],
-              (path, text) =>
-                Automerge.updateText(draft, [netKey, ...path], text),
+              (path, edits) => {
+                // From the last, so that each is where it was before the first.
+                for (const { index, removed, inserted } of edits.toReversed()) {
+                  Automerge.splice(
+                    draft,
+                    [netKey, ...path],
+                    index,
+                    removed.length,
+                    inserted,
+                  );
+                }
+              },
             ),
           { message: messageOf(details) },
         )

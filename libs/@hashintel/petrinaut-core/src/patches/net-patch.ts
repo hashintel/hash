@@ -1,3 +1,5 @@
+import { invertTextEdits, type TextEdit } from "./text-edits";
+
 import type { JsonValue } from "../types/sdcpn";
 
 /**
@@ -41,6 +43,16 @@ export type NetPatch =
       readonly value: JsonValue;
     }
   | {
+      /**
+       * An edit inside a piece of code or prose, as the ranges that differ.
+       * Two people who edit two parts of one text both keep their edit.
+       */
+      readonly op: "text";
+      readonly path: NetPath;
+      /** From the first to the last. */
+      readonly edits: readonly TextEdit[];
+    }
+  | {
       /** An item that changed place in its list. */
       readonly op: "move";
       readonly path: NetPath;
@@ -56,6 +68,8 @@ const invertPatch = (patch: NetPatch): NetPatch => {
       return { ...patch, op: "add" };
     case "replace":
       return { ...patch, previous: patch.value, value: patch.previous };
+    case "text":
+      return { ...patch, edits: invertTextEdits(patch.edits) };
     case "move":
       return { ...patch, from: patch.to, to: patch.from };
   }

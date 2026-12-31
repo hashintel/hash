@@ -8,9 +8,7 @@ import type {
 
 /** Whether a patch edits the code of a visualizer, in the net or in a component. */
 const isVisualizerEdit = ({ op, path }: NetPatch) =>
-  op === "replace" &&
-  path.at(-1) === "visualizerCode" &&
-  path.at(-3) === "places";
+  op === "text" && path.at(-1) === "visualizerCode" && path.at(-3) === "places";
 
 /** Delays UI snapshots; the source document receives every edit synchronously. */
 export const createVisualizerDefinitionStore = (

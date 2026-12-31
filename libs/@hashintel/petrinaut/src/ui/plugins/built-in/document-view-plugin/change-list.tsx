@@ -37,6 +37,7 @@ const opStyle = cva({
     op: {
       add: { color: "green.s100" },
       replace: { color: "blue.s100" },
+      text: { color: "blue.s100" },
       remove: { color: "red.s100" },
       move: { color: "purple.s100" },
     },
@@ -60,7 +61,7 @@ export type RecordedChange = {
   readonly change: DocChangeEvent;
 };
 
-/** What a row says: what was done, to what, and the value put there. */
+/** What a row says: what was done, to what, and what was put there. */
 type Line = {
   op: NetPatch["op"];
   target: string;
@@ -73,6 +74,16 @@ const lineOf = (patch: NetPatch): Line => {
     case "add":
     case "replace":
       return { ...line, value: onOneLine(patch.value) };
+    case "text":
+      return {
+        ...line,
+        value: patch.edits
+          .map(
+            ({ index, removed, inserted }) =>
+              `${index}: ${onOneLine(removed)} → ${onOneLine(inserted)}`,
+          )
+          .join(", "),
+      };
     case "move":
       return { ...line, value: `${patch.from} → ${patch.to}` };
     case "remove":
@@ -82,9 +93,9 @@ const lineOf = (patch: NetPatch): Line => {
 
 /**
  * The changes, latest first, each line on two rows that do not wrap: what
- * was done and to what, then the value put there. A rule sets one
- * change apart from the next. The list is one stop of the tab order, walked
- * by ArrowUp and ArrowDown.
+ * was done and to what, then the value put there, or what changed in a text
+ * and where. A rule sets one change apart from the next. The list is one stop
+ * of the tab order, walked by ArrowUp and ArrowDown.
  */
 export const ChangeList = ({
   changes,

@@ -1,6 +1,7 @@
 import { copyNet, copyValue } from "../document/copy-value";
 import { deepEqual } from "../document/deep-equal";
 import { isObject, keysOf } from "./net-values";
+import { diffTexts } from "./text-edits";
 
 import type { SDCPN } from "../types/sdcpn";
 import type { NetPatch, NetPath } from "./net-patch";
@@ -46,6 +47,21 @@ const keysInOrder = (
   }
   return run;
 };
+
+/** The fields that hold prose or code, of which two people can edit two parts. */
+const textFields: ReadonlySet<string | number> = new Set([
+  "code",
+  "content",
+  "description",
+  "expression",
+  "lambdaCode",
+  "transitionKernelCode",
+  "visualizerCode",
+]);
+
+/** Whether `path` leads to prose or code. What a host keeps in `metadata` is its own. */
+const isText = (path: NetPath): boolean =>
+  textFields.has(path.at(-1)!) && !path.includes("metadata");
 
 /**
  * Whether two objects are variants of one another: their `type` says what
@@ -205,6 +221,9 @@ const diffValues = (
   }
   if (isObject(before) && isObject(after) && !areOtherVariants(before, after)) {
     return diffObjects(before, after, path);
+  }
+  if (typeof before === "string" && typeof after === "string" && isText(path)) {
+    return [{ op: "text", path, edits: diffTexts(before, after) }];
   }
   return [
     {

@@ -2072,10 +2072,12 @@ describe("Petrinaut core actions", () => {
 
       expect(patches).toEqual([
         {
-          op: "replace",
+          op: "text",
           path: ["metrics", idOf("metric-load"), "expression"],
-          previous: "Queue * rate",
-          value: "Queue + 1",
+          edits: [
+            { index: 6, removed: "*", inserted: "+" },
+            { index: 8, removed: "rate", inserted: "1" },
+          ],
         },
       ]);
     });
