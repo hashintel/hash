@@ -436,8 +436,11 @@ explains them in a card beside them. Move with **Next** and **Back** or the
 arrow keys, and end the tour with **Done**, **Escape** or the card's close
 button. The canvas then goes back to where it was, unless you moved it.
 
-A tour you start in Simulate or in Definitions takes you back there when it ends,
-unless you left the canvas during the tour.
+Windows you have open, such as an experiment's results, stay open during a tour.
+The editor shows the objects of each step beside them.
+
+A tour you start in Simulate, in Definitions or inside a component takes you back
+there when it ends, unless you went somewhere else during the tour.
 
 A tour changes nothing in the net, so it is also available while a document is
 read-only.
