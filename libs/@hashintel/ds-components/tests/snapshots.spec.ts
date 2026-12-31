@@ -140,6 +140,31 @@ test("one outside click dismisses the menu during submenu exit", async ({
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
 
+for (const theme of ["light", "dark"]) {
+  for (const [tone, background] of [
+    ["brand", "rgb(13, 116, 206)"],
+    ["error", "rgb(206, 44, 49)"],
+  ] as const) {
+    test(`solid ${tone} buttons keep white labels in ${theme} mode`, async ({
+      page,
+    }) => {
+      await page.goto(
+        `/iframe.html?id=components-button--shape&viewMode=story&globals=theme:${theme}&args=tone:${tone}`,
+      );
+      await expect(page.locator("html")).toContainClass(theme);
+      const button = page
+        .locator('button[data-variant="solid"]')
+        .filter({ hasText: "Default" });
+      await expect(button).toHaveCSS("color", "rgb(255, 255, 255)");
+      await expect(button).toHaveCSS("background-color", background);
+      await expect(button).toHaveCSS("border-top-color", background);
+      await button.hover();
+      await expect(button).not.toHaveCSS("background-color", background);
+      await expect(button).toHaveCSS("color", "rgb(255, 255, 255)");
+    });
+  }
+}
+
 test("visual snapshots", async ({ page, baseURL }) => {
   // One navigation per story; the fixed 30s test budget can't cover them all
   test.setTimeout(60_000 + storyIds.length * 5_000);

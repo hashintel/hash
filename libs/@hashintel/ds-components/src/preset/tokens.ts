@@ -123,6 +123,11 @@ export const semanticTokens = {
     DEFAULT: createSemanticSet("colors.neutral", "neutral"),
     ...staticColors,
     ...basePalettes,
+    solidButton: {
+      brand: { value: blue.s110.value._light },
+      error: { value: red.s110.value._light },
+      fg: { value: staticColors.white.DEFAULT.value._light },
+    },
     status: {
       info: blue,
       success: green,
