@@ -44,6 +44,7 @@ import type { ModelStates } from "./model-store";
 import type { Orbit, ViewOffset } from "./orbit";
 import type { SceneModels, SceneNode, VisualizerScene } from "./scene";
 import type { SceneView } from "./scene-camera";
+import type { LightBase, SceneLight } from "./scene-light";
 import type { SceneLook } from "./scene-look";
 import type { Camera } from "three";
 
@@ -141,6 +142,8 @@ const pictures = new Map<
     zoom: number;
     /** Whether its background is dark. */
     dark: boolean;
+    /** What its light was turned from, once it was drawn with Realistic materials. */
+    light: LightBase | null;
   }
 >();
 const background = new Color(0xe1e5e6);
@@ -234,6 +237,10 @@ export const viewOffsetAt = (
   return picture ? offsetInView(picture.view, picture.zoom, x, y) : [0, 0, 0];
 };
 
+/** What the light of the last realistic draw of `canvas` was turned from. */
+export const lightBaseOf = (canvas: HTMLCanvasElement): LightBase | null =>
+  pictures.get(canvas)?.light ?? null;
+
 /** Whether the last draw has a dark background, which what stands over it matches. */
 export const isDarkScene = (canvas: HTMLCanvasElement): boolean =>
   pictures.get(canvas)?.dark ?? false;
@@ -288,7 +295,13 @@ export const drawScene = (
   stage ??= createStage();
   const { renderer, rig, post } = stage;
   const meshes = pictures.get(canvas)?.meshes ?? createMeshes();
-  const picture = { meshes, view, zoom: orbit.zoom, dark: false };
+  const picture: {
+    meshes: typeof meshes;
+    view: SceneView;
+    zoom: number;
+    dark: boolean;
+    light: LightBase | null;
+  } = { meshes, view, zoom: orbit.zoom, dark: false, light: null };
   pictures.set(canvas, picture);
   const { sunlight, realisticMaterials } = frame.look;
   // An entering truck can start well off screen. Keep shadow texels and
@@ -328,12 +341,16 @@ export const drawScene = (
   // What shows through a background is the page, which is light.
   const behind = rig.scene.background;
   picture.dark = behind instanceof Color && isDark(behind);
+  const light = realisticMaterials ? frame.light : undefined;
   const lighting = rig.fit(
     hall.bounds ?? room,
     sunlight,
     hall.sun,
     realisticMaterials,
+    light,
   );
+  const haze = light?.haze ?? 0;
+  picture.light = realisticMaterials ? lighting.light : null;
   rig.scene.add(meshes.group);
   try {
     const states = [...frame.declared.values()].map(
@@ -341,6 +358,9 @@ export const drawScene = (
     );
     if (
       realisticMaterials &&
+      // A model or layer can change during a drag. Never capture the moving
+      // light under the previous light's cache key, even on a cache miss.
+      frame.light === frame.settledLight &&
       !frame.arriving?.size &&
       !states.includes("loading")
     ) {
@@ -350,6 +370,14 @@ export const drawScene = (
       meshes.reflections.take(renderer, rig.scene, {
         of: JSON.stringify([
           sunlight,
+          // Haze is in the air, not in what reflects.
+          light && [
+            light.strength,
+            light.fill,
+            light.warmth,
+            light.turn,
+            light.height,
+          ],
           ready,
           [...(frame.hidden ?? [])].sort(),
           [...new Set(fixedList.models.map(({ name }) => name))].sort(),
@@ -384,6 +412,14 @@ export const drawScene = (
       { ...lighting, ground: hall.ground },
       { width, height },
       realisticMaterials ? view.target : null,
+      haze > 0
+        ? {
+            amount: Math.min(1, haze),
+            room: hall.bounds ?? room,
+            sun: sunlight && hall.sun ? rig.key : null,
+            walls: hall.openWalls,
+          }
+        : null,
     );
   } finally {
     rig.scene.remove(meshes.group);
@@ -441,6 +477,10 @@ type SceneFrame = {
   arriving?: ReadonlyMap<string, number>;
   orbit: Orbit;
   look: SceneLook;
+  /** How the person turned the light, which Realistic materials draws. The look's own, without it. */
+  light?: SceneLight;
+  /** `light` once it stopped changing, which is what halls reflect. */
+  settledLight?: SceneLight;
   /** Device pixels per CSS pixel, which is what a label's size is counted in. */
   pixelRatio: number;
 };

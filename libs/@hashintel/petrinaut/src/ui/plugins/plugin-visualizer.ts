@@ -156,6 +156,34 @@ export interface VisualizerViewControls {
   readonly dark?: boolean;
 }
 
+/** One setting of how a picture is lit, offered as a slider. */
+export interface VisualizerLightSlider {
+  /** Names it to `VisualizerLightControls.set`. */
+  readonly id: string;
+  readonly label: string;
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  /** The value as the person reads it, such as `120%` or `35° up`. */
+  readonly text: string;
+}
+
+/** Presets and sliders for the light of a picture, shown behind a button with its view controls. */
+export interface VisualizerLightControls {
+  readonly presets: readonly string[];
+  /** The preset in use, or `null` once a slider moved away from it. */
+  readonly preset: string | null;
+  readonly choosePreset: (preset: string) => void;
+  readonly sliders: readonly VisualizerLightSlider[];
+  /** Called as a slider moves, with its `id`. */
+  readonly set: (id: string, value: number) => void;
+  /** Gives back the light the picture had at first. `null` while it has it. */
+  readonly reset: (() => void) | null;
+  /** Whether the picture behind is dark, so that the button shows light on dark. */
+  readonly dark?: boolean;
+}
+
 /** What a picture draws on, and what it can ask of the editor. */
 export interface VisualizerSurface {
   /**
@@ -204,6 +232,13 @@ export interface VisualizerSurface {
    * the ones before. `null` takes them away, for a view that does not move.
    */
   readonly showViewControls: (controls: VisualizerViewControls | null) => void;
+  /**
+   * Shows a button that opens `controls` for the light of the picture, beside
+   * its view controls, in place of the ones before. `null` takes it away.
+   */
+  readonly showLightControls: (
+    controls: VisualizerLightControls | null,
+  ) => void;
 }
 
 /** One state of the net. */

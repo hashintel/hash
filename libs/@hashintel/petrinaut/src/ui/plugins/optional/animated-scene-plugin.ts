@@ -5,8 +5,10 @@ import { createReadableStore } from "@hashintel/petrinaut-core";
 import { definePetrinautPlugin, defineVisualizer } from "../../plugin";
 import { settlePausedSteps } from "../plugin-visualizer";
 import { compileAnimatedScene } from "./animated-scene-plugin/compile";
+import { originalLight } from "./animated-scene-plugin/scene-light";
 
 import type { PluginHook } from "../../plugin";
+import type { SceneLight } from "./animated-scene-plugin/scene-light";
 import type { SceneLook } from "./animated-scene-plugin/scene-look";
 import type { ReadableStore } from "@hashintel/petrinaut-core";
 
@@ -22,7 +24,10 @@ import type { ReadableStore } from "@hashintel/petrinaut-core";
  * renderer.ts            nodes -> pixels
  * ```
  */
-const animatedScene = (look: ReadableStore<SceneLook>) =>
+const animatedScene = (
+  look: ReadableStore<SceneLook>,
+  lighting: ReadableStore<SceneLight> & { set: (next: SceneLight) => void },
+) =>
   defineVisualizer({
     [settlePausedSteps]: true,
     compile: compileAnimatedScene,
@@ -31,7 +36,7 @@ const animatedScene = (look: ReadableStore<SceneLook>) =>
       // is on screen.
       const { mountAnimatedScene } =
         await import("./animated-scene-plugin/picture");
-      return mountAnimatedScene(surface, look);
+      return mountAnimatedScene(surface, look, lighting);
     },
   });
 
@@ -96,7 +101,10 @@ const useAnimatedScenePlugin: PluginHook<typeof AnimatedScenePlugin> = (
       loadingScreen,
     }),
   );
-  const [visualizer] = useState(() => animatedScene(look));
+  // How the person turned the light, for every picture, while the editor is
+  // open. Never saved: the next session starts from the look's own.
+  const [lighting] = useState(() => createReadableStore(originalLight));
+  const [visualizer] = useState(() => animatedScene(look, lighting));
   useLayoutEffect(
     () => look.set({ sunlight, realisticMaterials, loadingScreen }),
     [look, sunlight, realisticMaterials, loadingScreen],

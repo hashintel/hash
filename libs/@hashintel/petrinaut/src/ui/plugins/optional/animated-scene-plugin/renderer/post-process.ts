@@ -1,25 +1,46 @@
 /**
  * What is done to a frame after its meshes are drawn: shading where
- * surfaces meet, read from the depth of the frame, then a soft clip of the
- * highlights on the way to the screen.
+ * surfaces meet, read from the depth of the frame, the air of a hall when
+ * asked for, then a soft clip of the highlights on the way to the screen.
  */
 import {
+  Box3,
+  Color,
   DepthTexture,
   HalfFloatType,
   Matrix4,
   ShaderMaterial,
   Vector2,
+  Vector3,
+  Vector4,
   WebGLRenderTarget,
 } from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 
 import type {
+  DirectionalLight,
   OrthographicCamera,
   PerspectiveCamera,
   Scene,
-  Vector3,
   WebGLRenderer,
 } from "three";
+
+/** The air of a hall, which is drawn only with realistic materials. */
+export type Air = {
+  /** What the hall holds, which the air fills as far as the walls are high. */
+  room: Box3;
+  /** How much of it, from 0 for none to 1. */
+  amount: number;
+  /** Sunlight through windows. Without it, the air is only haze. */
+  sun: DirectionalLight | null;
+  /** The walls of the hall, which hold the air that sunlight lights. */
+  walls: readonly Matrix4[];
+};
+
+const unitBox = new Box3(
+  new Vector3(-0.5, -0.5, -0.5),
+  new Vector3(0.5, 0.5, 0.5),
+);
 
 const vertexShader = `
   varying vec2 vUv;
@@ -107,6 +128,95 @@ const ambient = `${common}
     gl_FragColor = vec4(shade, p.z, normal.z, mix(1., .67, floorMask) * (1. + .55 * edge));
   }`;
 
+// The air of a hall. Things further away than what the view looks at take a
+// little of its colour, and the sunlight that windows let in lights it.
+const airPart = `
+  uniform sampler2D shaftMap;
+  uniform vec3 airColor, shaftColor;
+  uniform float hazeAmount, hazeReach, hazeFrom, shaftAmount;
+  uniform vec2 shaftSize, shaftUsed;
+  vec3 air(vec3 color) {
+    float depth = texture2D(depthMap, inFrame(vUv)).r;
+    // From where this pixel's ray starts, which in a parallel view is a
+    // point of its own and not the camera.
+    vec4 view = unproject * vec4(vUv * 2. - 1., depth * 2. - 1., 1.);
+    vec4 near = unproject * vec4(vUv * 2. - 1., -1., 1.);
+    // Past what a half float holds, there is nothing.
+    float away = depth < 1. ? min(length(view.xyz / view.w - near.xyz / near.w), 6e4) : 6e4;
+    if (depth < 1.) {
+      color = mix(color, airColor, hazeAmount * (1. - exp(-max(0., away - hazeFrom) / hazeReach)));
+    }
+    #ifdef SHAFTS
+    // Gathered at half size: each sample counts by how near its depth is to
+    // this pixel's own, read at full size, so light stays off nearer edges.
+    float sum = 0., total = 0.;
+    for (int i = 0; i < 13; i++) {
+      float angle = 2.4 * float(i);
+      vec2 offset = i == 0 ? vec2(0.) : (.75 + float(i) * .35) * vec2(cos(angle), sin(angle));
+      vec2 uv = clamp(vUv + offset / shaftSize, .5 / shaftSize, 1. - .5 / shaftSize) * shaftUsed;
+      vec4 there = texture2D(shaftMap, uv);
+      float weight = 1. / (1. + pow(abs(there.y - away) / (.03 * away + .001), 2.));
+      sum += weight * there.x;
+      total += weight;
+    }
+    color += shaftColor * shaftAmount * sum / max(total, 1e-4);
+    #endif
+    return color;
+  }`;
+
+// Sunlight let in by the windows, gathered along each ray through the air of
+// the hall. A scene draws no roof, so light that could only have come in
+// through one is left out: the air is lit only by light that crossed the
+// outline of the walls below their top.
+const shaftPass = `${common}
+  uniform sampler2D depthMap;
+  uniform sampler2DShadow shadowMap;
+  uniform mat4 unproject, world, shadowMatrix;
+  uniform vec3 sunDirection;
+  uniform vec4 footprint, walls;
+  uniform float floorY, roof, reach, shadowBias;
+  void main() {
+    float depth = texture2D(depthMap, inFrame(vUv)).r;
+    vec4 view = unproject * vec4(vUv * 2. - 1., depth * 2. - 1., 1.);
+    vec4 near = unproject * vec4(vUv * 2. - 1., -1., 1.);
+    // Each ray starts on the near plane: in a parallel view, not at the camera.
+    vec3 eye = (world * vec4(near.xyz / near.w, 1.)).xyz;
+    vec3 ray = mat3(world) * (view.xyz / view.w - near.xyz / near.w);
+    float farthest = depth < 1. ? min(length(ray), 6e4) : 6e4;
+    vec3 dir = normalize(ray);
+    // Where the ray is inside the walls, from the floor to their top.
+    vec3 across = 1. / (sign(dir) * max(abs(dir), 1e-6) + vec3(equal(dir, vec3(0.))) * 1e-6);
+    vec3 one = (vec3(footprint.x, floorY, footprint.y) - eye) * across;
+    vec3 other = (vec3(footprint.z, roof, footprint.w) - eye) * across;
+    vec3 enter = min(one, other), leave = max(one, other);
+    float t0 = max(max(enter.x, enter.y), max(enter.z, 0.));
+    float t1 = min(min(leave.x, leave.y), min(leave.z, farthest));
+    // Towards the sun, where light leaves the walls' outline.
+    vec2 toSun = 1. / (sign(sunDirection.xz) * max(abs(sunDirection.xz), 1e-6) + vec2(equal(sunDirection.xz, vec2(0.))) * 1e-6);
+    float lit = 0.;
+    if (t1 > t0) {
+      float stepLength = (t1 - t0) / 24.;
+      float t = t0 + hash(gl_FragCoord.xy) * stepLength;
+      for (int i = 0; i < 24; i++) {
+        vec3 p = eye + dir * t;
+        // Lit only by light that crossed the walls below their top: what
+        // came in above them would have come through a roof.
+        vec2 a = (walls.xy - p.xz) * toSun, b = (walls.zw - p.xz) * toSun;
+        vec2 into = min(a, b), outOf = max(a, b);
+        float leaves = min(outOf.x, outOf.y);
+        if (leaves > max(max(into.x, into.y), 0.) && p.y + sunDirection.y * leaves < roof) {
+          vec4 there = shadowMatrix * vec4(p, 1.);
+          lit += texture(shadowMap, vec3(there.xy / there.w, there.z / there.w + shadowBias));
+        }
+        t += stepLength;
+      }
+      lit *= stepLength;
+    }
+    // Most of the light goes on forwards: looking towards the sun, more of it.
+    float phase = .84 / pow(1.16 - .8 * dot(dir, sunDirection), 1.5);
+    gl_FragColor = vec4(lit / reach * phase, farthest, 0., 1.);
+  }`;
+
 const composite = `${common}
   uniform sampler2D imageMap, ambientMap;
   uniform float contrast;
@@ -116,6 +226,11 @@ const composite = `${common}
     float value = 1. - .099225 / (peak - .37);
     return mix(color * (value / peak), vec3(value), 1. - 1. / (1. + .25 * (peak - value)));
   }
+  #ifdef AIR
+  uniform sampler2D depthMap;
+  uniform mat4 unproject;
+  ${airPart}
+  #endif
   void main() {
     // Blending leaves the image premultiplied, and only a frame drawn without
     // a background has alpha below one: shade the colour, then multiply back.
@@ -146,6 +261,9 @@ const composite = `${common}
       // Only what is dark: more light would burn out white covers.
       color *= pow(min(luma / .42, 1.), contrast);
     }
+    #ifdef AIR
+    color = air(color);
+    #endif
     color *= 1. - .155 * pow(length(vUv - .5) * 1.19, 2.);
     gl_FragColor = vec4(softClip(color * vec3(.994, 1., 1.012) * 1.01), 1.);
     #include <colorspace_fragment>
@@ -160,6 +278,12 @@ export const createPostProcess = (renderer: WebGLRenderer) => {
     samples: 4,
   });
   const occlusion = new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType,
+    depthBuffer: false,
+  });
+  // Half as many pixels each way as the frame: light in the air has no edges
+  // of its own, and the composite keeps it off nearer ones.
+  const shafts = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType,
     depthBuffer: false,
   });
@@ -179,18 +303,42 @@ export const createPostProcess = (renderer: WebGLRenderer) => {
     level: { value: 0 },
     contrast: { value: 0 },
     spread: { value: 1 },
+    shaftMap: { value: shafts.texture },
+    shadowMap: { value: null as DepthTexture | null },
+    shadowMatrix: { value: new Matrix4() },
+    shadowBias: { value: 0 },
+    sunDirection: { value: new Vector3() },
+    footprint: { value: new Vector4() },
+    walls: { value: new Vector4() },
+    floorY: { value: 0 },
+    roof: { value: 0 },
+    reach: { value: 1 },
+    airColor: { value: new Color() },
+    shaftColor: { value: new Color() },
+    hazeAmount: { value: 0 },
+    hazeReach: { value: 1 },
+    hazeFrom: { value: 0 },
+    shaftAmount: { value: 0 },
+    shaftSize: { value: new Vector2(1, 1) },
+    shaftUsed: { value: new Vector2(1, 1) },
   };
-  const pass = (fragmentShader: string) =>
+  const pass = (fragmentShader: string, defines: Record<string, string> = {}) =>
     new ShaderMaterial({
       uniforms,
       vertexShader,
       fragmentShader,
+      defines,
       depthTest: false,
       depthWrite: false,
     });
   const shade = pass(ambient);
   const finish = pass(composite);
+  // Compiled when first asked for, so that a frame without air pays nothing.
+  let scatter: ShaderMaterial | null = null;
+  let hazy: ShaderMaterial | null = null;
+  let hazyLit: ShaderMaterial | null = null;
   const quad = new FullScreenQuad(shade);
+  const hall = new Box3();
   const render = (
     scene: Scene,
     camera: OrthographicCamera | PerspectiveCamera,
@@ -206,6 +354,7 @@ export const createPostProcess = (renderer: WebGLRenderer) => {
      * and is stronger there.
      */
     focus: Vector3 | null,
+    air: Air | null = null,
   ) => {
     const shared = renderer.domElement;
     for (const target of [image, occlusion]) {
@@ -251,16 +400,102 @@ export const createPostProcess = (renderer: WebGLRenderer) => {
       125,
       Math.max(9, (height * radius) / span),
     );
+    // Air is measured from what the view looks at, which every realistic
+    // view names.
+    const drawn = air && focus ? { ...air, focus } : null;
+    const amount = drawn?.amount ?? 0;
+    // Air fills the room, and the walls there with windows as high as they
+    // are: a hall with walls on one side still has air in front of them.
+    hall.makeEmpty();
+    for (const wall of drawn?.walls ?? []) {
+      hall.union(unitBox.clone().applyMatrix4(wall));
+    }
+    uniforms.walls.value.set(hall.min.x, hall.min.z, hall.max.x, hall.max.z);
+    if (drawn && !hall.isEmpty()) {
+      hall.min.x = Math.min(hall.min.x, drawn.room.min.x);
+      hall.min.z = Math.min(hall.min.z, drawn.room.min.z);
+      hall.max.x = Math.max(hall.max.x, drawn.room.max.x);
+      hall.max.z = Math.max(hall.max.z, drawn.room.max.z);
+    }
+    const sun =
+      drawn?.sun &&
+      !hall.isEmpty() &&
+      hall.max.x - hall.min.x > 1e-3 &&
+      hall.max.z - hall.min.z > 1e-3
+        ? drawn.sun
+        : null;
+    if (drawn) {
+      uniforms.hazeAmount.value = 0.16 * amount;
+      uniforms.hazeReach.value = extent * 0.7;
+      // From what the view looks at, along the view: the air between a
+      // camera and what it looks at is none that a person looks through.
+      uniforms.hazeFrom.value = camera.position.distanceTo(drawn.focus);
+      uniforms.airColor.value.setRGB(
+        ...((sun ? [0.6, 0.595, 0.58] : [0.56, 0.6, 0.64]) as [
+          number,
+          number,
+          number,
+        ]),
+      );
+    }
     try {
       renderer.setRenderTarget(image);
       renderer.render(scene, camera);
       renderer.setRenderTarget(occlusion);
       quad.material = shade;
       quad.render(renderer);
+      const shadowMap = sun?.shadow.map?.depthTexture;
+      if (sun && shadowMap) {
+        const [shaftWidth, shaftHeight] = [width, height].map((side) =>
+          Math.max(1, Math.ceil(side / 2)),
+        ) as [number, number];
+        const [allWidth, allHeight] = [shared.width, shared.height].map(
+          (side) => Math.max(1, Math.ceil(side / 2)),
+        ) as [number, number];
+        shafts.setSize(allWidth, allHeight);
+        shafts.viewport.set(0, 0, shaftWidth, shaftHeight);
+        shafts.scissor.set(0, 0, shaftWidth, shaftHeight);
+        shafts.scissorTest = true;
+        uniforms.shaftSize.value.set(shaftWidth, shaftHeight);
+        uniforms.shaftUsed.value.set(
+          shaftWidth / allWidth,
+          shaftHeight / allHeight,
+        );
+        const { shadow, color, intensity } = sun;
+        uniforms.shadowMap.value = shadowMap;
+        uniforms.shadowMatrix.value.copy(shadow.matrix);
+        uniforms.shadowBias.value = shadow.bias;
+        uniforms.sunDirection.value
+          .subVectors(sun.position, sun.target.position)
+          .normalize();
+        uniforms.footprint.value.set(
+          hall.min.x,
+          hall.min.z,
+          hall.max.x,
+          hall.max.z,
+        );
+        uniforms.roof.value = hall.max.y;
+        uniforms.floorY.value = ground ?? base;
+        uniforms.reach.value = extent;
+        // A brighter sun lights more of the air.
+        uniforms.shaftColor.value.copy(color).multiplyScalar(intensity);
+        uniforms.shaftAmount.value = 0.0455 * amount;
+        scatter ??= pass(shaftPass);
+        renderer.setRenderTarget(shafts);
+        quad.material = scatter;
+        quad.render(renderer);
+      }
+      if (drawn) {
+        quad.material =
+          sun && shadowMap
+            ? (hazyLit ??= pass(composite, { AIR: "", SHAFTS: "" }))
+            : (hazy ??= pass(composite, { AIR: "" }));
+      } else {
+        quad.material = finish;
+      }
     } finally {
       renderer.setRenderTarget(null);
     }
-    quad.material = finish;
     quad.render(renderer);
   };
   return {
@@ -268,8 +503,12 @@ export const createPostProcess = (renderer: WebGLRenderer) => {
     dispose: () => {
       image.dispose();
       occlusion.dispose();
+      shafts.dispose();
       shade.dispose();
       finish.dispose();
+      scatter?.dispose();
+      hazy?.dispose();
+      hazyLit?.dispose();
       quad.dispose();
     },
   };

@@ -524,6 +524,12 @@ A picture whose view moves offers buttons for it with
 view is the one the code declares, and `null` in place of the controls when the
 view does not move.
 
+A picture whose light can be turned offers presets and sliders for it with
+`showLightControls({ presets, preset, choosePreset, sliders, set, reset })`.
+The editor shows a light button with the view controls, which opens them. Pass
+`null` as `reset` while the light is the picture's first, and `null` in place of
+the controls to take the button away.
+
 The menu and the buttons are made for a light picture. Add `dark: true` to
 either over a dark one.
 

@@ -9,6 +9,7 @@
  * first canvas.
  */
 import { colorOf } from "./color";
+import { lightSliders, withSlider } from "./light-sliders";
 import { isOnOtherSite, modelNotices, modelStore } from "./model-store";
 import {
   dragOrbit,
@@ -23,10 +24,12 @@ import {
   disposeScene,
   drawScene,
   isDarkScene,
+  lightBaseOf,
   tooltipAt,
   viewOffsetAt,
   withinReach,
 } from "./renderer";
+import { isOriginalLight, lightPresets, originalLight } from "./scene-light";
 import { SceneMotion } from "./scene-motion";
 
 import type {
@@ -44,12 +47,22 @@ import type {
   SceneNode,
   VisualizerScene,
 } from "./scene";
+import type { LightBase, SceneLight } from "./scene-light";
 import type { SceneLook } from "./scene-look";
 import type { SceneKey, SceneState } from "./scene-motion";
 import type { ReadableStore } from "@hashintel/petrinaut-core";
 
 /** Limit a model's fade step, not the motion of the simulation. */
 const longestStep = 0.1;
+
+/**
+ * How long light has to stay as it is, in milliseconds, before a hall takes
+ * its reflection again: taking it costs more than a frame.
+ */
+const settleTime = 300;
+
+/** What light controls offer before the first realistic draw says what the look's light is. */
+const unknownBase: LightBase = { limits: "open", height: 45 };
 
 /** How long a model that arrives takes to fade in, in seconds. */
 const fadeTime = 0.25;
@@ -163,8 +176,10 @@ export const mountAnimatedScene = (
     showProgress,
     showChoice,
     showViewControls,
+    showLightControls,
   }: VisualizerSurface,
   look: ReadableStore<SceneLook>,
+  lighting: ReadableStore<SceneLight> & { set: (next: SceneLight) => void },
 ): DrawVisualizer<AnimatedSceneProgram> => {
   const { style } = canvas;
   const motion = new SceneMotion();
@@ -581,6 +596,68 @@ export const mountAnimatedScene = (
     });
   }
   signal.addEventListener("abort", () => disposeScene(canvas), { once: true });
+  /** The light once it stopped changing, which is what a hall reflects. */
+  let settledLight = lighting.get();
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
+  signal.addEventListener("abort", () => clearTimeout(settleTimer), {
+    once: true,
+  });
+  /** What the light controls last offered show, to offer them again only when it changes. */
+  let lit = "";
+  /** Offers light controls while the look is realistic, which is the only look they turn. */
+  const offerLightControls = (dark: boolean) => {
+    const light = lighting.get();
+    const base = lightBaseOf(canvas) ?? unknownBase;
+    const offering = look.get().realisticMaterials
+      ? JSON.stringify([light, base, dark])
+      : "";
+    if (offering === lit) {
+      return;
+    }
+    lit = offering;
+    showLightControls(
+      offering === ""
+        ? null
+        : {
+            dark,
+            presets: lightPresets.map(({ preset }) => preset ?? ""),
+            preset: light.preset,
+            choosePreset: (name) => {
+              const chosen = lightPresets.find(({ preset }) => preset === name);
+              if (chosen) {
+                lighting.set(chosen);
+              }
+            },
+            sliders: lightSliders(light, base),
+            set: (id, value) =>
+              lighting.set(withSlider(lighting.get(), id, value)),
+            reset:
+              isOriginalLight(light) && light.haze === 0
+                ? null
+                : () => lighting.set(originalLight),
+          },
+    );
+  };
+  if (!signal.aborted) {
+    signal.addEventListener(
+      "abort",
+      lighting.subscribe((light) => {
+        clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => {
+          settledLight = light;
+          redraw();
+        }, settleTime);
+        // At once, not with the next draw: a key held on a slider moves it
+        // from the value it reached, not the one the last frame showed.
+        // Only a picture that offered them: one yet to draw knows nothing of its light.
+        if (lit !== "") {
+          offerLightControls(isDarkScene(canvas));
+        }
+        redraw();
+      }),
+      { once: true },
+    );
+  }
 
   return (frame) => {
     const { compiled, size, state, firings, animate, speed } = frame;
@@ -700,6 +777,7 @@ export const mountAnimatedScene = (
       cameraName === undefined
         ? undefined
         : motion.options.cameras?.get(cameraName);
+    const light = lighting.get();
     undrawn = drawScene(canvas, {
       scene: throughCamera(scene, camera),
       // A viewer the code does not place stands back for what stays, so the
@@ -712,11 +790,14 @@ export const mountAnimatedScene = (
       arriving,
       orbit,
       look: look.get(),
+      light,
+      settledLight,
       pixelRatio: size.pixelRatio,
     });
     const dark = isDarkScene(canvas);
     offerCameras(dark);
     offerViewControls(dark);
+    offerLightControls(dark);
     tell(models, compiled.models, missingModel);
     // The state, the camera or a move can have changed what the pointer is on.
     describePointed();

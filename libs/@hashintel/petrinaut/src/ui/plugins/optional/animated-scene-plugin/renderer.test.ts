@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 
 import { homeOrbit } from "./orbit";
 import { drawScene, isDarkScene, tooltipAt } from "./renderer";
+import { originalLight } from "./scene-light";
 
 import type { Orbit } from "./orbit";
 
@@ -17,11 +18,15 @@ vi.mock("three", async (importOriginal) => ({
   },
 }));
 const { fit } = vi.hoisted(() => ({
-  fit: vi.fn((_bounds: Box3) => ({})),
+  fit: vi.fn((_bounds: Box3, ..._rest: unknown[]) => ({})),
 }));
 vi.mock("./renderer/north-light", async () => {
-  const { Scene } = await import("three");
-  return { northLight: () => ({ scene: new Scene(), fit }) };
+  const { DirectionalLight, Scene } = await import("three");
+  const scene = new Scene();
+  const key = new DirectionalLight();
+  key.castShadow = true;
+  scene.add(key);
+  return { northLight: () => ({ scene, key, fit }) };
 });
 const { render } = vi.hoisted(() => ({ render: vi.fn() }));
 vi.mock("./renderer/post-process", () => ({
@@ -232,6 +237,8 @@ it("takes the reflections again for other layers or models, and not for a turn o
     model = "Tank",
     hidden = new Set<string>(),
     orbit = homeOrbit,
+    light = originalLight,
+    settledLight = originalLight,
   }) => {
     const nodes = [
       {
@@ -259,6 +266,8 @@ it("takes the reflections again for other layers or models, and not for a turn o
         realisticMaterials: true,
         loadingScreen: false,
       },
+      light,
+      settledLight,
       pixelRatio: 1,
     });
     return take.mock.lastCall?.[2].of;
@@ -267,4 +276,82 @@ it("takes the reflections again for other layers or models, and not for a turn o
   expect(reflected({ orbit: { ...homeOrbit, yaw: 1 } })).toBe(first);
   expect(reflected({ hidden: new Set(["roof"]) })).not.toBe(first);
   expect(reflected({ model: "Press" })).not.toBe(first);
+  // Light on its way, and haze, which is in the air, leave the reflection.
+  const turned = { ...originalLight, preset: null, turn: 20 };
+  const hazy = { ...originalLight, preset: null, haze: 0.5 };
+  expect(reflected({ light: hazy, settledLight: hazy })).toBe(first);
+  // A model arriving during a drag must not cache the moving light as the original.
+  expect(
+    reflected({ model: "Press", light: turned, settledLight: originalLight }),
+  ).toBe(first);
+  expect(fit.mock.lastCall?.[4]).toBe(turned);
+  const press = reflected({ model: "Press" });
+  expect(press).not.toBe(first);
+  expect(
+    reflected({ model: "Press", light: turned, settledLight: turned }),
+  ).not.toBe(press);
+});
+
+it("draws the air of a hall only with realistic materials, and lights it only with sunlight through windows", () => {
+  const canvas = canvasOf(400, 200);
+  const box = (
+    position: [number, number, number],
+    size: [number, number, number],
+    color: string,
+  ) => ({
+    kind: "box" as const,
+    position,
+    rotation: [0, 0, 0] as const,
+    scale: [1, 1, 1] as const,
+    size,
+    color,
+    opacity: 1,
+  });
+  const nodes = [
+    box([0, -0.05, 0], [20, 0.1, 20], "#9a9a9a"),
+    box([0, 3, -10], [20, 6, 0.2], "#6f7275"),
+    box([0, 3, -9.88], [8, 3, 0.05], "#eef4f7"),
+    box([0, 1, 0], [2, 2, 2], "#336699"),
+  ];
+  const air = (
+    amount: number | undefined,
+    sunlight: boolean,
+    realisticMaterials: boolean,
+    viewer = canvas,
+  ) => {
+    drawScene(viewer, {
+      ...(amount === undefined
+        ? {}
+        : { light: { ...originalLight, haze: amount } }),
+      scene: {
+        options: { navigation: "none", projection: "perspective" },
+        nodes,
+      },
+      models: new Map(),
+      declared: new Map(),
+      modelStates: new Map(),
+      orbit: homeOrbit,
+      look: { sunlight, realisticMaterials, loadingScreen: false },
+      pixelRatio: 1,
+    });
+    return render.mock.lastCall?.[5] as {
+      amount: number;
+      sun: unknown;
+      walls: readonly unknown[];
+    } | null;
+  };
+  expect(air(0, true, true)).toBeNull();
+  expect(air(1, true, false)).toBeNull();
+  expect(fit.mock.lastCall?.[4]).toBeUndefined();
+  expect(air(Number.NaN, true, true)).toBeNull();
+  expect(air(0.4, false, true)).toMatchObject({ amount: 0.4, sun: null });
+  const lit = air(0.4, true, true);
+  expect(lit?.sun).toBeTruthy();
+  expect(lit?.walls.length).toBeGreaterThan(0);
+  expect(air(undefined, true, true, canvasOf(400, 200))).toBeNull();
+  // Without its window the wall lets no sunlight in.
+  nodes.splice(2, 1);
+  expect(air(0.4, true, true)).toMatchObject({ amount: 0.4, sun: null });
+  expect(air(Number.POSITIVE_INFINITY, true, true)?.amount).toBe(1);
+  expect(air(-1, true, true)).toBeNull();
 });
