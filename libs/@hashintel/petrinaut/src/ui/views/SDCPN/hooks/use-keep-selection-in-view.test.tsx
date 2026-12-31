@@ -8,6 +8,11 @@ import {
   EditorContext,
   type EditorContextValue,
 } from "../../../../react/state/editor-context";
+import {
+  defaultUserSettingsContextValue,
+  UserSettingsContext,
+} from "../../../../react/state/user-settings-context";
+import { VIEWPORT_CONTROLS_CLEARANCE } from "../../../shared/ui-constants";
 import { useKeepSelectionInView } from "./use-keep-selection-in-view";
 
 import type { CanvasController } from "../canvas-renderer";
@@ -23,13 +28,20 @@ const node = (id: string, x: number) => ({
 
 /**
  * `near` shows on an untouched canvas; `far` and `farther` are off its right
- * edge, and too far apart to fit in it together.
+ * edge, and too far apart to fit in it together. `beyond` is close enough to
+ * `farther` to show beside it.
  */
 const scene = {
-  nodes: [node("near", 600), node("far", 2000), node("farther", 3400)],
+  nodes: [
+    node("near", 600),
+    node("far", 2000),
+    node("farther", 3400),
+    node("beyond", 3900),
+  ],
   arcs: [
     { id: "near-far", sourceId: "near", targetId: "far" },
     { id: "far-farther", sourceId: "far", targetId: "farther" },
+    { id: "farther-beyond", sourceId: "farther", targetId: "beyond" },
   ],
   fusions: [
     { id: "belt:far", fusionId: "belt", sourceId: "far", targetId: "farther" },
@@ -45,7 +57,10 @@ const select = (...ids: string[]) =>
 
 const origin = { x: 0, y: 0, zoom: 1 };
 
-const setup = (initialSelection: string[]) => {
+const setup = (
+  initialSelection: string[],
+  { follows = false }: { follows?: boolean } = {},
+) => {
   let rest = origin;
   const setViewport = vi.fn<CanvasController["setViewport"]>((viewport) => {
     rest = viewport;
@@ -57,6 +72,7 @@ const setup = (initialSelection: string[]) => {
   } as unknown as CanvasController;
 
   let selection = select(...initialSelection);
+  let followSelection = follows;
   let width = 1200;
   const insets = motionValue({ left: 200, right: 0, bottom: 0 });
   const readInsets = () => insets.get();
@@ -71,9 +87,13 @@ const setup = (initialSelection: string[]) => {
       }),
     {
       wrapper: ({ children }: { children: ReactNode }) => (
-        <EditorContext value={{ selection } as EditorContextValue}>
-          {children}
-        </EditorContext>
+        <UserSettingsContext
+          value={{ ...defaultUserSettingsContextValue, followSelection }}
+        >
+          <EditorContext value={{ selection } as EditorContextValue}>
+            {children}
+          </EditorContext>
+        </UserSettingsContext>
       ),
     },
   );
@@ -83,6 +103,10 @@ const setup = (initialSelection: string[]) => {
     targets: () => setViewport.mock.calls.map(([viewport]) => viewport.x),
     changeSelection: (...ids: string[]) => {
       selection = select(...ids);
+      rerender();
+    },
+    setFollows: (next: boolean) => {
+      followSelection = next;
       rerender();
     },
     // A panel drag sets the value and renders nothing. The camera follows
@@ -175,5 +199,60 @@ describe("useKeepSelectionInView", () => {
     const { setViewport, setRightPanel } = setup(["far"]);
     await setRightPanel(500);
     expect(setViewport).not.toHaveBeenCalled();
+  });
+
+  describe("while the canvas follows the selection", () => {
+    // What the panels and the controls leave of a canvas 1200 wide, with a
+    // margin of 32 on both sides.
+    const areaCentreX = (232 + (1200 - VIEWPORT_CONTROLS_CLEARANCE - 32)) / 2;
+
+    it("leaves an item in view alone when it does not follow", () => {
+      const { setViewport, changeSelection } = setup([]);
+      changeSelection("near");
+      expect(setViewport).not.toHaveBeenCalled();
+    });
+
+    it("centres a newly selected item, with the nodes one arc away in view", () => {
+      const { setViewport, changeSelection } = setup([], { follows: true });
+      changeSelection("beyond");
+
+      expect(setViewport).toHaveBeenCalledOnce();
+      const [viewport, options] = setViewport.mock.calls[0]!;
+      expect(options).toEqual({ animate: true });
+      // `beyond` is at the centre, zoomed out until `farther` shows beside it.
+      expect(3900 * viewport.zoom + viewport.x).toBeCloseTo(areaCentreX);
+      expect(viewport.zoom).toBeLessThan(1);
+      expect(viewport.zoom).toBeGreaterThan(0.7);
+      expect(3350 * viewport.zoom + viewport.x).toBeGreaterThanOrEqual(
+        232 - 0.001,
+      );
+    });
+
+    it("zooms out for a node one arc away no further than names can be read", () => {
+      const { setViewport, changeSelection } = setup([], { follows: true });
+      changeSelection("near");
+
+      const [viewport] = setViewport.mock.calls[0]!;
+      // `far` is too far to show beside `near` at that zoom.
+      expect(viewport.zoom).toBe(0.7);
+      expect(600 * viewport.zoom + viewport.x).toBeCloseTo(areaCentreX);
+    });
+
+    it("centres what is selected when the user turns it on", () => {
+      const { setViewport, setFollows } = setup(["near"]);
+      expect(setViewport).not.toHaveBeenCalled();
+
+      setFollows(true);
+
+      expect(setViewport).toHaveBeenCalledOnce();
+      const [viewport] = setViewport.mock.calls[0]!;
+      expect(600 * viewport.zoom + viewport.x).toBeCloseTo(areaCentreX);
+    });
+
+    it("still never moves for a multiple selection", () => {
+      const { setViewport, changeSelection } = setup([], { follows: true });
+      changeSelection("near", "far");
+      expect(setViewport).not.toHaveBeenCalled();
+    });
   });
 });
