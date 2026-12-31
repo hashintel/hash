@@ -29,7 +29,9 @@
  * observation stops waiting for it, and starts nothing after it.
  *
  * Once it listens, it opens the conversations it was told to recover, in the background (`recover-conversations.ts`).
- * It looks for none itself: any other conversation is opened only by a send, or by a stop that finds work.
+ * It looks for none itself: any other conversation is opened only by a send, or by a stop that finds work. An opened
+ * conversation is closed again once it has been finished, unobserved and unused for a while
+ * (`conversation-registry.ts`); the next request to it is answered as if it had stayed open.
  *
  * `close()` first seals the conversations, synchronously, so no writer opens and no send is admitted once it began; then
  * ends every observation, stops accepting connections, and waits for the observations' ends and every writer's close,
@@ -118,7 +120,7 @@ export type HashAgentServerOptions = HashEntryConfig & {
   readonly logWarning: SessionCheckWarning;
   /** Told each Pi Durable report of a conversation's writer, with its storage key. */
   readonly onReport: (storageKey: string, report: Report) => void;
-  /** Told an unexpected error a request was answered 500 for, or a retired writer's detached close failed with. */
+  /** Told an unexpected error a request was answered 500 for, or the close of a retired or idle writer failed with. */
   readonly onServeError: (error: unknown) => void;
   /** The conversations to open once listening, to finish the work a stopped server left; none when absent. */
   readonly recover?: {
@@ -128,6 +130,8 @@ export type HashAgentServerOptions = HashEntryConfig & {
   };
   /** How long an observation waits without a change before it sends a heartbeat comment; 15 s when absent. */
   readonly observeHeartbeatMs?: number;
+  /** How often to look for idle conversations to close; 60 s when absent. */
+  readonly idleSweepMs?: number;
   /** The clock of the actors' send budget, in milliseconds; a monotonic one when absent. */
   readonly sendBudgetClock?: () => number;
 };
@@ -137,6 +141,8 @@ export type HashAgentServer = {
   readonly port: number;
   /** How many observations are streaming or about to: each until its generator has finished. */
   readonly observing: number;
+  /** How many conversations' writers are open, opening or closing. */
+  readonly writers: number;
   close(): Promise<void>;
 };
 
@@ -249,6 +255,7 @@ export const startHashAgentServer = async ({
   onServeError,
   recover,
   observeHeartbeatMs = defaultObserveHeartbeatMs,
+  idleSweepMs,
   sendBudgetClock,
 }: HashAgentServerOptions): Promise<HashAgentServer> => {
   const entry = createHashEntry({ apiOrigin, allowedOrigins, logWarning });
@@ -260,6 +267,7 @@ export const startHashAgentServer = async ({
     onCloseError: (_storageKey, error) => {
       onServeError(error);
     },
+    idleSweepMs,
   });
   const submitOptions = {
     pool,
@@ -596,6 +604,9 @@ export const startHashAgentServer = async ({
     port: address.port,
     get observing() {
       return observations.size;
+    },
+    get writers() {
+      return conversations.size;
     },
     close: () => {
       closing ??= (async () => {

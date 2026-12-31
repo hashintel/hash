@@ -210,11 +210,8 @@ const readColdStop = async (
   return "idle";
 };
 
-/**
- * Stop the conversation stored under `storageKey` for `binding`'s actor, or refuse it. Throws `ConversationUnavailable`
- * when the writer or the registry cannot serve now, the registry closing included, and any other failure as it is.
- */
-export const abortConversation = async (
+/** `abortConversation`, within its use of the conversation. */
+const stopWork = async (
   { pool, schema, conversations }: AbortOptions,
   storageKey: string,
   binding: ConversationBinding,
@@ -267,3 +264,16 @@ export const abortConversation = async (
     throw unavailableOr(conversations, error, writer);
   }
 };
+
+/**
+ * Stop the conversation stored under `storageKey` for `binding`'s actor, or refuse it. Throws `ConversationUnavailable`
+ * when the writer or the registry cannot serve now, the registry closing included, and any other failure as it is.
+ */
+export const abortConversation = (
+  options: AbortOptions,
+  storageKey: string,
+  binding: ConversationBinding,
+): Promise<AbortOutcome> =>
+  options.conversations.use(storageKey, () =>
+    stopWork(options, storageKey, binding),
+  );

@@ -270,7 +270,12 @@ export const startServer = (
   options: Partial<
     Pick<
       HashAgentServerOptions,
-      "pool" | "observeHeartbeatMs" | "maxTurns" | "sendBudgetClock" | "recover"
+      | "pool"
+      | "observeHeartbeatMs"
+      | "idleSweepMs"
+      | "maxTurns"
+      | "sendBudgetClock"
+      | "recover"
     >
   > = {},
 ) =>

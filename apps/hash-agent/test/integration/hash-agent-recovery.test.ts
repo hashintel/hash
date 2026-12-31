@@ -294,6 +294,36 @@ test("a turn a closing server interrupted is finished by the next one, and count
   expect(scripted.requests).toHaveLength(1);
 });
 
+test("a turn recovered with nobody watching is finished, and its conversation then gives up its writer", async () => {
+  await interruptTurns(["unwatched"]);
+  const scripted = scriptedProvider();
+  scripted.script([
+    scripted.step("Answer 1.", { held: true }),
+    scripted.step("Answered beside."),
+  ]);
+  await withServer(
+    async (server) => {
+      await waitFor(() => scripted.waiting === 1);
+      // Finished and unused, the other conversation closes: the recovered one was looked at meanwhile, and kept.
+      await submitted(server, "beside-unwatched", "first");
+      expect(server.writers).toBe(2);
+      await waitFor(() => server.writers === 1);
+      expect(await unfinished()).toEqual([keyOf("unwatched")]);
+      await scripted.release();
+      await waitFor(() => server.writers === 0);
+      expect(await unfinished()).toEqual([]);
+      expect(await answeredWith(server, "unwatched")).toBe("Answer 1.");
+    },
+    {
+      provider: scripted,
+      recover: await recoverUnfinished(),
+      idleSweepMs: 20,
+    },
+  );
+  expect(scripted.requests).toHaveLength(2);
+  expect(recoverErrors).toEqual([]);
+});
+
 test("a turn waiting to retry when its server closed is retried by the next one, not before its time", async () => {
   const gated = gatedPool();
   const failing = scriptedProvider();

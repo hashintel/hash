@@ -141,11 +141,8 @@ type AddressedConversation = {
   readonly binding: ConversationBinding;
 };
 
-/**
- * Admit `body` to the conversation stored under `storageKey` for `binding`'s actor, or refuse it. Throws
- * `ConversationUnavailable` when the writer or the registry cannot serve now, and any other failure as it is.
- */
-export const submitToConversation = async (
+/** `submitToConversation`, within its use of the conversation. */
+const admitSend = async (
   { pool, schema, conversations, model, maxTurns, reserveSend }: SubmitOptions,
   { storageKey, conversationId, binding }: AddressedConversation,
   { clientDeliveryKey, input, tooLarge }: SubmitBody,
@@ -385,3 +382,16 @@ export const submitToConversation = async (
     }
   }
 };
+
+/**
+ * Admit `body` to the conversation stored under `storageKey` for `binding`'s actor, or refuse it. Throws
+ * `ConversationUnavailable` when the writer or the registry cannot serve now, and any other failure as it is.
+ */
+export const submitToConversation = (
+  options: SubmitOptions,
+  conversation: AddressedConversation,
+  body: SubmitBody,
+): Promise<SubmitOutcome> =>
+  options.conversations.use(conversation.storageKey, () =>
+    admitSend(options, conversation, body),
+  );

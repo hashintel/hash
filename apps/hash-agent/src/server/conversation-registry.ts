@@ -4,6 +4,11 @@
  * unavailable synchronously and each Harness closes once. Followers (`follow`) are notified synchronously when a
  * writer opens, before it resumes work: whatever its storage holds unfinished, whether a request or the server's start
  * (`recover-conversations.ts`) opened it.
+ *
+ * A conversation nobody uses (`use`) or follows, whose Harness needs no process, gives up its writer: one timer looks at
+ * every open writer, and closes one that was idle at the look before too and was not used or followed in between. The
+ * check and making the writer unavailable are one synchronous step. The next `acquire` waits for that close, which may
+ * still write, before it opens the storage again.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
@@ -51,7 +56,12 @@ type Entry = {
   readonly opening: Promise<ConversationWriter>;
   /** Its writer, once opened. */
   writer?: ConversationWriter;
+  /** Whether the last look found it idle, with no use or follower since. */
+  wasIdle?: boolean;
 };
+
+/** How often the open writers are looked at for idle ones, by default. */
+const defaultIdleSweepMs = 60_000;
 
 type ConversationRegistryOptions = {
   readonly pool: Pool;
@@ -59,8 +69,10 @@ type ConversationRegistryOptions = {
   readonly models: Models;
   /** Told each Pi Durable report of a conversation's Harness, with its storage key. */
   readonly onReport: (storageKey: string, report: Report) => void;
-  /** Told a retired writer's detached close failed, with its storage key. */
+  /** Told the close of a retired or idle writer failed, with its storage key. */
   readonly onCloseError: (storageKey: string, error: unknown) => void;
+  /** How often to look for idle writers: one closes between one and two of these after its last use. 60 s when absent. */
+  readonly idleSweepMs?: number;
 };
 
 export type ConversationRegistry = ReturnType<
@@ -73,6 +85,7 @@ export const createConversationRegistry = ({
   models,
   onReport,
   onCloseError,
+  idleSweepMs = defaultIdleSweepMs,
 }: ConversationRegistryOptions) => {
   const registry = createRegistry();
   registry.install(hashAgent);
@@ -92,6 +105,10 @@ export const createConversationRegistry = ({
   let draining: Promise<void> | undefined;
   /** Who `follow`s each key. */
   const followers = new Map<string, Set<() => void>>();
+  /** How many `use`s of each key are under way. */
+  const uses = new Map<string, number>();
+  /** The close of each key's idle writer, while under way; a failure is told, not thrown. */
+  const idleClosings = new Map<string, Promise<void>>();
 
   const isAvailableEntry = (entry: Entry | undefined) =>
     entry !== undefined && !unavailable.has(entry);
@@ -121,10 +138,60 @@ export const createConversationRegistry = ({
     return closing;
   };
 
+  /** Close the entry, telling a failure of its close. */
+  const closeDetached = (entry: Entry): Promise<void> =>
+    closeEntry(entry).catch((error: unknown) => {
+      onCloseError(entry.key, error);
+    });
+
+  /** The key is used or followed from now on: its writer is not idle until a later look finds it so. */
+  const markUsed = (key: string) => {
+    const entry = slots.get(key);
+    if (entry !== undefined) {
+      entry.wasIdle = false;
+    }
+  };
+
+  /** Whether nobody uses or follows the entry's key and its open Harness has nothing to run, now or later. */
+  const isIdle = ({ key, writer }: Entry) => {
+    if (writer === undefined || uses.has(key) || followers.has(key)) {
+      return false;
+    }
+    try {
+      const { active, at } = writer.harness.wake();
+      return !active && at === undefined;
+    } catch {
+      // Failed or closed: `harness.closed` makes it unavailable.
+      return false;
+    }
+  };
+
+  const idleSweep = setInterval(() => {
+    for (const entry of slots.values()) {
+      const idle = isIdle(entry);
+      if (idle && entry.wasIdle === true) {
+        const { key } = entry;
+        idleClosings.set(
+          key,
+          closeDetached(entry).finally(() => idleClosings.delete(key)),
+        );
+      }
+      entry.wasIdle = idle;
+    }
+  }, idleSweepMs);
+  idleSweep.unref();
+
   const open = async (
     key: string,
     entry: () => Entry,
   ): Promise<ConversationWriter> => {
+    const idleClosing = idleClosings.get(key);
+    if (idleClosing !== undefined) {
+      await idleClosing;
+      if (isSealed()) {
+        throw new ConversationRegistryClosed();
+      }
+    }
     const storage = await openPostgresStorage({ pool, schema, key });
     let harness: Harness;
     try {
@@ -183,6 +250,22 @@ export const createConversationRegistry = ({
     isAvailable: (writer: ConversationWriter) =>
       !sealed && isAvailableEntry(entries.get(writer.harness)),
 
+    /** Run `work`, keeping `key`'s writer from being closed as idle until it settles. */
+    use: async <T>(key: string, work: () => Promise<T>): Promise<T> => {
+      uses.set(key, (uses.get(key) ?? 0) + 1);
+      markUsed(key);
+      try {
+        return await work();
+      } finally {
+        const left = (uses.get(key) ?? 1) - 1;
+        if (left === 0) {
+          uses.delete(key);
+        } else {
+          uses.set(key, left);
+        }
+      }
+    },
+
     /**
      * The open writer of `key`'s storage, if one is open or opening and available. Opens nothing; awaits an open in
      * flight. `undefined` when there is none, its open failed, or it became unavailable meanwhile.
@@ -209,7 +292,8 @@ export const createConversationRegistry = ({
 
     /**
      * Call `listener` synchronously each time a writer of `key`'s storage opens, once `current(key)` returns it and
-     * before it resumes any work. The listener must not throw or await; it may only take note. Returns how to stop.
+     * before it resumes any work, and keep that writer from being closed as idle. The listener must not throw or await;
+     * it may only take note. Returns how to stop.
      */
     follow: (key: string, listener: () => void): (() => void) => {
       let keyed = followers.get(key);
@@ -217,6 +301,7 @@ export const createConversationRegistry = ({
         keyed = new Set();
         followers.set(key, keyed);
       }
+      markUsed(key);
       const ownListener = () => {
         listener();
       };
@@ -230,8 +315,9 @@ export const createConversationRegistry = ({
     },
 
     /**
-     * The writer of `key`'s storage. With none available, opens one unconditionally (stamping a fresh owner token); a
-     * writer open or opening is shared as it is. Throws `ConversationRegistryClosed` once the registry is sealed,
+     * The writer of `key`'s storage. With none available, opens one unconditionally (stamping a fresh owner token), once
+     * the close of an idle one has ended; a writer open or opening is shared as it is. Outside a `use` of `key`, the
+     * writer may be closed as idle once returned. Throws `ConversationRegistryClosed` once the registry is sealed,
      * `ConversationWriterUnavailable` when the writer became unavailable while the request awaited it, and the open's
      * error when it fails.
      */
@@ -272,9 +358,7 @@ export const createConversationRegistry = ({
       if (entry === undefined) {
         return;
       }
-      closeEntry(entry).catch((error: unknown) => {
-        onCloseError(entry.key, error);
-      });
+      void closeDetached(entry);
     },
 
     /**
@@ -283,6 +367,7 @@ export const createConversationRegistry = ({
      */
     close: (): Promise<void> => {
       sealed = true;
+      clearInterval(idleSweep);
       draining ??= Promise.allSettled([...live].map(closeEntry)).then(
         (results) => {
           slots.clear();
