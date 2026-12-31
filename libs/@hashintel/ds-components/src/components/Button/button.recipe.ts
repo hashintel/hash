@@ -336,30 +336,39 @@ export const styles = sva({
       },
     },
 
-    // ── Solid + Brand (blue) ──
+    // ── Solid + Brand / Error ──
     {
       variant: "solid",
       tone: "brand",
+      css: { button: { "--button-fill": "{colors.solidButton.brand}" } },
+    },
+    {
+      variant: "solid",
+      tone: "error",
+      css: { button: { "--button-fill": "{colors.solidButton.error}" } },
+    },
+    {
+      variant: "solid",
+      tone: ["brand", "error"],
       css: {
         button: {
-          "--button-bg": "{colors.blue.s90}",
-          "--button-border-color": "{colors.blue.s90}",
-          color: "fg.onSolid",
+          "--button-bg": "var(--button-fill)",
+          "--button-border-color": "var(--button-bg)",
+          color: "solidButton.fg",
           "&:not([aria-disabled=true]):hover": {
-            "--button-bg": "{colors.blue.s85}",
-            "--button-border-color": "{colors.blue.s85}",
+            "--button-bg":
+              "[color-mix(in srgb, var(--button-fill) 90%, black)]",
           },
         },
       },
     },
     {
       variant: "solid",
-      tone: "brand",
+      tone: ["brand", "error"],
       isPressed: true,
       css: {
         button: {
-          "--button-bg": "{colors.blue.s95}",
-          "--button-border-color": "{colors.blue.s95}",
+          "--button-bg": "[color-mix(in srgb, var(--button-fill) 80%, black)]",
           boxShadow: "[inset 0 2px 4px rgba(0,0,0,0.15)]",
         },
       },
@@ -368,52 +377,13 @@ export const styles = sva({
       variant: "solid",
       tone: "brand",
       isDisabled: true,
-      css: {
-        button: {
-          "--button-bg": "{colors.blue.s60}",
-          "--button-border-color": "{colors.blue.s60}",
-        },
-      },
-    },
-
-    // ── Solid + Error (red) ──
-    {
-      variant: "solid",
-      tone: "error",
-      css: {
-        button: {
-          "--button-bg": "{colors.red.s90}",
-          "--button-border-color": "{colors.red.s90}",
-          color: "fg.onSolid",
-          "&:not([aria-disabled=true]):hover": {
-            "--button-bg": "{colors.red.s85}",
-            "--button-border-color": "{colors.red.s85}",
-          },
-        },
-      },
-    },
-    {
-      variant: "solid",
-      tone: "error",
-      isPressed: true,
-      css: {
-        button: {
-          "--button-bg": "{colors.red.s95}",
-          "--button-border-color": "{colors.red.s95}",
-          boxShadow: "[inset 0 2px 4px rgba(0,0,0,0.15)]",
-        },
-      },
+      css: { button: { "--button-bg": "{colors.blue.s60}" } },
     },
     {
       variant: "solid",
       tone: "error",
       isDisabled: true,
-      css: {
-        button: {
-          "--button-bg": "{colors.red.s60}",
-          "--button-border-color": "{colors.red.s60}",
-        },
-      },
+      css: { button: { "--button-bg": "{colors.red.s60}" } },
     },
     // ── Subtle (neutral) ──
     {
