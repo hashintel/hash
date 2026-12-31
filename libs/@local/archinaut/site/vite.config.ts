@@ -43,12 +43,12 @@ const manifest = JSON.parse(
   readFileSync(contentPath("manifest.json"), "utf8"),
 ) as BundleManifest;
 
-/** The instance's decks, read from wherever `site.json` says they are. */
+/** The instance's decks, read from wherever `slides.json` says they are. */
 const slidesRoot = (
-  JSON.parse(readFileSync(contentPath("site.json"), "utf8")) as {
-    slides: string | null;
+  JSON.parse(readFileSync(contentPath("slides.json"), "utf8")) as {
+    root: string | null;
   }
-).slides;
+).root;
 const siteSource = fileURLToPath(new URL("./src", import.meta.url));
 
 export default defineConfig(async () => ({

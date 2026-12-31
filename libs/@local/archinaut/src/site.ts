@@ -96,8 +96,11 @@ export const syncSite = async (
     ["search.json", await readFile(join(bundleRoot, "search.json"), "utf8")],
     [
       "site.json",
-      `${JSON.stringify({ title: config.site.title, description: config.site.description, url: config.site.url, slides: slidesRoot(config), slideLogoScale: slideLogoScaleOf(config) })}\n`,
+      `${JSON.stringify({ title: config.site.title, description: config.site.description, url: config.site.url, slideLogoScale: slideLogoScaleOf(config) })}\n`,
     ],
+    // Read by the Vite config alone: a page that imported it would carry a
+    // path of this machine.
+    ["slides.json", `${JSON.stringify({ root: slidesRoot(config) })}\n`],
     ["logo.png", await readFile(join(config.root, config.site.logo))],
   ]);
   const content = await syncDirectory(join(siteRoot, "src/content"), identity, {
