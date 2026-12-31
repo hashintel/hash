@@ -2,7 +2,7 @@ import { normalizeSDCPN } from "@hashintel/petrinaut-core";
 
 import { Automerge } from "./automerge";
 
-import type { SDCPN } from "@hashintel/petrinaut-core";
+import type { Component, SDCPN } from "@hashintel/petrinaut-core";
 
 /**
  * The version of the layout below. It counts changes to where things sit in a
@@ -23,9 +23,47 @@ export type NetDocument = {
   /** The layout version of the build that started the document. */
   layoutVersion: number;
   title: string;
-  /** The net as Core writes one, its collections as lists. */
+  /** The net as Core writes one, with every list it can have: see {@link withEveryList}. */
   petriNetDefinition: SDCPN;
 };
+
+/** `Item` with the lists it can come without, but for those named `Left`. */
+type WithLists<Item, Left extends keyof Item = never> = Item & {
+  [
+    Key in Exclude<keyof Item, Left> as undefined extends Item[Key]
+      ? NonNullable<Item[Key]> extends readonly unknown[]
+        ? Key
+        : never
+      : never
+  ]-?: NonNullable<Item[Key]>;
+};
+
+/**
+ * `net` with an empty list for each one it lacks.
+ *
+ * Automerge merges the items that two people add to one list. A list that the
+ * first item brings along is a value of its own: two people who each add a
+ * first metric make two lists, and one of them is lost with what it holds. So
+ * a document has all its lists from the start, and never loses one.
+ */
+export const withEveryList = (net: SDCPN): WithLists<SDCPN> => ({
+  ...net,
+  scenarios: net.scenarios ?? [],
+  metrics: net.metrics ?? [],
+  constraints: net.constraints ?? [],
+  imports: net.imports ?? [],
+  components: (net.components ?? []).map(
+    // `implements` stays absent: it is one choice, made in one form.
+    (component): WithLists<Component, "implements"> => ({
+      ...component,
+      componentInstances: component.componentInstances ?? [],
+      fusions: component.fusions ?? [],
+    }),
+  ),
+  componentInstances: net.componentInstances ?? [],
+  fusions: net.fusions ?? [],
+  implementations: net.implementations ?? [],
+});
 
 /**
  * The document a net starts as, brought up to date the way Core reads any
@@ -39,7 +77,7 @@ export const netDocumentOf = (net: {
   layoutVersion: netDocumentLayoutVersion,
   title: net.title,
   petriNetDefinition: JSON.parse(
-    JSON.stringify(normalizeSDCPN(net.definition)),
+    JSON.stringify(withEveryList(normalizeSDCPN(net.definition))),
   ) as SDCPN,
 });
 

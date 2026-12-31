@@ -282,26 +282,18 @@ const removeWhere = <Item>(
 
 /**
  * Drops the fusions among `shrunk`, the ones an edit took a member from, that
- * are left with fewer than two members, and the list once it is empty. A
- * fusion the edit did not shrink stays whatever its size: a document can be
- * loaded with a fusion of one member, which the checks report and an edit of
- * that fusion repairs.
+ * are left with fewer than two members. A fusion the edit did not shrink stays
+ * whatever its size: a document can be loaded with a fusion of one member,
+ * which the checks report and an edit of that fusion repairs.
  */
 const pruneFusions = (
   net: MutableNet,
   shrunk: ReadonlySet<Fusion> = new Set(),
 ): void => {
-  if (!net.fusions) {
-    return;
-  }
   removeWhere(
-    net.fusions,
+    net.fusions ?? [],
     (fusion) => shrunk.has(fusion) && fusion.members.length < 2,
   );
-  if (net.fusions.length === 0) {
-    const targetNet = net;
-    delete targetNet.fusions;
-  }
 };
 
 type EndpointTest = (endpoint: ArcEndpoint) => boolean;
@@ -593,19 +585,12 @@ const assertEndpointReferences = (
   }
 };
 
-/** Drops the document's default implementations `drop` picks, and the list once it is empty. */
+/** Drops the document's default implementations `drop` picks. */
 const dropImplementations = (
   sdcpn: SDCPN,
   drop: (entry: DefaultImplementation) => boolean,
 ): void => {
-  const targetSdcpn = sdcpn;
-  if (!targetSdcpn.implementations) {
-    return;
-  }
-  removeWhere(targetSdcpn.implementations, drop);
-  if (targetSdcpn.implementations.length === 0) {
-    delete targetSdcpn.implementations;
-  }
+  removeWhere(sdcpn.implementations ?? [], drop);
 };
 
 /**

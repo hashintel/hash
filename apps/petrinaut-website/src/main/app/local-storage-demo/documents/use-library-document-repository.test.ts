@@ -145,7 +145,7 @@ describe("the demo's document repository", () => {
     const opened = await repository().edit(netOneId);
 
     expect(opened.handle.id).toBe(netOneId);
-    expect(opened.handle.doc()).toEqual(emptyNet);
+    expect(opened.handle.doc()).toMatchObject(emptyNet);
     expect(opened.readTitle()).toBe("Queueing");
   });
 

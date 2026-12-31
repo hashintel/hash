@@ -100,7 +100,7 @@ test("saves a copy of the read-only net and opens its local URL with the current
   expect(copy.petriNetDefinition.description).toBe(
     "Susceptible, infected, recovered",
   );
-  expect(copy.petriNetDefinition).toEqual(handle.doc());
+  expect(copy.petriNetDefinition).toMatchObject(handle.doc());
   expect(navigate).toHaveBeenCalledWith({
     to: "/local/$netId",
     params: { netId: copy.id },

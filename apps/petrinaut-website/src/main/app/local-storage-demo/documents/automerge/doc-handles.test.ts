@@ -20,7 +20,7 @@ import {
 import * as examples from "@hashintel/petrinaut-core/examples";
 
 import { createAutomergeDocHandle } from "./create-automerge-doc-handle";
-import { type NetDocument, netDocumentOf } from "./net-document";
+import { type NetDocument, netDocumentOf, withEveryList } from "./net-document";
 
 type Open = (
   initial: SDCPN,
@@ -49,10 +49,12 @@ const place = (name: string, x = 0) => ({
   y: 0,
 });
 
-const net = normalizeSDCPN({
-  places: [place("A"), place("B", 1)],
-  transitions: [],
-});
+const net = withEveryList(
+  normalizeSDCPN({
+    places: [place("A"), place("B", 1)],
+    transitions: [],
+  }),
+);
 
 const moveA = (handle: PetrinautDocHandle, x: number) =>
   handle.apply(
@@ -63,7 +65,12 @@ const moveA = (handle: PetrinautDocHandle, x: number) =>
 
 const models = Object.entries(examples).flatMap(([name, example]) =>
   typeof example === "object" && "petriNetDefinition" in example
-    ? [[name, normalizeSDCPN(example.petriNetDefinition)] as const]
+    ? [
+        [
+          name,
+          withEveryList(normalizeSDCPN(example.petriNetDefinition)),
+        ] as const,
+      ]
     : [],
 );
 
