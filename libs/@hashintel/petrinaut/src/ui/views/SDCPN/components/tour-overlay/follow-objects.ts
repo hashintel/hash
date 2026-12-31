@@ -1,7 +1,6 @@
-import { clearanceOf, uncoveredArea } from "../../canvas-viewport";
 import { boxAround, type CardPlace, placeCard } from "./place-card";
 
-import type { CanvasInsets } from "../../../../shared/use-canvas-insets";
+import type { ScreenArea } from "../../canvas-viewport";
 import type { Rect } from "@hashintel/petrinaut-core";
 
 /** How much of the way to its place the card goes in a millisecond. */
@@ -22,15 +21,16 @@ export const followObjects = ({
   layer,
   card,
   objects,
-  insets,
+  clearArea,
   animated,
 }: {
-  /** The element over the whole canvas, which the card keeps inside. */
+  /** The element over the whole canvas. */
   layer: HTMLElement;
   card: HTMLElement;
   /** The elements on the canvas that show the objects of the step. */
   objects: () => readonly Element[];
-  insets: () => CanvasInsets;
+  /** The part of the canvas the card keeps inside, given the box of the layer. */
+  clearArea: (canvas: Rect) => ScreenArea;
   /** Whether the card glides to a new place; if not, it jumps. */
   animated: () => boolean;
 }): (() => void) => {
@@ -43,7 +43,7 @@ export const followObjects = ({
     const place = placeCard(
       boxAround(objects().map((element) => boxIn(origin, element))),
       { width: card.offsetWidth, height: card.offsetHeight },
-      uncoveredArea(origin, clearanceOf(insets())),
+      clearArea(origin),
       at?.side,
     );
     const from = at ?? place;

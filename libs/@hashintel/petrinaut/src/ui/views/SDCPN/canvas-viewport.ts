@@ -1,6 +1,7 @@
 /**
  * Viewport arithmetic shared by every renderer: fitting the net into the
- * container and bringing a selection into the part the panels leave visible.
+ * container and bringing a selection into the part the panels leave visible,
+ * or the objects of a tour into the part the windows leave visible too.
  */
 
 import { getMinZoomForBounds, ZOOM_PADDING } from "@hashintel/petrinaut-core";
@@ -115,6 +116,90 @@ export const uncoveredArea = (
   right: container.width - (insets.right ?? 0),
   bottom: container.height - (insets.bottom ?? 0),
 });
+
+/** The insets that leave `area` uncovered: the way back from {@link uncoveredArea}. */
+export const insetsAround = (
+  area: ScreenArea,
+  container: Size,
+): CanvasViewportInsets => ({
+  left: area.left,
+  top: area.top,
+  right: container.width - area.right,
+  bottom: container.height - area.bottom,
+});
+
+/** Screen pixels kept free between a window and what is shown beside it. */
+const windowGap = 16;
+
+/** A part of the canvas with a shorter side than this has no room for an object. */
+const minClearSide = 140;
+
+/**
+ * The largest rectangle of `area` that no window covers, or `area` itself when
+ * the windows leave none with room for an object.
+ */
+const clearOfWindows = (
+  area: ScreenArea,
+  windows: readonly ScreenArea[],
+): ScreenArea => {
+  let clear = area;
+  let clearSize = 0;
+  const consider = (candidate: ScreenArea) => {
+    const width = candidate.right - candidate.left;
+    const height = candidate.bottom - candidate.top;
+    if (Math.min(width, height) >= minClearSide && width * height > clearSize) {
+      clear = candidate;
+      clearSize = width * height;
+    }
+  };
+
+  // Each side of the largest one is a side of the area or of a window. Between
+  // a left and a right side, it is the highest gap over, under or between the
+  // windows there.
+  const byTop = windows.toSorted((a, b) => a.top - b.top);
+  for (const left of [area.left, ...windows.map((window) => window.right)]) {
+    for (const right of [area.right, ...windows.map((window) => window.left)]) {
+      const column = {
+        left: Math.max(left, area.left),
+        right: Math.min(right, area.right),
+      };
+      let { top } = area;
+      for (const window of byTop) {
+        if (window.left < column.right && window.right > column.left) {
+          consider({
+            ...column,
+            top,
+            bottom: Math.min(window.top, area.bottom),
+          });
+          top = Math.max(top, window.bottom);
+        }
+      }
+      consider({ ...column, top, bottom: area.bottom });
+    }
+  }
+
+  return clear;
+};
+
+/**
+ * The part of the canvas to show the objects of a tour in, from its top left:
+ * clear of the panels, of the controls over the canvas, and of the windows over
+ * the editor. `canvas` and `windows` are boxes on the page.
+ */
+export const clearAreaOf = (
+  canvas: Rect,
+  insets: CanvasInsets,
+  windows: readonly Rect[],
+): ScreenArea =>
+  clearOfWindows(
+    uncoveredArea(canvas, clearanceOf(insets)),
+    windows.map(({ x, y, width, height }) => ({
+      left: x - canvas.x - windowGap,
+      top: y - canvas.y - windowGap,
+      right: x - canvas.x + width + windowGap,
+      bottom: y - canvas.y + height + windowGap,
+    })),
+  );
 
 /** Whether a scene point shows through the part `insets` leave uncovered. */
 export const isScenePointInView = (

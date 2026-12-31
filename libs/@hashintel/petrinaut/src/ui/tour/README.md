@@ -61,8 +61,15 @@ id of another plugin. `plugins/plugin-tours.ts` builds it.
 - **The card owns its keys.** While the card has the focus, the shortcuts of
   the canvas do not run: Backspace would delete the selection.
   `markFloatingKey` marks them, as it does those pressed in a window.
-- **The card stands over the windows.** A window can cover the objects of a
-  step, but not the text about them.
+- **The objects and the card share one area.** `clearAreaOf` gives the part of
+  the canvas that no panel, control or window covers. The camera brings the
+  objects into it and the card stays in it, so neither ends up behind a window.
+  Windows that leave no room for an object are ignored: the card then stands
+  over them, and the objects may not show.
+- **A window makes the camera move only as it opens or closes.** One that is
+  dragged moves the card alone, until the next step.
+- **Escape ends the tour from the card, the canvas and a window**, except in a
+  field of a window, where it may mean something else.
 
 ## Pitfalls
 
