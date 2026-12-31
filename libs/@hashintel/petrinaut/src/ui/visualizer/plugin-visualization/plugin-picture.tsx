@@ -18,11 +18,13 @@ import {
   type PictureStatus,
 } from "./picture-driver";
 import { PictureNotice } from "./picture-notice";
+import { PictureProgress } from "./picture-progress";
 import { PictureTooltip } from "./picture-tooltip";
 
 import type {
   PluginVisualizer,
   VisualizerNotice,
+  VisualizerProgress,
   VisualizerTooltip,
 } from "../../plugins/plugin-visualizer";
 import type { VisualizedNet } from "../net-state";
@@ -110,6 +112,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
   const [status, setStatus] = useState<PictureStatus>(ready);
   const [notices, setNotices] = useState(noNotices);
   const [tooltip, setTooltip] = useState<VisualizerTooltip | null>(null);
+  const [progress, setProgress] = useState<VisualizerProgress | null>(null);
 
   // A callback of another identity ends the picture and starts one, which
   // loses what the plugin kept in it. The compiler does not know that, so
@@ -130,6 +133,10 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
           setTooltip((shown) =>
             JSON.stringify(shown) === JSON.stringify(next) ? shown : next,
           ),
+        onProgress: (next) =>
+          setProgress((shown) =>
+            JSON.stringify(shown) === JSON.stringify(next) ? shown : next,
+          ),
       });
       setDriver(created);
       return () => {
@@ -138,6 +145,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
         setStatus(ready);
         setNotices(noNotices);
         setTooltip(null);
+        setProgress(null);
       };
     },
     [visualizer],
@@ -170,6 +178,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
         role="group"
         aria-label={`Visualizer drawn by the ${pluginName} plugin`}
       />
+      {progress ? <PictureProgress progress={progress} /> : null}
       <div className={overlayStyle}>
         {driver ? (
           <Suspense fallback={<VisualizerLoading />}>

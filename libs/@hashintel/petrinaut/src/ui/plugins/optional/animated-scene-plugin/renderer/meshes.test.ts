@@ -20,7 +20,7 @@ import { homeOrbit } from "../orbit";
 import { sceneCamera } from "../scene-camera";
 import { createMeshes, drawsOf } from "./meshes";
 
-import type { ModelStates } from "../model-store";
+import type { ModelState, ModelStates } from "../model-store";
 import type { SceneNode } from "../scene";
 
 vi.mock("../color", () => ({
@@ -159,6 +159,70 @@ it("draws a model with a copy of its material, and lets go of the copy only", ()
   picture.dispose();
   expect(copyLetGo).toHaveBeenCalledOnce();
   expect(modelLetGo).not.toHaveBeenCalled();
+});
+
+it("fades a model in, glass from its own opacity, and casts a shadow once it is whole", () => {
+  const picture = createMeshes();
+  const steel = new MeshStandardMaterial();
+  const glass = new MeshStandardMaterial({ transparent: true, opacity: 0.4 });
+  const primitive = {
+    geometry: new BoxGeometry(),
+    material: [steel, glass],
+    matrix: new Matrix4(),
+  };
+  const show = (shown?: number) => {
+    picture.update({
+      bounds: new Box3(),
+      solids: [],
+      instanced: new Map([[primitive, [{ matrix: new Matrix4(), shown }]]]),
+    });
+    return picture.group.children[0];
+  };
+  const fading = show(0.5);
+  expect(fading).toMatchObject({
+    castShadow: false,
+    material: [
+      { transparent: true, opacity: 0.5 },
+      { transparent: true, opacity: 0.2 },
+    ],
+  });
+  expect(show()).toBe(fading);
+  expect(fading).toMatchObject({
+    castShadow: true,
+    material: [
+      { transparent: false, opacity: 1 },
+      { transparent: true, opacity: 0.4 },
+    ],
+  });
+  // The model's own materials are shared with other pictures.
+  expect(steel.transparent).toBe(false);
+  picture.dispose();
+});
+
+it("draws a box for a model on its way only when its size is known, and for one that failed", () => {
+  const model = (size: number | null): SceneNode => ({
+    kind: "model",
+    position: [5, 0, 0],
+    rotation: [0, 0, 0],
+    scale: [1, 1, 1],
+    name: "Crate",
+    size,
+    tooltip: undefined,
+  });
+  const drawnFor = (state: ModelState, size: number | null) =>
+    drawsOf(
+      buildDrawList([model(size)]),
+      new Map([["Crate", "/crate.glb"]]),
+      new Map([["/crate.glb", state]]),
+    );
+  const unknown = drawnFor({ status: "loading" }, null);
+  expect(unknown.solids).toHaveLength(0);
+  // The view still turns to where it will stand.
+  expect(unknown.bounds.min.x).toBe(5);
+  expect(drawnFor({ status: "loading" }, 3).solids).toHaveLength(1);
+  expect(
+    drawnFor({ status: "failed", message: "Gone." }, null).solids,
+  ).toHaveLength(1);
 });
 
 describe("the tooltip along a ray", () => {

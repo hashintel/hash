@@ -24,7 +24,21 @@ import type {
 } from "../../plugin-visualizer";
 import type { AnimatedSceneProgram } from "./compile";
 import type { SceneModels, SceneNode } from "./scene";
+import type { SceneLook } from "./scene-look";
 import type { SceneKey, SceneState } from "./scene-motion";
+import type { ReadableStore } from "@hashintel/petrinaut-core";
+
+/** Limit a model's fade step, not the motion of the simulation. */
+const longestStep = 0.1;
+
+/** How long a model that arrives takes to fade in, in seconds. */
+const fadeTime = 0.25;
+
+/**
+ * The longest the loading screen stays, in milliseconds. A file can take
+ * forever, and what did arrive is worth seeing.
+ */
+const longestCover = 10_000;
 
 const describeDuplicates = (keys: readonly SceneKey[]): string | null => {
   const [first, ...others] = keys;
@@ -66,13 +80,17 @@ const describeModels = (
   ];
 };
 
-export const mountAnimatedScene = ({
-  canvas,
-  signal,
-  redraw,
-  notify,
-  showTooltip,
-}: VisualizerSurface): DrawVisualizer<AnimatedSceneProgram> => {
+export const mountAnimatedScene = (
+  {
+    canvas,
+    signal,
+    redraw,
+    notify,
+    showTooltip,
+    showProgress,
+  }: VisualizerSurface,
+  look: ReadableStore<SceneLook>,
+): DrawVisualizer<AnimatedSceneProgram> => {
   const { style } = canvas;
   const motion = new SceneMotion();
   let orbit = homeOrbit;
@@ -106,6 +124,71 @@ export const mountAnimatedScene = ({
       told = telling;
       notify(notices);
     }
+  };
+
+  /** The files this picture waited for, which fade in when they arrive. */
+  const awaited = new Set<string>();
+  /** How much of each model that has just arrived shows, from 0 to 1. */
+  const arriving = new Map<string, number>();
+  let fadedAt = 0;
+  const fadeIn = (urls: ReadonlySet<string>, now: number, animate: boolean) => {
+    const passed = Math.min((now - fadedAt) / 1000, longestStep);
+    fadedAt = now;
+    for (const [url, shown] of arriving) {
+      const next = shown + passed / fadeTime;
+      if (!animate || next >= 1 || !urls.has(url)) {
+        arriving.delete(url);
+      } else {
+        arriving.set(url, next);
+      }
+    }
+    for (const url of urls) {
+      const status = modelStore.getStates().get(url)?.status;
+      if (status === "loading") {
+        awaited.add(url);
+      } else if (awaited.delete(url) && status === "ready" && animate) {
+        arriving.set(url, 0);
+      }
+    }
+  };
+
+  /** Whether the loading screen had its turn. It never comes back over a scene in use. */
+  let opened = false;
+  let covered = false;
+  let coverTimer: ReturnType<typeof setTimeout> | undefined;
+  signal.addEventListener("abort", () => clearTimeout(coverTimer), {
+    once: true,
+  });
+  /** Says how many of the files on screen are here. Whether a screen covers the scene. */
+  const tellProgress = (urls: ReadonlySet<string>): boolean => {
+    const statuses = [...urls].map(
+      (url) => modelStore.getStates().get(url)?.status,
+    );
+    // A file that waits for the person's word is not on its way.
+    const total = statuses.filter((status) => status !== "blocked").length;
+    const left = statuses.filter((status) => status === "loading").length;
+    if (left === 0) {
+      // Files that wait for the person's word come later, behind the screen too.
+      opened ||= !statuses.includes("blocked");
+      clearTimeout(coverTimer);
+      coverTimer = undefined;
+      showProgress(null);
+      return false;
+    }
+    const cover = look.get().loadingScreen && !opened;
+    if (!opened) {
+      coverTimer ??= setTimeout(() => {
+        opened = true;
+        redraw();
+      }, longestCover);
+    }
+    showProgress({
+      label: "Loading models",
+      done: total - left,
+      total,
+      cover,
+    });
+    return cover;
   };
 
   let dragged: { pointer: number; x: number; y: number } | null = null;
@@ -279,6 +362,12 @@ export const mountAnimatedScene = ({
   const requestModels = modelStore.subscribe(redraw, signal);
   /** The files on other sites that the code declares. */
   let elsewhere: readonly string[] = [];
+  // The canvas can be gone by the time this module has loaded.
+  if (!signal.aborted) {
+    signal.addEventListener("abort", look.subscribe(redraw), {
+      once: true,
+    });
+  }
   signal.addEventListener("abort", () => disposeScene(canvas), { once: true });
 
   return (frame) => {
@@ -389,6 +478,11 @@ export const mountAnimatedScene = ({
       elsewhere = [...compiled.models.values()].filter(isOnOtherSite);
     }
     requestModels([...elsewhere, ...models.values()], sameCode);
+    const urls = new Set(models.values());
+    const wasCovered = covered;
+    covered = tellProgress(urls);
+    // The loading screen lifts from models that are all there, not on their way in.
+    fadeIn(urls, now, animate && !covered && !wasCovered);
     undrawn = drawScene(canvas, {
       scene,
       // A viewer the code does not place stands back for what stays, so the
@@ -396,6 +490,7 @@ export const mountAnimatedScene = ({
       fitTo: motion.fixed,
       models,
       modelStates: modelStore.getStates(),
+      arriving,
       orbit,
       pixelRatio: size.pixelRatio,
     });
@@ -404,7 +499,7 @@ export const mountAnimatedScene = ({
     describePointed();
 
     movedAt = motion.moving && !ownerDocument.hidden ? now : null;
-    if (motion.moving) {
+    if (motion.moving || arriving.size > 0) {
       redraw();
     }
   };

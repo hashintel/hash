@@ -45,11 +45,20 @@ const unitBoxes: Record<SolidShape, Box3> = {
   cone: new Box3(new Vector3(-1, -0.5, -1), new Vector3(1, 0.5, 1)),
 };
 
-/** What stands in for a model whose file has not arrived: a pale box its size. */
+/**
+ * What stands in for a model whose file has not arrived: a pale box its size.
+ * One on its way with no size given has nothing: a box of a made-up size
+ * would only mislead.
+ */
 const placeholder = { color: "#94a3b8", opacity: 0.35 };
 
 /** One copy of a mesh of a model. */
-type ModelInstance = Hoverable & { matrix: Matrix4; color?: undefined };
+type ModelInstance = Hoverable & {
+  matrix: Matrix4;
+  /** How much of the model shows, from 0 to 1, while it fades in. */
+  shown?: number;
+  color?: undefined;
+};
 
 type Entry = Hoverable & { matrix: Matrix4 };
 
@@ -70,6 +79,7 @@ export const drawsOf = (
   list: DrawList,
   models: SceneModels,
   modelStates: ModelStates,
+  arriving?: ReadonlyMap<string, number>,
 ): Draws => {
   const bounds = new Box3();
   const scratchBox = new Box3();
@@ -89,9 +99,13 @@ export const drawsOf = (
         instances.push({
           matrix: placed.clone().multiply(primitive.matrix),
           tooltip: draw.tooltip,
+          shown: arriving?.get(url ?? ""),
         });
         instanced.set(primitive, instances);
       }
+    } else if (state?.status === "loading" && draw.size === null) {
+      // The view still leaves room for it.
+      bounds.expandByPoint(new Vector3().setFromMatrixPosition(draw.matrix));
     } else {
       const side = draw.size ?? 1;
       solids.push({
@@ -143,6 +157,31 @@ const finishOf = ({ r, g, b }: Color): keyof typeof finishes => {
     return "paint";
   }
   return peak < 0.8 ? "steel" : "panel";
+};
+
+/**
+ * Shows `shown` of a model's batch, from 0 to 1. `own` are the materials of
+ * the model, which the batch has copies of.
+ */
+const fadeBatch = (
+  batch: InstancedMesh,
+  own: ModelPrimitive["material"],
+  shown: number,
+): void => {
+  const sources = [own].flat();
+  for (const [index, material] of [batch.material].flat().entries()) {
+    const source = sources[index];
+    if (!source) {
+      continue;
+    }
+    const transparent = source.transparent || shown < 1;
+    material.opacity = source.opacity * shown;
+    if (material.transparent !== transparent) {
+      material.transparent = transparent;
+      // The shader of an opaque material ignores its opacity.
+      material.needsUpdate = true;
+    }
+  }
 };
 
 const boxOf = (geometry: BufferGeometry): Box3 => {
@@ -284,6 +323,12 @@ export const createMeshes = () => {
         mesh.frustumCulled = false;
         group.add(mesh);
         batches.set(key, mesh);
+      }
+      if (typeof key !== "string") {
+        const shown = ("shown" in first ? first.shown : undefined) ?? 1;
+        fadeBatch(mesh, key.material, shown);
+        // A shadow has no half: it comes with the whole model.
+        mesh.castShadow = shown === 1;
       }
       if ("shape" in first && !Array.isArray(mesh.material)) {
         mesh.material.opacity = first.opacity;

@@ -9,9 +9,12 @@
  * That host may learn that the document was opened, and nothing of what the
  * net holds. So what it is asked for, and when, must not depend on what a scene
  * shows: a scene asks for all of its files there at once, they load in slots of
- * their own, and one that finds no room is not fetched again.
+ * their own, one that finds no room is not fetched again, and all go when the
+ * last picture using them ends.
  *
- * Only the permission outlives the last picture using a file.
+ * Any other loaded model outlives the pictures that use it while memory allows,
+ * and by a minute the last picture of all, so switching between views of a net
+ * loads nothing twice. Only the permission outlives that.
  */
 import { Box3, LoadingManager, Matrix4, Texture, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -186,22 +189,56 @@ const release = (url: string): void => {
   }
 };
 
-/** The loaded models that no picture shows now, oldest first. */
-const spareModels = (): { url: string; bytes: number }[] =>
-  [...states].flatMap(([url, state]) =>
-    state.status === "ready" && !isShown(url)
-      ? [{ url, bytes: state.bytes }]
+/**
+ * Lets go of a file a picture no longer uses. Once no picture uses it, a
+ * loaded model stays, so that the next picture to show it, such as another
+ * view of the same net, draws it without loading it again. Any other state is
+ * forgotten, and so is a model from another site: how long it could stay would
+ * depend on what other scenes show, and its host would see when it is gone.
+ */
+const letGo = (url: string): void => {
+  if (states.get(url)?.status === "ready" && !isOnOtherSite(url)) {
+    consumers.delete(url);
+  } else {
+    release(url);
+  }
+};
+
+/** How long models no picture uses outlive the last picture. */
+const unusedModelLifetime = 60_000;
+let releaseUnused: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * The loaded models `url` may take the place of, the one out of view longest
+ * first. A file on screen takes any that no picture shows; a file a picture
+ * keeps out of view takes only those no picture uses.
+ */
+const spareModels = (url: string): { url: string; bytes: number }[] => {
+  const spare = isShown(url)
+    ? (other: string) => !isShown(other)
+    : (other: string) => !consumers.has(other);
+  return [...states].flatMap(([other, state]) =>
+    state.status === "ready" && spare(other)
+      ? [{ url: other, bytes: state.bytes }]
       : [],
   );
+};
 
-/** Whether `bytes` fit for `url`. Only a file on screen may take the place of spare models. */
-const canFit = (url: string, bytes: number): boolean => {
-  const free = maxDecodedBytes - reservedBytes;
-  return (
-    bytes <= free ||
-    (isShown(url) &&
-      bytes <= spareModels().reduce((sum, spare) => sum + spare.bytes, free))
+/** Whether `bytes` fit for `url`, in place of models it may take the place of. */
+const canFit = (url: string, bytes: number): boolean =>
+  bytes <=
+  spareModels(url).reduce(
+    (sum, spare) => sum + spare.bytes,
+    maxDecodedBytes - reservedBytes,
   );
+
+/** Puts `url` last in line to make room: it has just gone out of view. */
+const touch = (url: string): void => {
+  const state = states.get(url);
+  if (state) {
+    states.delete(url);
+    states.set(url, state);
+  }
 };
 
 const load = async (url: string, fetched: () => void): Promise<void> => {
@@ -229,7 +266,7 @@ const load = async (url: string, fetched: () => void): Promise<void> => {
         "Petrinaut will try again when there is enough memory. Close another scene or use a smaller model.",
       );
     }
-    for (const spare of spareModels()) {
+    for (const spare of spareModels(url)) {
       if (bytes <= maxDecodedBytes - reservedBytes) {
         break;
       }
@@ -308,7 +345,7 @@ const hostToAllow = (url: string): string | null => {
 
 export const modelStore = {
   /**
-   * Replace the files this picture shows, releasing them on unmount. With
+   * Replace the files this picture shows, letting go of them when it ends. With
    * `keep`, the files it showed before stay, loaded or on their way, until a
    * file on screen needs their space: a model that comes and goes as the net
    * runs loads once, however short each visit is.
@@ -319,6 +356,7 @@ export const modelStore = {
     const update = (urls: Iterable<string>, keep: boolean) => {
       const next = new Set(urls);
       const kept = new Set(next);
+      const before = shown.get(listener);
       shown.set(listener, next);
       for (const url of current) {
         if (next.has(url)) {
@@ -328,6 +366,10 @@ export const modelStore = {
         if (!users?.has(listener)) {
           continue; // It made room for another file.
         }
+        // One that was hidden already keeps its place in line.
+        if (before?.has(url) && !isShown(url)) {
+          touch(url);
+        }
         const status = states.get(url)?.status;
         if (keep && (status === "loading" || status === "ready")) {
           kept.add(url);
@@ -335,7 +377,7 @@ export const modelStore = {
         }
         users.delete(listener);
         if (users.size === 0) {
-          release(url);
+          letGo(url);
         }
       }
       current = kept;
@@ -348,6 +390,9 @@ export const modelStore = {
           continue;
         }
         consumers.set(url, new Set([listener]));
+        if (states.get(url)?.status === "ready") {
+          continue;
+        }
         let host: string | null;
         try {
           host = hostToAllow(url);
@@ -365,11 +410,25 @@ export const modelStore = {
         }
       }
     };
+    // A picture that ended before it began shows nothing, and never ends again.
+    if (!signal.aborted) {
+      clearTimeout(releaseUnused);
+    }
     signal.addEventListener(
       "abort",
       () => {
         update([], false);
         shown.delete(listener);
+        if (shown.size === 0) {
+          clearTimeout(releaseUnused);
+          releaseUnused = setTimeout(() => {
+            for (const url of states.keys()) {
+              if (!consumers.has(url)) {
+                release(url);
+              }
+            }
+          }, unusedModelLifetime);
+        }
       },
       { once: true },
     );

@@ -36,9 +36,15 @@ vi.mock("three/addons/loaders/GLTFLoader.js", () => ({
 
 describe("modelStore", () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 1 });
   });
-  afterEach(() => vi.resetAllMocks());
+  afterEach(() => {
+    // Every picture is closed by now: free the models they left behind.
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+    vi.resetAllMocks();
+  });
 
   it("releases a failed embedded texture even when the model still loads", async () => {
     const picture = new AbortController();
@@ -70,7 +76,7 @@ describe("modelStore", () => {
     }
   });
 
-  it("reserves space through parsing and sharing, releasing it with the last picture", async () => {
+  it("reserves space through parsing and sharing, and frees it for a file on screen", async () => {
     const first = new AbortController();
     const second = new AbortController();
     const pending = Promise.withResolvers<{ scene: Mesh }>();
@@ -148,7 +154,7 @@ describe("modelStore", () => {
     expect(modelStore.getStates().has(url)).toBe(false);
   });
 
-  it("keeps a shared file until the last picture edits it out", async () => {
+  it("keeps a shared file until a minute after the last picture closes", async () => {
     const first = new AbortController();
     const second = new AbortController();
     const texture = new Texture();
@@ -175,11 +181,123 @@ describe("modelStore", () => {
     }
     edit([]);
     second.abort();
+    // A picture that ended before it began does not hold the file.
+    modelStore.subscribe(redraw, AbortSignal.abort());
+    vi.advanceTimersByTime(59_000);
+    for (const dispose of disposed) {
+      expect(dispose).not.toHaveBeenCalled();
+    }
+    vi.advanceTimersByTime(1_000);
     for (const dispose of disposed) {
       expect(dispose).toHaveBeenCalledTimes(1);
     }
     expect(modelStore.getStates().has(url)).toBe(false);
   });
+
+  it("shows a model the last picture left behind without loading it again", async () => {
+    const closed = new AbortController();
+    const reopened = new AbortController();
+    parseFile.mockResolvedValue({ scene: new Mesh() });
+    const url = "/left-behind.glb";
+    modelStore.subscribe(vi.fn(), closed.signal)([url]);
+    await vi.waitFor(() =>
+      expect(modelStore.getStates().get(url)?.status).toBe("ready"),
+    );
+    closed.abort();
+    vi.advanceTimersByTime(59_000);
+    try {
+      modelStore.subscribe(vi.fn(), reopened.signal)([url]);
+      expect(modelStore.getStates().get(url)?.status).toBe("ready");
+      // The new picture keeps it past the minute the last one started.
+      vi.advanceTimersByTime(60_000);
+      expect(modelStore.getStates().get(url)?.status).toBe("ready");
+      expect(fetchFile).toHaveBeenCalledOnce();
+    } finally {
+      reopened.abort();
+    }
+  });
+
+  it("drops the model out of view longest, also one an open picture keeps", async () => {
+    const closed = new AbortController();
+    const open = new AbortController();
+    const status = (url: string) => modelStore.getStates().get(url)?.status;
+    fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 30 });
+    parseFile.mockImplementation(() => Promise.resolve({ scene: new Mesh() }));
+    const show = modelStore.subscribe(vi.fn(), open.signal);
+    try {
+      show(["/hidden-late"]);
+      await vi.waitFor(() => expect(status("/hidden-late")).toBe("ready"));
+      modelStore.subscribe(vi.fn(), closed.signal)(["/left-early"]);
+      await vi.waitFor(() => expect(status("/left-early")).toBe("ready"));
+      closed.abort();
+      // Loaded first, it goes out of view last.
+      show([], true);
+      fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 50 });
+      show(["/new"], true);
+      await vi.waitFor(() => expect(status("/new")).toBe("ready"));
+      expect(status("/left-early")).toBeUndefined();
+      expect(status("/hidden-late")).toBe("ready");
+    } finally {
+      open.abort();
+    }
+  });
+
+  it("finishes a load out of view in place of models no picture uses", async () => {
+    const closed = new AbortController();
+    const open = new AbortController();
+    const status = (url: string) => modelStore.getStates().get(url)?.status;
+    parseFile.mockImplementation(() => Promise.resolve({ scene: new Mesh() }));
+    fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 60 });
+    modelStore.subscribe(vi.fn(), closed.signal)(["/left-behind"]);
+    await vi.waitFor(() => expect(status("/left-behind")).toBe("ready"));
+    closed.abort();
+    const fetched = Promise.withResolvers<{
+      data: ArrayBuffer;
+      bytes: number;
+    }>();
+    fetchFile.mockReturnValue(fetched.promise);
+    const show = modelStore.subscribe(vi.fn(), open.signal);
+    try {
+      show(["/brief"]);
+      show([], true);
+      fetched.resolve({ data: new ArrayBuffer(1), bytes: 60 });
+      await vi.waitFor(() => expect(status("/brief")).toBe("ready"));
+      expect(status("/left-behind")).toBeUndefined();
+    } finally {
+      open.abort();
+    }
+  });
+
+  it.each([
+    ["lets go of", false],
+    ["keeps", true],
+  ])(
+    "makes room by dropping the model that went unused first, of those a picture %s",
+    async (_, keep) => {
+      const picture = new AbortController();
+      const show = modelStore.subscribe(vi.fn(), picture.signal);
+      const status = (url: string) => modelStore.getStates().get(url)?.status;
+      fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 30 });
+      parseFile.mockImplementation(() =>
+        Promise.resolve({ scene: new Mesh() }),
+      );
+      try {
+        show(["/early"]);
+        await vi.waitFor(() => expect(status("/early")).toBe("ready"));
+        show(["/early", "/late"]);
+        await vi.waitFor(() => expect(status("/late")).toBe("ready"));
+        show(["/early"], keep);
+        show([], keep);
+        fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 50 });
+        show(["/new"], keep);
+        await vi.waitFor(() => expect(status("/new")).toBe("ready"));
+        expect(status("/late")).toBeUndefined();
+        expect(status("/early")).toBe("ready");
+      } finally {
+        picture.abort();
+      }
+    },
+  );
 
   it("finishes a load that is kept while hidden, and shows it again without another", async () => {
     const picture = new AbortController();
@@ -195,7 +313,8 @@ describe("modelStore", () => {
       show([], true);
       expect(fetchFile).toHaveBeenCalledOnce();
       show([]);
-      expect(status("/brief")).toBeUndefined();
+      expect(status("/brief")).toBe("ready");
+      expect(fetchFile).toHaveBeenCalledOnce();
     } finally {
       picture.abort();
     }
@@ -231,6 +350,20 @@ describe("modelStore", () => {
       first.abort();
       second.abort();
     }
+  });
+
+  it("lets go of a model from another site with its last picture, and keeps one from this site", async () => {
+    const elsewhere = "https://let-go.example/model.glb";
+    modelStore.allowHost("let-go.example");
+    parseFile.mockImplementation(() => Promise.resolve({ scene: new Mesh() }));
+    const status = (url: string) => modelStore.getStates().get(url)?.status;
+    const picture = new AbortController();
+    modelStore.subscribe(vi.fn(), picture.signal)(["/stays.glb", elsewhere]);
+    await vi.waitFor(() => expect(status("/stays.glb")).toBe("ready"));
+    await vi.waitFor(() => expect(status(elsewhere)).toBe("ready"));
+    picture.abort();
+    expect(status("/stays.glb")).toBe("ready");
+    expect(status(elsewhere)).toBeUndefined();
   });
 
   it("does not let models on this site change when another site is asked", async () => {
@@ -334,7 +467,7 @@ describe("modelStore", () => {
         second.resolve({ data: new ArrayBuffer(1), bytes: 13 });
         third.resolve({ data: new ArrayBuffer(1), bytes: 13 });
         parsing.resolve({ scene: new Mesh() });
-        await vi.waitFor(() => expect(modelStore.getStates().size).toBe(0));
+        expect(urls.some((url) => modelStore.getStates().has(url))).toBe(false);
       }
     },
   );

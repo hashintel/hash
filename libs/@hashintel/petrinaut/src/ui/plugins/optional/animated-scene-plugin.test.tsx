@@ -1,10 +1,20 @@
 /** @vitest-environment jsdom */
-import { cleanup, screen } from "@testing-library/react";
+import { act, cleanup, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createCommandRegistry } from "@hashintel/petrinaut-core";
+
+import { CommandRegistryProvider } from "../../../react/commands/command-registry-provider";
 import { renderPlugins } from "../plugins-test-harness";
-import { useVisualizerPlugins } from "../visualizer-plugins";
+import {
+  useVisualizerPlugin,
+  useVisualizerPlugins,
+} from "../visualizer-plugins";
 import { animatedScenePlugin } from "./animated-scene-plugin";
+
+import type { PluginVisualizer, VisualizerSurface } from "../plugin-visualizer";
+import type { SceneLook } from "./animated-scene-plugin/scene-look";
+import type { ReadableStore } from "@hashintel/petrinaut-core";
 
 // A host passes the plugin as its page starts. Loading the 3D library is an
 // error here, so nothing the plugin imports before its first canvas does it.
@@ -15,6 +25,7 @@ vi.mock("three", () => {
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
+  vi.doUnmock("./animated-scene-plugin/picture");
 });
 
 /** The plugins a new visualizer can be given to, as the editor lists them. */
@@ -36,5 +47,48 @@ describe("animatedScenePlugin", () => {
     expect(JSON.parse(screen.getByRole("status").textContent)).toEqual([
       { id: "hash.animated-scene", name: "3D scene" },
     ]);
+  });
+
+  it("switches the loading screen on, stores it, and keeps the pictures on screen", async () => {
+    const mountAnimatedScene =
+      vi.fn<(surface: unknown, look: ReadableStore<SceneLook>) => void>();
+    // Mocked for this test only: the others must see what the plugin loads.
+    vi.doMock("./animated-scene-plugin/picture", () => ({
+      mountAnimatedScene,
+    }));
+    const registry = createCommandRegistry();
+    const seen = new Set<PluginVisualizer>();
+    const Visualizer = () => {
+      const plugin = useVisualizerPlugin("hash.animated-scene");
+      if (plugin.status === "running") {
+        seen.add(plugin.visualizer);
+      }
+      return null;
+    };
+    renderPlugins([animatedScenePlugin], <Visualizer />, {
+      Around: ({ children }) => (
+        <CommandRegistryProvider registry={registry}>
+          {children}
+        </CommandRegistryProvider>
+      ),
+    });
+
+    const [visualizer] = seen;
+    await visualizer?.mount({} as VisualizerSurface);
+    const look = mountAnimatedScene.mock.lastCall?.[1];
+    expect(look?.get()).toEqual({ loadingScreen: false });
+
+    act(() => {
+      registry.execute("hash.animated-scene.toggleLoadingScreen");
+    });
+
+    // The picture on screen is told.
+    expect(look?.get()).toEqual({ loadingScreen: true });
+
+    expect(localStorage.getItem("petrinaut:plugin:hash.animated-scene")).toBe(
+      JSON.stringify({ loadingScreen: true }),
+    );
+    // Another visualizer would mount every picture again.
+    expect(seen.size).toBe(1);
   });
 });

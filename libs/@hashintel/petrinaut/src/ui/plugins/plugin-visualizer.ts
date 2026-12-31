@@ -115,6 +115,20 @@ export interface VisualizerTooltip {
   readonly around?: VisualizerArea;
 }
 
+/** How far a picture is with loading what it draws. */
+export interface VisualizerProgress {
+  /** What loads, such as "Loading models". The editor adds the count. */
+  readonly label: string;
+  readonly done: number;
+  readonly total: number;
+  /**
+   * Hides the picture until the progress is `null`, for one that is better
+   * not seen half loaded. Notices still show. Without it, a small label shows
+   * over the picture.
+   */
+  readonly cover?: boolean;
+}
+
 /** What a picture draws on, and what it can ask of the editor. */
 export interface VisualizerSurface {
   /**
@@ -147,6 +161,11 @@ export interface VisualizerSurface {
    * when a draw changes it.
    */
   readonly showTooltip: (tooltip: VisualizerTooltip | null) => void;
+  /**
+   * Says how far the picture is with loading, in place of what it said
+   * before. `null` ends it. A load that takes a moment shows no label.
+   */
+  readonly showProgress: (progress: VisualizerProgress | null) => void;
 }
 
 /** One state of the net. */
