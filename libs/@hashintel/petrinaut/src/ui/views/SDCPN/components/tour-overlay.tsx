@@ -20,6 +20,7 @@ import { TourCardHostContext } from "../../../tour/tour-card-host";
 import { TourPlayerContext } from "../../../tour/tour-player-context";
 import { WindowFramesContext } from "../../shared/window-frames";
 import { clearAreaOf } from "../canvas-viewport";
+import { useTourNet } from "../hooks/use-tour-net";
 import { followObjects } from "./tour-overlay/follow-objects";
 
 import type { RunningTour } from "../../../tour/tour-player";
@@ -246,6 +247,7 @@ const TourCard = ({ tour, step, index }: RunningTour) => {
 /** The card of the running tour, over the canvas and beside the objects of its step. */
 export const TourOverlay = () => {
   const running = useStore(use(TourPlayerContext).running);
+  useTourNet();
 
   return running && <TourCard {...running} />;
 };

@@ -4,8 +4,8 @@ role: Holds the running tour of the net, and which of its steps shows
 ---
 
 A tour explains a net in steps. Each step has a text and names the objects the
-text is about. The canvas shows the text on a card beside those objects,
-highlights them and brings them into view.
+text is about. The canvas opens the net that holds those objects, shows the
+text on a card beside them, highlights them and brings them into view.
 
 This folder holds the state only. A plugin starts a tour with
 `api.tours.start`, and the [canvas](layer:ui.views.canvas) draws it.
@@ -20,6 +20,7 @@ This folder holds the state only. A plugin starts a tour with
 | `TourPlayerProvider`  | `tour-player-provider.tsx` | Create the player of one document. `Petrinaut` mounts it.                              |
 | `TourCardHostContext` | `tour-card-host.ts`        | Hold the card over the floating windows. `EditorView` gives the element.               |
 | `TourOverlay`         | `views/SDCPN/components`   | Draw the card of the running tour. `SDCPNView` mounts it.                              |
+| `useTourNet`          | `views/SDCPN/hooks`        | Open the net of each step: the main net or a component. `TourOverlay` calls it.        |
 | `useTourCamera`       | `views/SDCPN/hooks`        | Bring the objects of each step into view. The renderer calls it beside its own camera. |
 
 ## Data flow
@@ -29,6 +30,7 @@ tours.start(tour); // a plugin: shows the canvas, then calls player.start
 player.running.get(); // { key, startedBy, tour, step, index }: the first step
 
 // Each part follows `running` by itself:
+navigate(openPetrinautComponent(netOfStep(net, running, open))); // useTourNet, once per step
 objectViews.highlight(step.items); // TourOverlay, on the canvas and in the lists
 followObjects({ layer, card, objects }); // TourOverlay, once per frame
 controller.setViewport(to, { animate: true }); // useTourCamera, once per step
@@ -50,8 +52,9 @@ id of another plugin. `plugins/plugin-tours.ts` builds it.
   unless the person has moved it since the last step. `use-tour-camera.test.tsx`
   holds this.
 - **So does the view.** The end of a tour goes back to the mode, view and open
-  visualizer it began in, unless the person has left the canvas. A tour that replaces another
-  goes back to where the first one began.
+  visualizer it began in, unless the person has left the canvas, and to the net
+  it found open, unless they have opened another since the last step. A tour
+  that replaces another goes back to where the first one began.
 - **A step renders no node.** The camera subscribes to `running` outside React,
   and the card moves by a transform that `followObjects` writes.
 - **A tour ends with its document.** `TourPlayerProvider` sits below the
@@ -73,6 +76,8 @@ id of another plugin. `plugins/plugin-tours.ts` builds it.
 
 ## Pitfalls
 
+- A step of no net, such as one about the whole net or about a metric, shows the
+  net of the step before it, or else of the one after.
 - A step can name an object the canvas does not draw, such as a parameter. Its
   row in the entity list is highlighted, the camera stays, and the card is
   docked at the bottom.
