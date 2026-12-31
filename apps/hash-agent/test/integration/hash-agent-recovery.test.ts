@@ -5,11 +5,12 @@
  */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { setImmediate } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { AssistantEntry, LiveDoc } from "@earendil-works/pi-durable";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { maxRecoveringOpens } from "../../src/server/recover-conversations.ts";
 import { unfinishedStorageKeys } from "../../src/storage/postgres/postgres-unfinished-storages.ts";
@@ -19,7 +20,6 @@ import {
   crashAt,
   gatedPool,
   heldProvider,
-  holdSessionChecks,
   keyOf,
   mainEnvironment,
   observe,
@@ -44,6 +44,36 @@ import {
 import { interceptPool } from "./postgres-test-database.ts";
 
 import type { HashAgentServer } from "../../src/server/server.ts";
+
+/** The storage key of each `peek` and `acquire` of a server's registry that has not settled. */
+const awaitedWriters = vi.hoisted(() => new Map<symbol, string>());
+vi.mock(
+  import("../../src/server/conversation-registry.ts"),
+  async (importOriginal) => {
+    const original = await importOriginal();
+    return {
+      ...original,
+      createConversationRegistry: (options) => {
+        const conversations = original.createConversationRegistry(options);
+        const tracked =
+          <T>(ask: (key: string) => Promise<T>) =>
+          async (key: string) => {
+            const call = Symbol(key);
+            awaitedWriters.set(call, key);
+            try {
+              return await ask(key);
+            } finally {
+              awaitedWriters.delete(call);
+            }
+          };
+        return Object.assign(conversations, {
+          peek: tracked(conversations.peek),
+          acquire: tracked(conversations.acquire),
+        });
+      },
+    };
+  },
+);
 
 setUpHashAgentFixture();
 
@@ -166,7 +196,7 @@ const claimingPool = () => {
       throw new Error(`Injected: ${key}`);
     }
     if (holding.has(key)) {
-      const gate = Promise.withResolvers<void>();
+      const gate = held.get(key) ?? Promise.withResolvers<void>();
       held.set(key, gate);
       mostHeld = Math.max(mostHeld, held.size);
       await gate.promise;
@@ -586,7 +616,6 @@ test.each([
     const pooled = claimingPool();
     pooled.holding.add(keyOf(id));
     const scripted = answering(2, { held: true });
-    const checks = holdSessionChecks();
     const server = await startServer(scripted, {
       pool: pooled.pool,
       recover: await recoverUnfinished(),
@@ -594,13 +623,15 @@ test.each([
     try {
       await waitFor(() => pooled.held().length === 1);
       const requested = make(server);
-      await checks.held;
-      checks.release();
-      // Answered after the request above was admitted, which now waits for the open.
-      expect(
-        (await abort(server, aliceIn(`${id}-never-created`))).body,
-      ).toEqual({ status: "already-settled" });
-      pooled.release(keyOf(id));
+      // The recovery and the request both wait for a writer. A call that has its answer settles before the next turn.
+      await waitFor(async () => {
+        await setImmediate();
+        return (
+          [...awaitedWriters.values()].filter((key) => key === keyOf(id))
+            .length === 2
+        );
+      });
+      pooled.releaseAll();
       expect(await requested).toMatchObject(answer);
       scripted.unblock();
       const { record } = await settledFrame(
@@ -613,7 +644,6 @@ test.each([
       );
       expect(pooled.claims).toEqual([keyOf(id)]);
     } finally {
-      checks.release();
       pooled.releaseAll();
       scripted.unblock();
       await server.close();
