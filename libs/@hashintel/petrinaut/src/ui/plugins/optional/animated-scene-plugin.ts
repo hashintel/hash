@@ -49,6 +49,13 @@ const AnimatedScenePlugin = definePetrinautPlugin({
       description:
         "Light 3D scenes with warm, low sun instead of soft studio light. In a hall, it shines in through the windows.",
     },
+    realisticMaterials: {
+      type: "boolean",
+      default: false,
+      label: "Realistic materials",
+      description:
+        "Give things in 3D scenes the surface of what they are made of, such as brushed steel, paint, rubber, timber or concrete. In a hall, the floor, metal, paint and glass reflect the room.",
+    },
     loadingScreen: {
       type: "boolean",
       default: false,
@@ -62,6 +69,10 @@ const AnimatedScenePlugin = definePetrinautPlugin({
       label: "Toggle sunlight in 3D scenes",
       keywords: ["light", "lighting", "shadows", "studio"],
     },
+    toggleRealisticMaterials: {
+      label: "Toggle realistic materials in 3D scenes",
+      keywords: ["metal", "brushed steel", "finish", "texture"],
+    },
     toggleLoadingScreen: {
       label: "Toggle loading screen in 3D scenes",
       keywords: ["loader", "progress", "progressive", "models"],
@@ -74,22 +85,34 @@ const useAnimatedScenePlugin: PluginHook<typeof AnimatedScenePlugin> = (
   api,
 ) => {
   const sunlight = api.settings.get("sunlight");
+  const realisticMaterials = api.settings.get("realisticMaterials");
   const loadingScreen = api.settings.get("loadingScreen");
   // One visualizer for as long as the plugin runs: another one would start
   // every picture again and lose its camera.
   const [look] = useState(() =>
-    createReadableStore<SceneLook>({ sunlight, loadingScreen }),
+    createReadableStore<SceneLook>({
+      sunlight,
+      realisticMaterials,
+      loadingScreen,
+    }),
   );
   const [visualizer] = useState(() => animatedScene(look));
   useLayoutEffect(
-    () => look.set({ sunlight, loadingScreen }),
-    [look, sunlight, loadingScreen],
+    () => look.set({ sunlight, realisticMaterials, loadingScreen }),
+    [look, sunlight, realisticMaterials, loadingScreen],
   );
 
   return {
     commands: {
       toggleSunlight: {
         run: () => api.settings.set("sunlight", !api.settings.get("sunlight")),
+      },
+      toggleRealisticMaterials: {
+        run: () =>
+          api.settings.set(
+            "realisticMaterials",
+            !api.settings.get("realisticMaterials"),
+          ),
       },
       toggleLoadingScreen: {
         run: () =>

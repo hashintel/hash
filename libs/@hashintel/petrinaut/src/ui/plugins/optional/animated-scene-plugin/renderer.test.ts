@@ -24,6 +24,19 @@ vi.mock("./renderer/north-light", async () => {
 vi.mock("./renderer/post-process", () => ({
   createPostProcess: () => ({ render: () => {} }),
 }));
+const { take } = vi.hoisted(() => ({
+  take: vi.fn<
+    (renderer: unknown, scene: unknown, options: { of: string }) => void
+  >(),
+}));
+vi.mock("./renderer/reflections", () => ({
+  createReflections: () => ({
+    add: () => {},
+    remove: () => {},
+    take,
+    dispose: () => {},
+  }),
+}));
 vi.mock("./color", () => ({
   colorOf: (css: string) => new Color(css),
   colorAlpha: () => 1,
@@ -63,9 +76,14 @@ it("finds a tooltip, and the area it is for, from the top left corner of the can
       ],
     },
     models: new Map(),
+    declared: new Map(),
     modelStates: new Map(),
     orbit: homeOrbit,
-    sunlight: false,
+    look: {
+      sunlight: false,
+      realisticMaterials: false,
+      loadingScreen: false,
+    },
     pixelRatio: 1,
   });
 
@@ -109,11 +127,59 @@ it("lights the whole of a hall that is larger than what the view fits", () => {
     fitTo: [kiosk],
     models: new Map(),
     modelStates: new Map(),
+    declared: new Map(),
     orbit: homeOrbit,
-    sunlight: true,
+    look: { sunlight: true, realisticMaterials: false, loadingScreen: false },
     pixelRatio: 1,
   });
   const lit = fit.mock.lastCall?.[0];
   expect(lit?.min.toArray()).toEqual([-20, -0.2, -20.15]);
   expect(lit?.max.toArray()).toEqual([20, 10, 20]);
+});
+
+it("takes the reflections again for other layers or models, and not for a turn of the view", () => {
+  const canvas = canvasOf(400, 200);
+  const declared = new Map([
+    ["Tank", "/tank.glb"],
+    ["Press", "/press.glb"],
+  ]);
+  const reflected = ({
+    model = "Tank",
+    hidden = new Set<string>(),
+    orbit = homeOrbit,
+  }) => {
+    const nodes = [
+      {
+        kind: "model" as const,
+        name: model,
+        size: null,
+        position: [0, 0, 0] as const,
+        rotation: [0, 0, 0] as const,
+        scale: [1, 1, 1] as const,
+      },
+    ];
+    drawScene(canvas, {
+      scene: {
+        options: { navigation: "none", projection: "perspective" },
+        nodes,
+      },
+      fitTo: nodes,
+      hidden,
+      models: declared,
+      declared,
+      modelStates: new Map(),
+      orbit,
+      look: {
+        sunlight: false,
+        realisticMaterials: true,
+        loadingScreen: false,
+      },
+      pixelRatio: 1,
+    });
+    return take.mock.lastCall?.[2].of;
+  };
+  const first = reflected({});
+  expect(reflected({ orbit: { ...homeOrbit, yaw: 1 } })).toBe(first);
+  expect(reflected({ hidden: new Set(["roof"]) })).not.toBe(first);
+  expect(reflected({ model: "Press" })).not.toBe(first);
 });

@@ -94,7 +94,11 @@ const mount = async (
   const redraw = vi.fn();
   const controller = new AbortController();
   ending.push(controller);
-  const look = createReadableStore({ sunlight: false, loadingScreen });
+  const look = createReadableStore({
+    sunlight: false,
+    realisticMaterials: false,
+    loadingScreen,
+  });
   const draw = mountAnimatedScene(
     {
       canvas,
@@ -262,6 +266,7 @@ describe("the picture of an animated scene", () => {
       );
     expect(leaves(drawn.mock.lastCall?.[1].scene.nodes)).toEqual([2]);
     expect(leaves(drawn.mock.lastCall?.[1].fitTo)).toEqual([]);
+    expect(drawn.mock.lastCall?.[1].hidden).toEqual(new Set(["walls"]));
     expect(showChoice.mock.lastCall?.[0]?.selected).toBe("Truck close up");
     play(1);
     expect(leaves(drawn.mock.lastCall?.[1].scene.nodes)).toEqual([4]);
@@ -356,25 +361,41 @@ describe("the picture of an animated scene", () => {
     canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
     draw(16);
     const turned = drawn.mock.lastCall?.[1].orbit;
-    expect(drawn.mock.lastCall?.[1].sunlight).toBe(false);
+    expect(drawn.mock.lastCall?.[1].look).toEqual({
+      sunlight: false,
+      realisticMaterials: false,
+      loadingScreen: false,
+    });
 
     redraw.mockClear();
-    look.set({ sunlight: true, loadingScreen: false });
+    look.set({
+      sunlight: true,
+      realisticMaterials: true,
+      loadingScreen: false,
+    });
     expect(redraw).toHaveBeenCalledOnce();
     draw(16);
     expect(drawn.mock.lastCall?.[1]).toMatchObject({
-      sunlight: true,
+      look: { sunlight: true, realisticMaterials: true },
       orbit: turned,
     });
 
     end();
     redraw.mockClear();
-    look.set({ sunlight: false, loadingScreen: false });
+    look.set({
+      sunlight: false,
+      realisticMaterials: true,
+      loadingScreen: false,
+    });
     expect(redraw).not.toHaveBeenCalled();
   });
 
   it("listens to no look when its canvas is gone before it is mounted", () => {
-    const look = createReadableStore({ sunlight: false, loadingScreen: false });
+    const look = createReadableStore({
+      sunlight: false,
+      realisticMaterials: false,
+      loadingScreen: false,
+    });
     const redraw = vi.fn();
     mountAnimatedScene(
       {
@@ -388,7 +409,11 @@ describe("the picture of an animated scene", () => {
       },
       look,
     );
-    look.set({ sunlight: true, loadingScreen: false });
+    look.set({
+      sunlight: true,
+      realisticMaterials: false,
+      loadingScreen: false,
+    });
     expect(redraw).not.toHaveBeenCalled();
   });
 

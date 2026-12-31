@@ -78,11 +78,13 @@ loop. A state that no firing led to, as in a net with dynamics, goes through
   enters from far away does not push the view back.
 
 The person viewing a scene chooses between studio light and sunlight, with the
-plugin's `sunlight` setting. It needs nothing from the scene: `renderer/hall.ts` tells
-its floor, walls and windows by their size and place, and the sun of a scene without
-windows shines on all of it. With `loadingScreen`, a scene that opens stays covered
-until its models are ready. The settings are not part of the net, and changing one
-redraws the pictures on screen without mounting them again.
+plugin's `sunlight` setting, and whether surfaces have detail and, in a hall,
+reflect the room, with `realisticMaterials`. Neither needs anything from the
+scene: `renderer/hall.ts` tells its floor, walls and windows by their size and
+place, and the sun of a scene without windows shines on all of it. With
+`loadingScreen`, a scene that opens stays covered until its models are ready. The
+settings are not part of the net, and changing one redraws the pictures on screen
+without mounting them again.
 
 A browser allows a handful of WebGL contexts, so every scene on the page is
 rendered through one and copied to its own canvas. The files of models are

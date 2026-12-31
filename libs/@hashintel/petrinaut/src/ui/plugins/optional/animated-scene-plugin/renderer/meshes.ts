@@ -26,11 +26,15 @@ import {
 import { colorAlpha, colorOf } from "../color";
 import { modelFit } from "../model-store";
 import { cornersOf } from "../scene-camera";
+import { createBrush, maxGrainCorners } from "./brushed-steel";
 import { noHall } from "./hall";
+import { createReflections } from "./reflections";
+import { coat, shapeMaterial, surfaceMaterial } from "./surfaces";
 
 import type { DrawList, SolidDraw, SolidShape } from "../draw-list";
 import type { ModelPrimitive, ModelStates } from "../model-store";
 import type { Hoverable, SceneModels, SceneTooltip } from "../scene";
+import type { SceneLook } from "../scene-look";
 import type { Hall, Surface } from "./hall";
 import type { Camera, Color, Intersection, Material, Raycaster } from "three";
 
@@ -164,6 +168,18 @@ const finishOf = ({ r, g, b }: Color): keyof typeof finishes => {
   return peak < 0.8 ? "steel" : "panel";
 };
 
+/** Whether a shape is round and a pale, plain grey, as pipes and rollers are. */
+const isPipe = ({ shape, color }: SolidDraw): boolean => {
+  const { r, g, b } = colorOf(color);
+  const peak = Math.max(r, g, b);
+  return (
+    (shape === "cylinder" || shape === "sphere") &&
+    peak > 0.35 &&
+    peak < 0.8 &&
+    Math.min(r, g, b) > peak * 0.85
+  );
+};
+
 /** Whether a colour is light enough for the pane of a window. */
 export const isPale = (color: string): boolean =>
   finishOf(colorOf(color)) === "panel";
@@ -252,9 +268,13 @@ const shadeMaterial = new MeshBasicMaterial({
   depthWrite: false,
 });
 
-export const createMeshes = () => {
+/** Finding the grain of its bare metal goes through `grainCorners` at most. */
+export const createMeshes = (grainCorners = maxGrainCorners) => {
   const group = new Group();
   const batches = new Map<string | ModelPrimitive, InstancedMesh>();
+  /** Brushes bare metal, while the look asks for realistic materials. */
+  let brush: ReturnType<typeof createBrush> | null = null;
+  const reflections = createReflections();
   /** What stands in the sun for walls with windows. It is not seen itself. */
   let shade: InstancedMesh | null = null;
   const shadeWith = (boxes: readonly Matrix4[]) => {
@@ -289,6 +309,9 @@ export const createMeshes = () => {
     // A batch owns its materials. Its geometry is the model store's, or a
     // unit mesh every picture shares.
     for (const material of [mesh.material].flat()) {
+      if (material instanceof MeshStandardMaterial) {
+        reflections.remove(material);
+      }
       material.dispose();
     }
     batches.delete(key);
@@ -300,9 +323,19 @@ export const createMeshes = () => {
    */
   const update = (
     { solids, instanced }: Draws,
-    sunlight = false,
+    { sunlight = false, realisticMaterials = false }: Partial<SceneLook> = {},
     hall: Hall = noHall,
   ) => {
+    if (realisticMaterials !== (brush !== null)) {
+      // A material is brushed as its batch is made, so make them again.
+      brush = realisticMaterials ? createBrush(grainCorners) : null;
+      for (const [key, mesh] of batches) {
+        release(key, mesh);
+      }
+      if (!realisticMaterials) {
+        reflections.dispose();
+      }
+    }
     const letsSunIn = sunlight && hall.sun !== null;
     shadeWith(letsSunIn ? hall.openWalls : []);
     for (const mesh of batches.values()) {
@@ -328,7 +361,7 @@ export const createMeshes = () => {
         slots.set(finish, index + 1);
       }
       const surface = hall.surfaces.get(solid);
-      const key = `${finish}:${slot}:${surface ?? ""}`;
+      const key = `${finish}:${slot}:${surface ?? (brush && isPipe(solid) ? "pipe" : "")}`;
       surfaceOf.set(key, surface);
       const bucket = buckets.get(key) ?? [];
       bucket.push(solid);
@@ -356,18 +389,38 @@ export const createMeshes = () => {
               : key.material.clone(),
             capacity,
           );
+          for (const material of [mesh.material].flat()) {
+            if (!brush || !(material instanceof MeshStandardMaterial)) {
+              continue;
+            }
+            const isPane = isGlass(material);
+            if (!isPane) {
+              brush(material, key.geometry, key.matrix);
+              coat(material);
+            }
+            reflections.add(material, isPane ? 0.4 : 1);
+          }
         } else if ("shape" in first) {
           const { opacity, shape, color } = first;
-          mesh = new InstancedMesh(
-            unitGeometries[shape],
-            new MeshStandardMaterial({
-              ...finishes[finishOf(colorOf(color))],
-              opacity,
-              transparent: opacity < 1,
-              depthWrite: opacity === 1,
-            }),
-            capacity,
-          );
+          const surface = surfaceOf.get(key);
+          const finish = finishes[finishOf(colorOf(color))];
+          const isRound = key.endsWith(":pipe");
+          const isOpaque = opacity === 1;
+          const material =
+            brush && surface
+              ? surfaceMaterial(surface)
+              : brush && isOpaque
+                ? shapeMaterial(finish, isRound)
+                : new MeshStandardMaterial({
+                    ...finish,
+                    opacity,
+                    transparent: opacity < 1,
+                    depthWrite: opacity === 1,
+                  });
+          if (brush && (!surface || surface === "floor")) {
+            reflections.add(material, 1);
+          }
+          mesh = new InstancedMesh(unitGeometries[shape], material, capacity);
         } else {
           continue;
         }
@@ -529,9 +582,16 @@ export const createMeshes = () => {
     }
     return area;
   };
+  /** What a picture of the scene for its reflections leaves out. */
+  const glass = () =>
+    [...batches.values()].filter(
+      (mesh) => mesh.visible && [mesh.material].flat().some(isGlass),
+    );
   return {
     group,
     update,
+    reflections,
+    glass,
     tooltipAlong,
     areaOf,
     dispose: () => {
@@ -539,6 +599,7 @@ export const createMeshes = () => {
         release(key, mesh);
       }
       shadeWith([]);
+      reflections.dispose();
     },
   };
 };

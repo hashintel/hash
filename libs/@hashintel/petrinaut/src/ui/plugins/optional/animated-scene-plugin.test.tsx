@@ -76,20 +76,35 @@ describe("animatedScenePlugin", () => {
     const [visualizer] = seen;
     await visualizer?.mount({} as VisualizerSurface);
     const look = mountAnimatedScene.mock.lastCall?.[1];
-    expect(look?.get()).toEqual({ sunlight: false, loadingScreen: false });
+    expect(look?.get()).toEqual({
+      sunlight: false,
+      realisticMaterials: false,
+      loadingScreen: false,
+    });
 
     act(() => {
       registry.execute("hash.animated-scene.toggleSunlight");
+    });
+    act(() => {
+      registry.execute("hash.animated-scene.toggleRealisticMaterials");
     });
     act(() => {
       registry.execute("hash.animated-scene.toggleLoadingScreen");
     });
 
     // The picture on screen is told.
-    expect(look?.get()).toEqual({ sunlight: true, loadingScreen: true });
+    expect(look?.get()).toEqual({
+      sunlight: true,
+      realisticMaterials: true,
+      loadingScreen: true,
+    });
 
     expect(localStorage.getItem("petrinaut:plugin:hash.animated-scene")).toBe(
-      JSON.stringify({ sunlight: true, loadingScreen: true }),
+      JSON.stringify({
+        sunlight: true,
+        realisticMaterials: true,
+        loadingScreen: true,
+      }),
     );
     // Another visualizer would mount every picture again.
     expect(seen.size).toBe(1);
