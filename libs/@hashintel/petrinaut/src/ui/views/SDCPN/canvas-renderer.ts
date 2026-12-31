@@ -9,11 +9,7 @@
 import { requiredContext } from "../../shared/required-context";
 
 import type { CanvasViewport } from "../../../react/state/canvas-viewport-context";
-import type {
-  CanvasNodeOffsets,
-  CanvasPoint,
-  CanvasScene,
-} from "./canvas-scene";
+import type { CanvasPoint, CanvasScene } from "./canvas-scene";
 import type { Size } from "@hashintel/petrinaut-core";
 
 /** The viewport type is owned by the React layer, where it is persisted. */
@@ -51,12 +47,6 @@ export const [CanvasControllerContext, useCanvasController] =
 
 type CanvasRendererProps = {
   scene: CanvasScene;
-  /**
-   * How far from its place in the scene each node is drawn while the nodes
-   * move to a new arrangement, or null while they are at rest. The camera
-   * answers to the scene: where the nodes will be.
-   */
-  nodeOffsets: CanvasNodeOffsets | null;
   /** Settled size of the canvas container. */
   containerSize: Size;
   /** Publishes this renderer's controller to the editor-level command seam. */

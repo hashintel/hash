@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   createViewportAnimator,
-  springRemainder,
   stepCriticalSpring,
 } from "./viewport-animator";
 
@@ -126,18 +125,5 @@ describe("createViewportAnimator", () => {
 
     await done;
     expect(viewport.x).toBe(stopped);
-  });
-});
-
-describe("springRemainder", () => {
-  it("is the way the camera still has to go after setting off from rest", () => {
-    expect(springRemainder(0)).toBe(1);
-
-    // The camera's own steps, 16 ms apart, from 100 towards 0.
-    let channel = { value: 100, velocity: 0 };
-    for (let frame = 1; frame <= 20; frame++) {
-      channel = stepCriticalSpring(channel, 0, 14, 0.016);
-      expect(channel.value / 100).toBeCloseTo(springRemainder(frame * 0.016));
-    }
   });
 });

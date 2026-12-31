@@ -71,7 +71,6 @@ export const scene: CanvasScene = {
   nodes,
   fusions: [],
   focusActive: false,
-  placement: "stored",
   arcs: [
     { ...arcBase, id: "input", sourceId: "place", targetId: "transition" },
     { ...arcBase, id: "output", sourceId: "transition", targetId: "place" },

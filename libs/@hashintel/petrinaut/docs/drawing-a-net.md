@@ -6,7 +6,7 @@ The editor is organized around a central canvas where you build your net:
 
 - **Top bar** -- net management menu, optional title field, **Edit / Simulate / Actual** mode switcher, active-experiments indicator, recent-changes history. See [Top bar](#top-bar).
 - **Canvas** (center) -- the main workspace where places and transitions are displayed and connected.
-- **Viewport controls** (bottom right of the canvas) -- zoom, fit, follow selection, automatic layout and viewport settings buttons. Plugins may add buttons below them; see [Plugins](visual-settings.md#plugins).
+- **Viewport controls** (bottom right of the canvas) -- zoom, fit and viewport settings buttons. Plugins may add buttons below them; see [Plugins](visual-settings.md#plugins).
 - **Left sidebar** -- everything in the net, as the **Entities** tree or as **Definitions** you open and edit in place. See [Left sidebar](#left-sidebar).
 - **Properties panel** (right) -- opens when you select an entity, showing its configurable properties.
 - **Bottom panel** -- tabs for Diagnostics (code errors), Simulation Settings, and Timeline (during simulation).
@@ -223,9 +223,7 @@ The editor has two cursor modes, toggled from the bottom toolbar dropdown:
 
 The canvas remembers where you left each net. Switching to another net and back, or reloading the app, brings back the same position and zoom; a net you open for the first time is fitted to the screen. Camera movement is view state: panning, zooming, and fitting the net do not create a document change or an undo/redo entry.
 
-The canvas follows the selection. Selecting a single item, on the canvas, in the left sidebar or in Diagnostics, centres the canvas on it. The canvas zooms out to show the nodes one arc away, but never so far that names cannot be read: a node further away than that may be out of view. When a panel opens or resizes, a selection that was in view is centred again in what is left of the canvas. Panning or zooming yourself stops the move.
-
-Turn **Follow selection** off in the viewport controls to keep the canvas where you put it. The canvas then glides just far enough to bring a selection into view, and to keep it in view when a panel opens or resizes. The button stays pressed while the canvas follows the selection, and the choice is remembered. It is a setting of the canvas: it works the same whether the left sidebar lists Entities or Definitions.
+When a panel opens or resizes, the canvas glides just far enough to keep the selection in view. Selecting a single item elsewhere, such as in the left sidebar or Diagnostics, brings it into view the same way. Panning or zooming yourself stops the glide.
 
 Hold **Shift** and drag to draw a selection box in either mode. Hold **Cmd** (Ctrl on Windows/Linux) and click a node to add it to the selection, or click a selected node to remove it. A selection box drawn with Cmd held adds the nodes inside it to the selection instead of replacing it. Both work with Shift held as well, whichever key you press first.
 
@@ -371,14 +369,5 @@ A net written before names had a rule is brought to it when it is opened or impo
 ## Auto-layout
 
 From the hamburger menu, select **Layout**, or press **Cmd+Shift+L** (Ctrl+Shift+L on Windows/Linux) on the canvas, to apply an automatic graph layout (ELK) that rearranges all nodes, then fit the result inside the visible canvas around open side and bottom panels. The command-palette action and assistant layout action use the same sequence. The shortcut leaves text fields and code editors alone. Importing a net without positions also lays it out and fits it after the new canvas appears.
-
-**Automatic layout** in the viewport controls draws that layout without changing the net. While it is on, the canvas places each node where **Layout** would put it, left to right in the order tokens flow. The positions you gave the nodes stay in the net: turn it off and they are back. To keep the layout, run **Layout**, which writes the same positions to the net.
-
-- The layout follows the net as you edit it: adding or removing a node or an arc arranges the net again.
-- Nodes cannot be dragged while it is on.
-- Turning it on or off fits the whole net in the canvas, or centres the selection when the canvas follows it.
-- The nodes glide to their new places, and the arcs follow them. On a net of more than 80 nodes they go there in one step, as they do when **Animations** is off in Settings or your system asks for reduced motion.
-- The button stays pressed while it is on, and the choice is remembered.
-- It is a setting of the canvas: it works the same in every mode, and whether the left sidebar lists Entities or Definitions.
 
 Layout changes node positions and therefore creates an ordinary document change when positions move. The following fit changes only the saved viewport, not the document, mutation history, or provenance. This is useful after importing a net without positions or when a net has become cluttered, but it will not always be an improvement. The item is hidden on a read-only net, which cannot accept the move.

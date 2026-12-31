@@ -14,9 +14,8 @@ import { logisticsLibrary } from "../../stories/libraries-story-fixtures";
 import { buildNetAdjacency, resolveCanvasFocus } from "./canvas-focus";
 import {
   buildCanvasScene,
-  type CanvasSceneInput,
-  offsetScene,
   transitionLambdaTypes,
+  type CanvasSceneInput,
 } from "./canvas-scene";
 import { countReads } from "./count-reads.test-helpers";
 import { arcStrokeColor } from "./styles/type-colors";
@@ -136,57 +135,6 @@ describe("buildCanvasScene", () => {
       position: { x: 50, y: 60 },
       dragging: true,
     });
-  });
-
-  it("draws each node where the automatic layout puts it", () => {
-    const scene = buildCanvasScene({
-      ...input,
-      layout: new Map([
-        ["p1", { x: 500, y: 600 }],
-        ["t1", { x: 700, y: 600 }],
-      ]),
-    });
-    expect(scene.placement).toBe("automatic");
-    expect(scene.nodes.find((node) => node.id === "p1")).toMatchObject({
-      position: { x: 500, y: 600 },
-      dragging: false,
-    });
-    expect(scene.nodes.find((node) => node.id === "t1")).toMatchObject({
-      position: { x: 700, y: 600 },
-    });
-  });
-
-  it("draws a node the layout leaves out where the net holds it", () => {
-    const { nodes } = buildCanvasScene({
-      ...input,
-      layout: new Map([["p1", { x: 500, y: 600 }]]),
-    });
-    expect(nodes.find((node) => node.id === "t1")).toMatchObject({
-      position: { x: transitionX, y: transitionY },
-    });
-  });
-
-  it("draws a node away from its place by its offset, and leaves the others", () => {
-    const scene = buildCanvasScene(input);
-    const moved = offsetScene(scene, new Map([["p1", { x: 30, y: -40 }]]));
-    const placeOf = (nodes: typeof scene.nodes, id: string) =>
-      nodes.find((node) => node.id === id);
-
-    const before = placeOf(scene.nodes, "p1")?.position ?? { x: 0, y: 0 };
-    expect(placeOf(moved.nodes, "p1")?.position).toEqual({
-      x: before.x + 30,
-      y: before.y - 40,
-    });
-    expect(placeOf(moved.nodes, "t1")).toBe(placeOf(scene.nodes, "t1"));
-    expect(moved.arcs).toBe(scene.arcs);
-    expect(moved.placement).toBe(scene.placement);
-  });
-
-  it("draws the positions the net holds without a layout", () => {
-    expect(buildCanvasScene(input).placement).toBe("stored");
-    expect(buildCanvasScene({ ...input, layout: null }).placement).toBe(
-      "stored",
-    );
   });
 
   it("carries selection and focus roles per item", () => {

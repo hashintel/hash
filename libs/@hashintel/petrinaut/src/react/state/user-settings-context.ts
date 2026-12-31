@@ -52,18 +52,6 @@ export type UserSettings = {
    * Off, the canvas answers only to the selection.
    */
   highlightOnHover: boolean;
-  /**
-   * Whether the canvas centres on what is selected, with the nodes one arc
-   * away in view. Off, a selection moves the canvas only as far as it takes
-   * to show it.
-   */
-  followSelection: boolean;
-  /**
-   * Whether the canvas draws the net where the automatic layout puts each
-   * node, in the order tokens flow, instead of at the positions the net
-   * holds. The net is not changed.
-   */
-  automaticLayout: boolean;
   partialSelection: boolean;
   enableNetComponents: boolean;
   /**
@@ -106,8 +94,6 @@ const plainSettingKeys = [
   "showMinimap",
   "snapToGrid",
   "highlightOnHover",
-  "followSelection",
-  "automaticLayout",
   "partialSelection",
   "enableNetComponents",
   "showCompilationOutput",
@@ -163,8 +149,6 @@ export const defaultUserSettings: UserSettings = {
   showMinimap: true,
   snapToGrid: true,
   highlightOnHover: true,
-  followSelection: true,
-  automaticLayout: false,
   partialSelection: true,
   enableNetComponents: false,
   showCompilationOutput: false,

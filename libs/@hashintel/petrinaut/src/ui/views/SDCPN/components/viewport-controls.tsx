@@ -1,5 +1,5 @@
 import { Button } from "@hashintel/ds-components";
-import { css, cx } from "@hashintel/ds-helpers/css";
+import { css } from "@hashintel/ds-helpers/css";
 import { SettingsIcon } from "@hashintel/ds-icons";
 
 import {
@@ -7,7 +7,6 @@ import {
   usePetrinautNavigationState,
 } from "../../../../react/navigation/navigation";
 import { useEditorActions } from "../../../../react/state/editor-context";
-import { useUserSettingsFields } from "../../../../react/state/user-settings-context";
 import { PluginToolbarItems } from "../../../plugins/plugin-outlets";
 import { usePetrinautPresentation } from "../../../presentation/presentation-context";
 import { styleRef } from "../../../shared/readings";
@@ -25,14 +24,6 @@ const containerStyle = css({
 
 const blurredBackground = css({ backdropFilter: "[blur(10px)]" });
 
-/** A button that stays pressed while its option of the canvas is on. */
-const pressedStyle = css({
-  "&[aria-pressed='true']": {
-    color: "blue.s80",
-    backgroundColor: "blue.s20",
-  },
-});
-
 export const ViewportControls: React.FC = () => {
   const presentation = usePetrinautPresentation();
   const navigate = usePetrinautNavigate();
@@ -49,17 +40,6 @@ export const ViewportControls: React.FC = () => {
   // renderer's own API.
   const { fitView, zoomIn, zoomOut } = useCanvasController();
   const { collapseAllPanels } = useEditorActions();
-  const {
-    followSelection,
-    setFollowSelection,
-    automaticLayout,
-    setAutomaticLayout,
-  } = useUserSettingsFields(
-    "followSelection",
-    "setFollowSelection",
-    "automaticLayout",
-    "setAutomaticLayout",
-  );
 
   const readInsets = useCanvasInsetsReader();
 
@@ -102,36 +82,6 @@ export const ViewportControls: React.FC = () => {
         onClick={() => {
           void fitView();
         }}
-      />
-      <Button
-        size="sm"
-        variant="subtle"
-        aria-label="Follow selection"
-        aria-pressed={followSelection}
-        tooltip={
-          followSelection
-            ? "The canvas centres on what you select. Click to stop."
-            : "Centre the canvas on what you select"
-        }
-        tooltipOptions={{ position: "left" }}
-        iconName="bullseye"
-        className={cx(chromeBackground, pressedStyle)}
-        onClick={() => setFollowSelection(!followSelection)}
-      />
-      <Button
-        size="sm"
-        variant="subtle"
-        aria-label="Automatic layout"
-        aria-pressed={automaticLayout}
-        tooltip={
-          automaticLayout
-            ? "The net is drawn in the order tokens flow. Click to draw your own layout."
-            : "Draw the net in the order tokens flow"
-        }
-        tooltipOptions={{ position: "left" }}
-        iconName="diagramProject"
-        className={cx(chromeBackground, pressedStyle)}
-        onClick={() => setAutomaticLayout(!automaticLayout)}
       />
       {presentation.showViewportSettings && (
         <>
