@@ -310,7 +310,8 @@ const ReactFlowCanvasInner: CanvasRenderer = ({
                 proOptions={{ hideAttribution: true }}
                 panOnDrag={isPanMode ? true : isAddMode ? false : [1, 2]}
                 selectionOnDrag={interactions.isSelectMode}
-                nodesDraggable={!readonly}
+                // The automatic layout places the nodes: none is dragged.
+                nodesDraggable={!readonly && scene.placement === "stored"}
                 nodesConnectable={!readonly}
                 elementsSelectable={!isAddMode}
                 selectionMode={

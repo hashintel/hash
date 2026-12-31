@@ -11,12 +11,13 @@ The editor and the [preview](layer:ui.preview) both mount it, so it imports noth
 
 ## Entry point
 
-`SDCPNView` in `ui/views/SDCPN/sdcpn-view.tsx` composes four parts, in this order:
+`SDCPNView` in `ui/views/SDCPN/sdcpn-view.tsx` composes five parts, in this order:
 
-1. `useCanvasScene` builds a `CanvasScene`: plain data that says what to draw and holds no React Flow type.
-2. `CanvasPointerContext` carries a `CanvasPointer`: the hover, the item that waits for a release to be hovered, and the drag preview of this canvas. `SDCPNView` creates it once with `createCanvasPointer`.
-3. `CanvasFrameStoreProvider` holds the values of the viewed simulation frame. It is keyed by `petriNetId`, the id of the document, so another document starts with an empty store.
-4. `ReactFlowCanvas`, the [React Flow renderer](layer:ui.views.canvas.react-flow), draws the scene and publishes a `CanvasController`. It mounts once the size of the container is known.
+1. `useAutomaticLayout` gives where the automatic layout draws each node while the `automaticLayout` setting is on, and `null` while it is off.
+2. `useCanvasScene` builds a `CanvasScene`: plain data that says what to draw and holds no React Flow type.
+3. `CanvasPointerContext` carries a `CanvasPointer`: the hover, the item that waits for a release to be hovered, and the drag preview of this canvas. `SDCPNView` creates it once with `createCanvasPointer`.
+4. `CanvasFrameStoreProvider` holds the values of the viewed simulation frame. It is keyed by `petriNetId`, the id of the document, so another document starts with an empty store.
+5. `ReactFlowCanvas`, the [React Flow renderer](layer:ui.views.canvas.react-flow), draws the scene and publishes a `CanvasController`. It mounts once the size of the container is known and, while the automatic layout is on, once the layout of the net is known.
 
 `SDCPNView` also mounts `CursorTooltip` beside the renderer.
 
@@ -40,6 +41,18 @@ A user drags a node:
 3. `useReactFlowElements` maps the scene to nodes and edges, and `useStableItems` returns the previous object for each item whose content is the same. The edges are one edge for all the arcs, one for each selected arc, and the fusion links.
 4. React Flow renders the dragged nodes. The arc layer reads the scene from a context and renders the arcs that end at them.
 5. On release, `dropNodes` commits the positions in one document mutation and clears the preview in the same tick.
+
+## Automatic layout
+
+The `automaticLayout` setting changes where the canvas draws the nodes and writes no position to the document.
+
+- `useAutomaticLayout` in `hooks/use-automatic-layout.ts` calls `calculateGraphLayout` of Core, the layout of the **Layout** command, and returns a position per node id.
+- The layout is worked out again when `layoutStructureOf(net)` changes: the nodes, the ends of the arcs and the members of the fusions. A rename, a move of a node or an edit of code leaves it.
+- The scene draws a node at its drag preview, else where the layout puts it, else at the position the net holds. Until a new layout arrives the scene draws the one before it, so a node added since is drawn where it was dropped.
+- `placement` of the scene is `"automatic"` while a layout is drawn, and `"stored"` otherwise. Under an automatic placement the renderer lets no node be dragged.
+- When the placement changes, `useKeepSelectionInView` fits the net, or centres the selection while the canvas follows it.
+- A net is first drawn once its layout is known, so the renderer opens on the viewport saved for that layout. `SDCPNView` holds that in `drawnNetKey`.
+- A net that `calculateGraphLayout` rejects, such as one with an arc to a place that is gone, is drawn at the positions the net holds.
 
 ## What renders
 

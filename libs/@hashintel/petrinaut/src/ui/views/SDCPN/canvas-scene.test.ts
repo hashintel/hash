@@ -137,6 +137,41 @@ describe("buildCanvasScene", () => {
     });
   });
 
+  it("draws each node where the automatic layout puts it", () => {
+    const scene = buildCanvasScene({
+      ...input,
+      layout: new Map([
+        ["p1", { x: 500, y: 600 }],
+        ["t1", { x: 700, y: 600 }],
+      ]),
+    });
+    expect(scene.placement).toBe("automatic");
+    expect(scene.nodes.find((node) => node.id === "p1")).toMatchObject({
+      position: { x: 500, y: 600 },
+      dragging: false,
+    });
+    expect(scene.nodes.find((node) => node.id === "t1")).toMatchObject({
+      position: { x: 700, y: 600 },
+    });
+  });
+
+  it("draws a node the layout leaves out where the net holds it", () => {
+    const { nodes } = buildCanvasScene({
+      ...input,
+      layout: new Map([["p1", { x: 500, y: 600 }]]),
+    });
+    expect(nodes.find((node) => node.id === "t1")).toMatchObject({
+      position: { x: transitionX, y: transitionY },
+    });
+  });
+
+  it("draws the positions the net holds without a layout", () => {
+    expect(buildCanvasScene(input).placement).toBe("stored");
+    expect(buildCanvasScene({ ...input, layout: null }).placement).toBe(
+      "stored",
+    );
+  });
+
   it("carries selection and focus roles per item", () => {
     const { nodes, arcs } = buildCanvasScene({
       ...input,
