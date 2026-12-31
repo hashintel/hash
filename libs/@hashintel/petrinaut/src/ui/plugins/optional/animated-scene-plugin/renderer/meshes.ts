@@ -1,7 +1,7 @@
 /**
- * The meshes of one picture, kept from one frame to the next: an instanced
- * mesh for every shape, finish and opacity, whose matrices and colours each
- * frame writes again.
+ * The meshes of one picture, kept from one frame to the next. Opaque solids
+ * share a batch per shape and finish; translucent solids each get one
+ * sortable object, so Three orders them for every camera and render pass.
  */
 import {
   Box2,
@@ -23,7 +23,7 @@ import {
   Vector3,
 } from "three";
 
-import { colorOf } from "../color";
+import { colorAlpha, colorOf } from "../color";
 import { modelFit } from "../model-store";
 import { cornersOf } from "../scene-camera";
 import { createBrush, maxGrainCorners } from "./brushed-steel";
@@ -91,7 +91,11 @@ export const drawsOf = (
 ): Draws => {
   const bounds = new Box3();
   const scratchBox = new Box3();
-  const solids: SolidDraw[] = [...list.solids];
+  // Hall detection and rendering must agree on which surfaces are opaque.
+  const solids = list.solids.map((solid) => {
+    const alpha = colorAlpha(colorOf(solid.color));
+    return alpha === 1 ? solid : { ...solid, opacity: solid.opacity * alpha };
+  });
   const instanced = new Map<ModelPrimitive, ModelInstance[]>();
 
   for (const draw of list.models) {
@@ -128,7 +132,7 @@ export const drawsOf = (
     }
   }
   for (const solid of solids) {
-    if (solid.opacity === 0 && solid.tooltip) {
+    if (solid.tooltip && solid.opacity === 0) {
       continue;
     }
     bounds.union(
@@ -338,22 +342,26 @@ export const createMeshes = (grainCorners = maxGrainCorners) => {
       mesh.count = 0;
     }
     entriesOf = new Map();
-    // A fade changes opacity every frame. Use its slot, not the current
-    // alpha, as the persistent batch key. Opaque batches always use slot 0.
-    // Opacity goes in hundredths, as the editor's scenes draw it, so
-    // staggered fades share at most a hundred batches.
-    const slots = new Map([[1, 0]]);
+    // A fade changes opacity every frame. Keep each translucent solid in a
+    // stable slot, never batch it with another: Three sorts objects, not
+    // instances, including across different shapes, finishes and opacities.
+    const slots = new Map<string, number>();
     const buckets = new Map<string, SolidDraw[]>();
     const surfaceOf = new Map<string | ModelPrimitive, Surface | undefined>();
-    for (const drawn of solids) {
-      const solid = {
-        ...drawn,
-        opacity: Math.round(drawn.opacity * 100) / 100,
-      };
-      const slot = slots.get(solid.opacity) ?? slots.size;
-      slots.set(solid.opacity, slot);
-      const surface = hall.surfaces.get(drawn);
-      const key = `${solid.shape}:${finishOf(colorOf(solid.color))}:${slot}:${surface ?? (brush && isPipe(solid) ? "pipe" : "")}`;
+    for (const solid of solids) {
+      if (solid.opacity === 0 && !solid.tooltip) {
+        continue;
+      }
+      const finish = `${solid.shape}:${finishOf(colorOf(solid.color))}`;
+      // Invisible tooltip zones need picking but no depth sorting.
+      let slot = solid.opacity === 1 ? "opaque" : "hidden";
+      if (solid.opacity > 0 && solid.opacity < 1) {
+        const index = slots.get(finish) ?? 0;
+        slot = String(index);
+        slots.set(finish, index + 1);
+      }
+      const surface = hall.surfaces.get(solid);
+      const key = `${finish}:${slot}:${surface ?? (brush && isPipe(solid) ? "pipe" : "")}`;
       surfaceOf.set(key, surface);
       const bucket = buckets.get(key) ?? [];
       bucket.push(solid);

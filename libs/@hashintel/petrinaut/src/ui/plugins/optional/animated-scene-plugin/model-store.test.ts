@@ -405,6 +405,181 @@ describe("modelStore", () => {
     }
   });
 
+  it.each([0, 95])(
+    "starts the third external request before parsing settles with %i local bytes in use",
+    async (localBytes) => {
+      const picture = new AbortController();
+      const show = modelStore.subscribe(vi.fn(), picture.signal);
+      const parsing = Promise.withResolvers<{ scene: Mesh }>();
+      const first = Promise.withResolvers<{
+        data: ArrayBuffer;
+        bytes: number;
+      }>();
+      const second = Promise.withResolvers<{
+        data: ArrayBuffer;
+        bytes: number;
+      }>();
+      const third = Promise.withResolvers<{
+        data: ArrayBuffer;
+        bytes: number;
+      }>();
+      const urls = ["a", "b", "c"].map(
+        (name) => `https://timing.example/${name}`,
+      );
+      const [firstUrl, secondUrl] = urls;
+      fetchFile.mockImplementation((url) => {
+        if (url.endsWith("/local")) {
+          return Promise.resolve({
+            data: new ArrayBuffer(1),
+            bytes: localBytes,
+          });
+        }
+        return url === firstUrl
+          ? first.promise
+          : url === secondUrl
+            ? second.promise
+            : third.promise;
+      });
+      parseFile
+        .mockResolvedValueOnce({ scene: new Mesh() })
+        .mockReturnValue(parsing.promise);
+      modelStore.allowHost("timing.example");
+      try {
+        show(["/local"]);
+        await vi.waitFor(() =>
+          expect(modelStore.getStates().get("/local")?.status).toBe("ready"),
+        );
+        show(["/local", ...urls]);
+        expect(fetchFile).toHaveBeenCalledTimes(3); // Local and two external requests.
+        first.resolve({ data: new ArrayBuffer(1), bytes: 13 });
+        await vi.waitFor(() => expect(fetchFile).toHaveBeenCalledTimes(4));
+        expect(fetchFile.mock.calls.map(([url]) => url).slice(1)).toEqual(urls);
+        // No parse has settled, and the other response has not arrived.
+        expect(parseFile).toHaveBeenCalledTimes(localBytes === 0 ? 2 : 1);
+        second.resolve({ data: new ArrayBuffer(1), bytes: 13 });
+        third.resolve({ data: new ArrayBuffer(1), bytes: 13 });
+        await vi.waitFor(() =>
+          expect(parseFile).toHaveBeenCalledTimes(localBytes === 0 ? 4 : 1),
+        );
+      } finally {
+        picture.abort();
+        first.resolve({ data: new ArrayBuffer(1), bytes: 13 });
+        second.resolve({ data: new ArrayBuffer(1), bytes: 13 });
+        third.resolve({ data: new ArrayBuffer(1), bytes: 13 });
+        parsing.resolve({ scene: new Mesh() });
+        expect(urls.some((url) => modelStore.getStates().has(url))).toBe(false);
+      }
+    },
+  );
+
+  it("bounds external decoding without buffering or refetching the remaining files", async () => {
+    const picture = new AbortController();
+    const parsing = Promise.withResolvers<{ scene: Mesh }>();
+    const urls = Array.from(
+      { length: 10 },
+      (_, index) => `https://bounded.example/${index}`,
+    );
+    fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 40 });
+    parseFile.mockReturnValue(parsing.promise);
+    modelStore.allowHost("bounded.example");
+    try {
+      modelStore.subscribe(vi.fn(), picture.signal)(urls);
+      await vi.waitFor(() =>
+        expect(modelStore.getStates().get(urls.at(-1) ?? "")?.status).toBe(
+          "failed",
+        ),
+      );
+      expect(fetchFile).toHaveBeenCalledTimes(10);
+      expect(parseFile).toHaveBeenCalledTimes(2); // 80 of the 100-byte test budget.
+      parsing.resolve({ scene: new Mesh() });
+      await vi.waitFor(() =>
+        expect(modelStore.getStates().get(urls[0] ?? "")?.status).toBe("ready"),
+      );
+      expect(fetchFile).toHaveBeenCalledTimes(10);
+      expect(parseFile).toHaveBeenCalledTimes(2);
+    } finally {
+      picture.abort();
+      parsing.resolve({ scene: new Mesh() });
+    }
+  });
+
+  it("releases external slots on failure and skips abandoned queued requests", async () => {
+    const picture = new AbortController();
+    const show = modelStore.subscribe(vi.fn(), picture.signal);
+    const response = Promise.withResolvers<{
+      data: ArrayBuffer;
+      bytes: number;
+    }>();
+    fetchFile.mockReturnValue(response.promise);
+    modelStore.allowHost("failed.example");
+    const urls = ["a", "b", "c", "d"].map(
+      (name) => `https://failed.example/${name}`,
+    );
+    try {
+      show(urls);
+      expect(fetchFile).toHaveBeenCalledTimes(2);
+      show(urls.filter((url) => !url.endsWith("/c")));
+      response.reject(
+        new Error("The model request timed out after 30 seconds."),
+      );
+      await vi.waitFor(() => expect(fetchFile).toHaveBeenCalledTimes(3));
+      expect(fetchFile.mock.calls.map(([url]) => url)).toEqual(
+        urls.filter((url) => !url.endsWith("/c")),
+      );
+      await vi.waitFor(() =>
+        expect(modelStore.getStates().get(urls.at(-1) ?? "")).toEqual({
+          status: "failed",
+          message: "The model request timed out after 30 seconds.",
+        }),
+      );
+    } finally {
+      picture.abort();
+    }
+  });
+
+  it("wakes a waiting local model after an abandoned external parse frees its memory", async () => {
+    const external = new AbortController();
+    const local = new AbortController();
+    const parsing = Promise.withResolvers<{ scene: Mesh }>();
+    const url = "https://cancelled.example/model";
+    modelStore.allowHost("cancelled.example");
+    fetchFile.mockImplementation((requested) =>
+      Promise.resolve({
+        data: new ArrayBuffer(1),
+        bytes: requested === url ? 100 : 1,
+      }),
+    );
+    parseFile
+      .mockReturnValueOnce(parsing.promise)
+      .mockResolvedValue({ scene: new Mesh() });
+    try {
+      modelStore.subscribe(vi.fn(), external.signal)([url]);
+      await vi.waitFor(() => expect(parseFile).toHaveBeenCalledOnce());
+      modelStore.subscribe(vi.fn(), local.signal)(["/waiting-for-external"]);
+      await vi.waitFor(() =>
+        expect(
+          modelStore.getStates().get("/waiting-for-external")?.status,
+        ).toBe("failed"),
+      );
+      external.abort();
+      expect(fetchFile.mock.calls[0]?.[1]?.aborted).toBe(true);
+      const abandoned = new Mesh();
+      const dispose = vi.spyOn(abandoned.geometry, "dispose");
+      parsing.resolve({ scene: abandoned });
+      await vi.waitFor(() =>
+        expect(
+          modelStore.getStates().get("/waiting-for-external")?.status,
+        ).toBe("ready"),
+      );
+      expect(dispose).toHaveBeenCalledOnce();
+      expect(modelStore.getStates().has(url)).toBe(false);
+    } finally {
+      external.abort();
+      local.abort();
+      parsing.resolve({ scene: new Mesh() });
+    }
+  });
+
   it("aborts abandoned requests and discards a parse that finishes after reopening", async () => {
     const url = "/reopened.glb";
     const picture = new AbortController();
