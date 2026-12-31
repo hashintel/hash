@@ -26,8 +26,8 @@ export const maxModelMeshes = 5_000;
  */
 const maxDeclaredValues = 4_000_000;
 
-/** The most pixels one image of a file unpacks to: 2,048 by 2,048. */
-const maxImagePixels = 2_048 * 2_048;
+/** Neither side of an image may exceed 2,048 pixels. */
+const maxImageSide = 2_048;
 
 /** The most pixels all images of a file unpack to: six of 1,024 by 1,024. */
 const maxModelPixels = 6 * 1_024 * 1_024;
@@ -65,8 +65,13 @@ type GltfJson = {
     componentType: number;
     type: string;
   }[];
-  meshes?: { primitives?: unknown[] }[];
-  nodes?: { mesh?: unknown; extensions?: Record<string, unknown> }[];
+  meshes?: { primitives?: { targets?: unknown[] }[] }[];
+  skins?: unknown[];
+  nodes?: {
+    mesh?: unknown;
+    skin?: unknown;
+    extensions?: Record<string, unknown>;
+  }[];
   extensionsUsed?: unknown[];
   buffers?: { uri?: unknown }[];
   images?: { uri?: unknown; bufferView?: number }[];
@@ -223,7 +228,7 @@ const imageBytes = (
       throw unreadableImage();
     }
     const pixels = size.width * size.height;
-    if (pixels > maxImagePixels) {
+    if (size.width > maxImageSide || size.height > maxImageSide) {
       throw new Error(
         `The file has an image of ${size.width.toLocaleString("en-US")} × ${size.height.toLocaleString("en-US")} pixels. The largest a model can have is 2,048 × 2,048.`,
       );
@@ -327,6 +332,16 @@ export const checkGlb = (data: ArrayBuffer): number => {
       );
     }
   }
+  // Instanced drawing keeps only a mesh's rigid transform, not deformation.
+  if (
+    (json.skins?.length ?? 0) > 0 ||
+    json.nodes?.some(({ skin }) => skin !== undefined) ||
+    json.meshes?.some(({ primitives }) =>
+      primitives?.some(({ targets }) => (targets?.length ?? 0) > 0),
+    )
+  ) {
+    throw new Error("Models with morph targets or skinning are not supported.");
+  }
   // Flattening keeps one transform per mesh, not one per GPU instance.
   const instancing = "EXT_mesh_gpu_instancing";
   if (
@@ -363,45 +378,81 @@ export const checkGlb = (data: ArrayBuffer): number => {
  * The body of `response`, read no further than the largest file a scene
  * loads: a host need not say how long its answer is, or say it truly.
  */
-const readBody = async (response: Response): Promise<ArrayBuffer> => {
+const readBody = async (
+  response: Response,
+  signal: AbortSignal,
+): Promise<ArrayBuffer> => {
   const parts: Uint8Array<ArrayBuffer>[] = [];
   let length = 0;
   const reader = response.body?.getReader();
-  for (
-    let part = await reader?.read();
-    part?.value;
-    part = await reader?.read()
-  ) {
-    length += part.value.byteLength;
-    if (length > maxModelBytes) {
-      await reader?.cancel();
-      throw tooLarge();
-    }
-    parts.push(part.value);
+  const cancel = () => {
+    void reader?.cancel().catch(() => {});
+  };
+  signal.addEventListener("abort", cancel, { once: true });
+  if (signal.aborted) {
+    cancel();
   }
-  return new Blob(parts).arrayBuffer();
+  try {
+    signal.throwIfAborted();
+    for (
+      let part = await reader?.read();
+      part?.value;
+      part = await reader?.read()
+    ) {
+      signal.throwIfAborted();
+      length += part.value.byteLength;
+      if (length > maxModelBytes) {
+        cancel();
+        throw tooLarge();
+      }
+      parts.push(part.value);
+    }
+    signal.throwIfAborted();
+    return await new Blob(parts).arrayBuffer();
+  } finally {
+    signal.removeEventListener("abort", cancel);
+  }
 };
+
+/** One deadline for the request's headers and complete body. */
+const modelRequestMs = 30_000;
 
 export const fetchGlb = async (
   url: string,
   signal?: AbortSignal,
 ): Promise<{ data: ArrayBuffer; bytes: number }> => {
-  let response: Response;
+  const controller = new AbortController();
+  const requestSignal = signal
+    ? AbortSignal.any([signal, controller.signal])
+    : controller.signal;
+  const timer = setTimeout(() => {
+    controller.abort(
+      new Error("The model request timed out after 30 seconds."),
+    );
+  }, modelRequestMs);
   try {
-    response = await fetch(url, {
-      signal,
+    requestSignal.throwIfAborted();
+    const response = await fetch(url, {
+      signal: requestSignal,
       redirect: "error",
       credentials: "omit",
       referrerPolicy: "no-referrer",
+    }).catch(() => {
+      throw new Error(
+        "The file could not be fetched. Its host may not allow other sites to read it.",
+      );
     });
-  } catch {
-    throw new Error(
-      "The file could not be fetched. Its host may not allow other sites to read it.",
-    );
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      throw new Error(`The host answered ${response.status}.`);
+    }
+    const data = await readBody(response, requestSignal);
+    return { data, bytes: checkGlb(data) };
+  } catch (error) {
+    // A body read may reject with AbortError rather than the timeout reason.
+    requestSignal.throwIfAborted();
+    throw error;
+  } finally {
+    clearTimeout(timer);
   }
-  if (!response.ok) {
-    throw new Error(`The host answered ${response.status}.`);
-  }
-  const data = await readBody(response);
-  return { data, bytes: checkGlb(data) };
 };
