@@ -1,4 +1,12 @@
-import { Array, Function, Iterable, Option, String, pipe } from "effect";
+import {
+  Array,
+  Function,
+  Iterable,
+  Number,
+  Option,
+  String,
+  pipe,
+} from "effect";
 
 import type * as AST from "../AST/index.js";
 import type * as Trait from "../Trait.js";
@@ -51,12 +59,24 @@ export interface Paragraph extends Node.Parent<
   Phrasing
 > {}
 
+/** An item's text, then the lists nested in it. */
+export interface ListItem extends Node.Parent<
+  "listItem",
+  DocParagraph,
+  Phrasing | List
+> {}
+
+export interface List extends Node.Parent<"list", DocParagraph, ListItem> {
+  /** The number an ordered list starts at, none for a bullet list. */
+  readonly start: Option.Option<number>;
+}
+
 export interface Code extends Node.Node<"code", DocFencedCode> {
   readonly language: Option.Option<string>;
   readonly value: string;
 }
 
-export type Block = Paragraph | Code;
+export type Block = Paragraph | List | Code;
 
 /** What phrasing says, with adjacent text joined, so where TSDoc split a line does not decide whether two pieces of prose are equal. */
 type Reading =
@@ -128,12 +148,62 @@ export const phrasing: {
   (self: readonly Phrasing[], that: readonly Phrasing[]): boolean;
 } = Function.dual(2, phrasingEquivalence);
 
+/** A run of phrasing in a list item, between its nested lists. */
+export interface Run {
+  readonly type: "run";
+  readonly children: Phrasing[];
+}
+
+/** An item's children as runs of phrasing between its nested lists. Each run renders as one paragraph. */
+export const parts = (
+  children: readonly (Phrasing | List)[],
+): (Run | List)[] => {
+  const parts: (Run | List)[] = [];
+  for (const child of children) {
+    const previous = parts.at(-1);
+    if (child.type === "list") {
+      parts.push(child);
+    } else if (previous?.type === "run") {
+      previous.children.push(child);
+    } else {
+      parts.push({ type: "run", children: [child] });
+    }
+  }
+
+  return parts;
+};
+
+const partEquivalence: Equivalence.Equivalence<Run | List> = (self, that) => {
+  if (self.type === "run") {
+    return (
+      that.type === "run" && phrasingEquivalence(self.children, that.children)
+    );
+  }
+
+  // oxlint-disable-next-line no-use-before-define -- a list nests in its items
+  return that.type === "list" && blockEquivalence(self, that);
+};
+
+const listItemEquivalence: Equivalence.Equivalence<ListItem> = (self, that) =>
+  Array.makeEquivalence(partEquivalence)(
+    parts(self.children),
+    parts(that.children),
+  );
+
 const blockEquivalence: Equivalence.Equivalence<Block> = (self, that) => {
   if (self.type === "code") {
     return (
       that.type === "code" &&
       that.value === self.value &&
       Option.makeEquivalence(String.Equivalence)(self.language, that.language)
+    );
+  }
+
+  if (self.type === "list") {
+    return (
+      that.type === "list" &&
+      Option.makeEquivalence(Number.Equivalence)(self.start, that.start) &&
+      Array.makeEquivalence(listItemEquivalence)(self.children, that.children)
     );
   }
 
@@ -163,11 +233,11 @@ const text = (nodes: readonly Phrasing[]): string =>
     Array.join(""),
   );
 
-/** The first paragraph as plain text, for search and metadata, or nothing when the prose opens with code or is empty. */
+/** The first paragraph as plain text, for search and metadata, or nothing when the prose does not open with a paragraph. */
 export const plain = (blocks: readonly Block[]): Option.Option<string> =>
   pipe(
     blocks,
-    Iterable.takeWhile((block) => block.type !== "code"),
+    Iterable.takeWhile((block) => block.type === "paragraph"),
     Iterable.head,
     Option.map((paragraph) => text(paragraph.children)),
   );
