@@ -1,6 +1,8 @@
 /**
  * The light every animated scene is drawn under: a key light that casts
  * shadows, a bounce light, a sky light, and the room the surfaces reflect.
+ * The person viewing it chooses between soft studio light and sunlight, which
+ * set the same lights differently.
  */
 import {
   DataTexture,
@@ -93,27 +95,70 @@ const environment = (renderer: WebGLRenderer) => {
   return map;
 };
 
+const looks = {
+  studio: {
+    key: { color: 0xf9fbff, intensity: 1.83 },
+    direction: new Vector3(-12, 24, -13).normalize(),
+    shadow: { radius: 8.7, intensity: 0.721 },
+    sky: { color: 0xf1f6ff, ground: 0xc4b9a9, intensity: 0.612 },
+    bounce: 0.536,
+    reflections: 1.04,
+  },
+  /** From behind the scene as it is first seen, so shadows fall towards the viewer. */
+  sunlight: {
+    key: { color: 0xffebd0, intensity: 2.6 },
+    direction: new Vector3(-8, 14, -13).normalize(),
+    shadow: { radius: 2, intensity: 0.9 },
+    sky: { color: 0xdfeaff, ground: 0xc9b79c, intensity: 0.4 },
+    bounce: 0.2,
+    reflections: 0.75,
+  },
+  /** Through the windows of a hall, whose own direction it takes. */
+  windowSun: {
+    key: { color: 0xffe2b6, intensity: 4.4 },
+    shadow: { radius: 1.2, intensity: 0.95 },
+    sky: { color: 0xeaf3ff, ground: 0xc6bcab, intensity: 0.6 },
+    bounce: 0.5,
+    reflections: 0.95,
+  },
+};
+
 export const northLight = (renderer: WebGLRenderer) => {
   const scene = new Scene();
   const map = environment(renderer);
   scene.environment = map.texture;
-  scene.environmentIntensity = 1.04;
-  const key = new DirectionalLight(0xf9fbff, 1.83);
-  const bounce = new DirectionalLight(0xebf4ff, 0.536);
+  const key = new DirectionalLight();
+  const bounce = new DirectionalLight(0xebf4ff);
+  const sky = new HemisphereLight();
   bounce.position.set(11, 9, 10);
-  scene.add(
-    key,
-    key.target,
-    bounce,
-    new HemisphereLight(0xf1f6ff, 0xc4b9a9, 0.612),
-  );
+  scene.add(key, key.target, bounce, sky);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  key.shadow.radius = 8.7;
-  key.shadow.intensity = 0.721;
   key.shadow.bias = -0.000129;
-  const direction = new Vector3(-12, 24, -13).normalize();
-  const fit = (bounds: Box3) => {
+  // Window bars are thin and their shadows long, so they need finer texels.
+  // Each has a map of its own, as scenes with and without windows draw in turn.
+  const plainShadow = key.shadow;
+  const windowShadow = key.shadow.clone();
+  windowShadow.mapSize.set(4096, 4096);
+  const fit = (
+    bounds: Box3,
+    sunlight: boolean,
+    windowSun: Vector3 | null = null,
+  ) => {
+    const sun = sunlight ? windowSun : null;
+    const plainLook = sunlight ? looks.sunlight : looks.studio;
+    const look = sun ? looks.windowSun : plainLook;
+    const direction = sun ?? plainLook.direction;
+    // Pictures of several editors can share the rig, so every frame sets it.
+    key.color.set(look.key.color);
+    key.intensity = look.key.intensity;
+    key.shadow = sun ? windowShadow : plainShadow;
+    Object.assign(key.shadow, look.shadow);
+    sky.color.set(look.sky.color);
+    sky.groundColor.set(look.sky.ground);
+    sky.intensity = look.sky.intensity;
+    bounce.intensity = look.bounce;
+    scene.environmentIntensity = look.reflections;
     const { center, radius } = bounds.getBoundingSphere(new Sphere());
     const extent = Math.max(0.001, radius * 1.05);
     key.target.position.copy(center);
@@ -136,7 +181,8 @@ export const northLight = (renderer: WebGLRenderer) => {
     fit,
     dispose: () => {
       map.dispose();
-      key.shadow.dispose();
+      plainShadow.dispose();
+      windowShadow.dispose();
     },
   };
 };

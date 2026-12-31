@@ -14,6 +14,8 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   Ray,
   SphereGeometry,
@@ -24,10 +26,12 @@ import {
 import { colorAlpha, colorOf } from "../color";
 import { modelFit } from "../model-store";
 import { cornersOf } from "../scene-camera";
+import { noHall } from "./hall";
 
 import type { DrawList, SolidDraw, SolidShape } from "../draw-list";
 import type { ModelPrimitive, ModelStates } from "../model-store";
 import type { Hoverable, SceneModels, SceneTooltip } from "../scene";
+import type { Hall, Surface } from "./hall";
 import type { Camera, Color, Intersection, Material, Raycaster } from "three";
 
 const unitGeometries: Record<SolidShape, BufferGeometry> = {
@@ -83,7 +87,11 @@ export const drawsOf = (
 ): Draws => {
   const bounds = new Box3();
   const scratchBox = new Box3();
-  const solids: SolidDraw[] = [...list.solids];
+  // Hall detection and rendering must agree on which surfaces are opaque.
+  const solids = list.solids.map((solid) => {
+    const alpha = colorAlpha(colorOf(solid.color));
+    return alpha === 1 ? solid : { ...solid, opacity: solid.opacity * alpha };
+  });
   const instanced = new Map<ModelPrimitive, ModelInstance[]>();
 
   for (const draw of list.models) {
@@ -120,10 +128,7 @@ export const drawsOf = (
     }
   }
   for (const solid of solids) {
-    if (
-      solid.tooltip &&
-      (solid.opacity === 0 || colorAlpha(colorOf(solid.color)) === 0)
-    ) {
+    if (solid.tooltip && solid.opacity === 0) {
       continue;
     }
     bounds.union(
@@ -158,6 +163,10 @@ const finishOf = ({ r, g, b }: Color): keyof typeof finishes => {
   }
   return peak < 0.8 ? "steel" : "panel";
 };
+
+/** Whether a colour is light enough for the pane of a window. */
+export const isPale = (color: string): boolean =>
+  finishOf(colorOf(color)) === "panel";
 
 /**
  * Shows `shown` of a model's batch, from 0 to 1. `own` are the materials of
@@ -232,9 +241,46 @@ const runsOf = (source: BufferGeometry): Runs => {
   return made;
 };
 
+/** Whether light passes through a material, by its alpha or as real glass. */
+const isGlass = (material: Material): boolean =>
+  material.transparent ||
+  (material instanceof MeshPhysicalMaterial && material.transmission > 0);
+
+/** Drawn to the shadow map alone. */
+const shadeMaterial = new MeshBasicMaterial({
+  colorWrite: false,
+  depthWrite: false,
+});
+
 export const createMeshes = () => {
   const group = new Group();
   const batches = new Map<string | ModelPrimitive, InstancedMesh>();
+  /** What stands in the sun for walls with windows. It is not seen itself. */
+  let shade: InstancedMesh | null = null;
+  const shadeWith = (boxes: readonly Matrix4[]) => {
+    if (shade && shade.count !== boxes.length) {
+      group.remove(shade);
+      shade.dispose();
+      shade = null;
+    }
+    if (!boxes.length) {
+      return;
+    }
+    if (!shade) {
+      shade = new InstancedMesh(
+        unitGeometries.box,
+        shadeMaterial,
+        boxes.length,
+      );
+      shade.castShadow = true;
+      shade.frustumCulled = false;
+      group.add(shade);
+    }
+    for (const [index, matrix] of boxes.entries()) {
+      shade.setMatrixAt(index, matrix);
+    }
+    shade.instanceMatrix.needsUpdate = true;
+  };
   /** What each batch draws, in the order of its instances. */
   let entriesOf = new Map<InstancedMesh, readonly Entry[]>();
   const release = (key: string | ModelPrimitive, mesh: InstancedMesh) => {
@@ -248,7 +294,17 @@ export const createMeshes = () => {
     batches.delete(key);
   };
 
-  const update = ({ solids, instanced }: Draws) => {
+  /**
+   * Under `sunlight`, the see-through parts of a model, such as the glass of
+   * a window, cast no shadow. The faint shadows of studio light keep them.
+   */
+  const update = (
+    { solids, instanced }: Draws,
+    sunlight = false,
+    hall: Hall = noHall,
+  ) => {
+    const letsSunIn = sunlight && hall.sun !== null;
+    shadeWith(letsSunIn ? hall.openWalls : []);
     for (const mesh of batches.values()) {
       mesh.count = 0;
     }
@@ -258,16 +314,12 @@ export const createMeshes = () => {
     // instances, including across different shapes, finishes and opacities.
     const slots = new Map<string, number>();
     const buckets = new Map<string, SolidDraw[]>();
-    for (const drawn of solids) {
-      const color = colorOf(drawn.color);
-      const solid = {
-        ...drawn,
-        opacity: drawn.opacity * colorAlpha(color),
-      };
+    const surfaceOf = new Map<string | ModelPrimitive, Surface | undefined>();
+    for (const solid of solids) {
       if (solid.opacity === 0 && !solid.tooltip) {
         continue;
       }
-      const finish = `${solid.shape}:${finishOf(color)}`;
+      const finish = `${solid.shape}:${finishOf(colorOf(solid.color))}`;
       // Invisible tooltip zones need picking but no depth sorting.
       let slot = solid.opacity === 1 ? "opaque" : "hidden";
       if (solid.opacity > 0 && solid.opacity < 1) {
@@ -275,7 +327,9 @@ export const createMeshes = () => {
         slot = String(index);
         slots.set(finish, index + 1);
       }
-      const key = `${finish}:${slot}`;
+      const surface = hall.surfaces.get(solid);
+      const key = `${finish}:${slot}:${surface ?? ""}`;
+      surfaceOf.set(key, surface);
       const bucket = buckets.get(key) ?? [];
       bucket.push(solid);
       buckets.set(key, bucket);
@@ -302,7 +356,6 @@ export const createMeshes = () => {
               : key.material.clone(),
             capacity,
           );
-          mesh.castShadow = true;
         } else if ("shape" in first) {
           const { opacity, shape, color } = first;
           mesh = new InstancedMesh(
@@ -315,7 +368,6 @@ export const createMeshes = () => {
             }),
             capacity,
           );
-          mesh.castShadow = opacity === 1;
         } else {
           continue;
         }
@@ -328,10 +380,16 @@ export const createMeshes = () => {
         const shown = ("shown" in first ? first.shown : undefined) ?? 1;
         fadeBatch(mesh, key.material, shown);
         // A shadow has no half: it comes with the whole model.
-        mesh.castShadow = shown === 1;
+        mesh.castShadow =
+          shown === 1 &&
+          (!sunlight || [key.material].flat().some((met) => !isGlass(met)));
       }
       if ("shape" in first && !Array.isArray(mesh.material)) {
         mesh.material.opacity = first.opacity;
+        const surface = surfaceOf.get(key);
+        mesh.castShadow =
+          first.opacity === 1 &&
+          !(letsSunIn && (surface === "wall" || surface === "window"));
         // Nothing to draw, but the pointer still finds it.
         mesh.visible = first.opacity > 0;
       }
@@ -480,6 +538,7 @@ export const createMeshes = () => {
       for (const [key, mesh] of batches) {
         release(key, mesh);
       }
+      shadeWith([]);
     },
   };
 };
