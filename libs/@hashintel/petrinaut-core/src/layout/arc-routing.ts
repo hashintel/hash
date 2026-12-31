@@ -33,9 +33,7 @@ export {
 } from "./arc-routing/placed-arc";
 export {
   type ArcRoutingSettings,
-  arcRoutingSettingRanges,
-  defaultArcRoutingSettings,
-  resolveArcRoutingSettings,
+  arcRoutingSettings,
 } from "./arc-routing/settings";
 
 /**

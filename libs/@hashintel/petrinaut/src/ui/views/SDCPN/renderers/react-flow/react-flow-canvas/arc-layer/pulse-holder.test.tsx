@@ -1,8 +1,6 @@
 import { render } from "@testing-library/react";
 import { expect, it } from "vitest";
-
 /** @vitest-environment jsdom */
-import { defaultArcRoutingSettings } from "@hashintel/petrinaut-core";
 
 import { arcBase, nodes } from "../scene.test-helpers";
 import { ArcRunStrokes } from "./arc-run-strokes";
@@ -36,7 +34,6 @@ it("is the holder of the arc's own run for an arc at rest", () => {
     { nodes: [transition, ...places], arcs },
     new Map(),
     new Set(),
-    defaultArcRoutingSettings,
   ).list;
   const { container } = render(
     <svg>

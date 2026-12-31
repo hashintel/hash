@@ -6,7 +6,7 @@
 
 import {
   type ArcPlacements,
-  type ArcRoutingSettings,
+  arcRoutingSettings,
   type FixedEndpoint,
   type OutlineNode,
   placeArcEnds,
@@ -106,11 +106,8 @@ const outlinesOf = (
 /** What a shape has of its curve alone: an arc that only changes colour keeps it. */
 type ArcCurveShape = Pick<ArcShape, "placed" | "geometry" | "paths">;
 
-const curveOf = (
-  placed: PlacedArc,
-  routing: ArcRoutingSettings,
-): ArcCurveShape => {
-  const geometry = arcGeometry(placed, routing);
+const curveOf = (placed: PlacedArc): ArcCurveShape => {
+  const geometry = arcGeometry(placed);
   const shaft = curvePath(geometry.curve);
   return {
     placed,
@@ -176,14 +173,12 @@ const nodesNearDrag = ({
 
 /**
  * The shapes of a scene's arcs. `leavingFocus` names the arcs that had a
- * focus role until a moment ago, and `routing` is how the arcs of a node
- * share its outline. arc-layer.mdx lists when an arc is `alone`.
+ * focus role until a moment ago. arc-layer.mdx lists when an arc is `alone`.
  */
 export const arcShapes = (
   scene: Pick<CanvasScene, "nodes" | "arcs">,
   portEnds: PortEnds,
   leavingFocus: ReadonlySet<string>,
-  routing: ArcRoutingSettings,
   previous?: ArcShapes,
 ): ArcShapes => {
   const outlines = outlinesOf(scene.nodes, previous?.outlines);
@@ -209,7 +204,11 @@ export const arcShapes = (
       });
     }
   }
-  const placements = placeArcEnds(routed, routing, previous?.placements);
+  const placements = placeArcEnds(
+    routed,
+    arcRoutingSettings,
+    previous?.placements,
+  );
 
   const nearDrag = nodesNearDrag(scene);
   const byId = new Map<string, ArcShape>();
@@ -241,7 +240,7 @@ export const arcShapes = (
 
     const shape = kept
       ? was
-      : toShape(arc, sameCurve ? was : curveOf(placed, routing), alone);
+      : toShape(arc, sameCurve ? was : curveOf(placed), alone);
     byId.set(arc.id, shape);
     list.push(shape);
   });

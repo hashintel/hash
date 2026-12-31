@@ -5,7 +5,6 @@ import {
   arcTipGap,
   classicNodeDimensions,
   compactNodeDimensions,
-  defaultArcRoutingSettings as routing,
 } from "@hashintel/petrinaut-core";
 
 import {
@@ -88,7 +87,6 @@ describe("the shapes of a scene's arcs", () => {
         },
         new Map(),
         none,
-        routing,
       );
 
       // The place is up and to the left, and an arc that arrives is drawn
@@ -106,7 +104,7 @@ describe("the shapes of a scene's arcs", () => {
   );
 
   it("places arcs on node outlines and component port arcs on the port's pin", () => {
-    const shapes = byId(arcShapes(scene, portEnds, none, routing));
+    const shapes = byId(arcShapes(scene, portEnds, none));
 
     // The place is a circle of radius 50 about the origin.
     const start = shapes.input?.geometry.curve.start;
@@ -124,26 +122,17 @@ describe("the shapes of a scene's arcs", () => {
   });
 
   it("routes two arcs that run opposite ways between two nodes as a pair", () => {
-    const shapes = byId(arcShapes(scene, portEnds, none, routing));
-    const level = byId(
-      arcShapes(scene, portEnds, none, { ...routing, stagger: 0 }),
-    );
+    const paired = (input: Pick<CanvasScene, "nodes" | "arcs">) =>
+      arcShapes(input, portEnds, none).placements.arcs.map((arc) => arc.paired);
 
-    // `stagger` turns the ends of a pair apart, and no other end. One arc
-    // runs each way between the place and the transition, and one each way
-    // between the transition and the component.
-    for (const id of ["input", "output", "port-input", "port-output"]) {
-      expect(shapes[id]?.placed).not.toEqual(level[id]?.placed);
-    }
-    const oneWay = { ...scene, arcs: scene.arcs.slice(0, 1) };
-    expect(arcShapes(oneWay, portEnds, none, routing).list[0]?.placed).toEqual(
-      arcShapes(oneWay, portEnds, none, { ...routing, stagger: 0 }).list[0]
-        ?.placed,
-    );
+    // One arc runs each way between the place and the transition, and one
+    // each way between the transition and the component.
+    expect(paired(scene)).toEqual([true, true, true, true]);
+    expect(paired({ ...scene, arcs: scene.arcs.slice(0, 1) })).toEqual([false]);
   });
 
   it("gives the arcs on one side of a node a point each", () => {
-    const shapes = byId(arcShapes(scene, portEnds, none, routing));
+    const shapes = byId(arcShapes(scene, portEnds, none));
     const atTransition = [
       shapes.input?.placed.target.point,
       shapes.output?.placed.source.point,
@@ -159,7 +148,7 @@ describe("the shapes of a scene's arcs", () => {
   });
 
   it("keeps the order of the scene and the ids of the nodes each arc joins", () => {
-    const { list } = arcShapes(scene, portEnds, none, routing);
+    const { list } = arcShapes(scene, portEnds, none);
     expect(
       list.map((shape) => [shape.id, shape.sourceId, shape.targetId]),
     ).toEqual([
@@ -171,7 +160,7 @@ describe("the shapes of a scene's arcs", () => {
   });
 
   it("leaves out an arc whose pin is not measured, and draws the others", () => {
-    const { list } = arcShapes(scene, new Map(), none, routing);
+    const { list } = arcShapes(scene, new Map(), none);
     expect(list.map((shape) => shape.id)).toEqual(["input", "output"]);
   });
 
@@ -180,7 +169,6 @@ describe("the shapes of a scene's arcs", () => {
       { ...scene, nodes: nodes.filter((node) => node.id !== "place") },
       portEnds,
       none,
-      routing,
     );
     expect(list.map((shape) => shape.id)).toEqual([
       "port-input",
@@ -189,7 +177,7 @@ describe("the shapes of a scene's arcs", () => {
   });
 
   it("writes the line up to the head, the whole line, and the head", () => {
-    const shape = byId(arcShapes(scene, portEnds, none, routing)).input;
+    const shape = byId(arcShapes(scene, portEnds, none)).input;
 
     expect(shape?.paths.shaft).toMatch(/^M[-\d.]+,[-\d.]+C[-\d., ]+$/);
     // The whole line is the same curve and a straight stretch under the head.
@@ -206,26 +194,19 @@ describe("the shapes of a scene's arcs", () => {
 
 describe("the shapes of the scene after", () => {
   it("are the same objects, and the same list, when nothing draws differently", () => {
-    const before = arcShapes(scene, portEnds, none, routing);
+    const before = arcShapes(scene, portEnds, none);
     // A scene is rebuilt with every node and arc a new object.
-    const after = arcShapes(
-      withArcs({}),
-      new Map(portEnds),
-      none,
-      routing,
-      before,
-    );
+    const after = arcShapes(withArcs({}), new Map(portEnds), none, before);
 
     expect(after.list).toBe(before.list);
   });
 
   it("keep every arc but the ones whose focus or selection changed", () => {
-    const before = arcShapes(scene, portEnds, none, routing);
+    const before = arcShapes(scene, portEnds, none);
     const after = arcShapes(
       withArcs({ input: { focus: "outgoing" }, output: { selected: true } }),
       portEnds,
       none,
-      routing,
       before,
     );
 
@@ -247,12 +228,11 @@ describe("the shapes of the scene after", () => {
   ])(
     "give an arc that changed to %o a new shape, on the curve it had",
     (change) => {
-      const before = arcShapes(scene, portEnds, none, routing);
+      const before = arcShapes(scene, portEnds, none);
       const after = arcShapes(
         withArcs({ input: change }),
         portEnds,
         none,
-        routing,
         before,
       );
 
@@ -266,14 +246,13 @@ describe("the shapes of the scene after", () => {
 
   it("recompute the arcs a moved node changes only, without changing the scene", () => {
     const snapshot = structuredClone(chain);
-    const before = arcShapes(chain, portEnds, none, routing);
+    const before = arcShapes(chain, portEnds, none);
     const computed = vi.spyOn(geometry, "arcGeometry");
 
     const after = arcShapes(
       withNodeAt("node-0", { x: 0, y: 120 }, chain),
       portEnds,
       none,
-      routing,
       before,
     );
 
@@ -316,7 +295,7 @@ describe("the shapes of the scene after", () => {
     };
     const startOf = (shapes: ReturnType<typeof arcShapes>, index: number) =>
       shapes.list[index]?.geometry.curve.start.y ?? 0;
-    const before = arcShapes(fan, portEnds, none, routing);
+    const before = arcShapes(fan, portEnds, none);
     expect(startOf(before, 0)).toBeLessThan(startOf(before, 1));
     expect(startOf(before, 1)).toBeLessThan(startOf(before, 2));
 
@@ -326,7 +305,6 @@ describe("the shapes of the scene after", () => {
       withNodeAt("place-0", { x: 400, y: 400 }, fan),
       portEnds,
       none,
-      routing,
       before,
     );
     expect(startOf(after, 1)).toBeCloseTo(startOf(before, 0));
@@ -334,25 +312,8 @@ describe("the shapes of the scene after", () => {
     expect(startOf(after, 0)).toBeCloseTo(startOf(before, 2));
   });
 
-  it("route every arc again for other settings", () => {
-    const before = arcShapes(scene, portEnds, none, routing);
-    const after = arcShapes(
-      scene,
-      portEnds,
-      none,
-      // Nothing turns an end: it leaves along the normal of its outline.
-      { ...routing, lean: 0, fan: 0, stagger: 0 },
-      before,
-    );
-
-    expect(after.list[0]?.paths.line).not.toBe(before.list[0]?.paths.line);
-    expect(after.list[0]?.placed.target.direction).toEqual(
-      after.list[0]?.placed.target.normal,
-    );
-  });
-
   it("follow a pin that moved", () => {
-    const before = arcShapes(scene, portEnds, none, routing);
+    const before = arcShapes(scene, portEnds, none);
     const after = arcShapes(
       scene,
       new Map([
@@ -363,7 +324,6 @@ describe("the shapes of the scene after", () => {
         ],
       ]),
       none,
-      routing,
       before,
     );
 
@@ -374,12 +334,11 @@ describe("the shapes of the scene after", () => {
 
   it("make room for an arc the other way when one appears", () => {
     const oneWay = { ...scene, arcs: scene.arcs.slice(0, 1) };
-    const before = arcShapes(oneWay, portEnds, none, routing);
+    const before = arcShapes(oneWay, portEnds, none);
     const after = arcShapes(
       { ...scene, arcs: scene.arcs.slice(0, 2) },
       portEnds,
       none,
-      routing,
       before,
     );
 
@@ -396,7 +355,7 @@ describe("the arcs that draw their own strokes", () => {
     input: Parameters<typeof arcShapes>[0],
     leavingFocus: ReadonlySet<string> = none,
   ) =>
-    arcShapes(input, portEnds, leavingFocus, routing)
+    arcShapes(input, portEnds, leavingFocus)
       .list.filter((shape) => shape.alone)
       .map((shape) => shape.id);
 
@@ -424,7 +383,7 @@ describe("the arcs that draw their own strokes", () => {
     expect(aloneIn(dragging)).toContain("input");
     expect(aloneIn(dragging)).toContain("output");
 
-    const before = arcShapes(dragging, portEnds, none, routing);
+    const before = arcShapes(dragging, portEnds, none);
     const dropped = arcShapes(
       {
         ...dragging,
@@ -432,7 +391,6 @@ describe("the arcs that draw their own strokes", () => {
       },
       portEnds,
       none,
-      routing,
       before,
     );
     // The same curve, drawn with the arcs at rest again.

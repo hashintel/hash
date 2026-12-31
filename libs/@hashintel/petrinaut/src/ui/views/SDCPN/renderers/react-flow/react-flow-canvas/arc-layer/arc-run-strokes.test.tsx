@@ -1,8 +1,6 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-
 /** @vitest-environment jsdom */
-import { defaultArcRoutingSettings } from "@hashintel/petrinaut-core";
 
 import { withArcs } from "../scene.test-helpers";
 import { ArcRunStrokes } from "./arc-run-strokes";
@@ -17,7 +15,6 @@ const own = arcShapes(
   withArcs({ output: { focus: "incoming" } }),
   new Map(),
   new Set(),
-  defaultArcRoutingSettings,
 ).list.filter((shape) => shape.alone);
 
 const run: ArcRun = {

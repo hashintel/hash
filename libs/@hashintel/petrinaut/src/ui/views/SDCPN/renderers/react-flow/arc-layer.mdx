@@ -16,7 +16,7 @@ The layer exists because an edge of React Flow is an `svg` of several elements w
 `ArcLayer` composes, in this order:
 
 1. `usePortEnds` reads from React Flow's store where the pins of the arcs at a component port are.
-2. `useArcLayerModel` turns the scene into shapes and runs, and holds each at its identity from one scene to the next. It routes the arcs with the `arcRouting` setting of the user.
+2. `useArcLayerModel` turns the scene into shapes and runs, and holds each at its identity from one scene to the next.
 3. `useArcGestures` gives the handlers of a click, the pointer and the keys on an arc.
 4. One `ArcRunStrokes` per run paints the arcs, and one `ArcItem` per arc takes the focus and the pointer.
 
@@ -41,7 +41,7 @@ A user rests the pointer on a node:
 4. The pane's rules fade the merged paths of every run and leave the groups that carry `canvas-focus-role`.
 5. When the pointer leaves, the arcs lose their role. `useArcsLeavingFocus` names them for the length of the fade, so they keep their own strokes while the merged paths fade back, and then join their run.
 
-**The core routes the arcs.** `arcShapes` gives `placeArcEnds` every arc that has both its ends: the outline of a node, one object per node and the same object while the node stays where it is, or the pin of a component port. It passes the routing of the scene before, and gets both ends of each arc placed among the other arcs of its nodes. `arcGeometry` then takes the line of an arc from `getArcLine`. The values that shape it are the `arcRouting` setting, which the Labs section of the settings changes, and another settings object routes every arc again.
+**The core routes the arcs.** `arcShapes` gives `placeArcEnds` every arc that has both its ends: the outline of a node, one object per node and the same object while the node stays where it is, or the pin of a component port. It passes the routing of the scene before, and gets both ends of each arc placed among the other arcs of its nodes. `arcGeometry` then takes the line of an arc from `getArcLine`. The values that shape both are the constants of `arcRoutingSettings`.
 
 **The arcs at rest are drawn together.** An arc that is in no focus and does not move looks like every other arc of its colour. A run is `arcsPerRun` consecutive arcs of the document, and it draws its arcs at rest as one path per colour for each thing an arc draws: the lines up to their heads, the whole lines, and the heads. The browser styles, fades and paints a path as one element. Each run is drawn whole above the run before it.
 

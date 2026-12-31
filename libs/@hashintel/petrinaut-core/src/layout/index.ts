@@ -10,14 +10,12 @@ export {
   type ArcLine,
   type ArcPlacements,
   type ArcRoutingSettings,
-  arcRoutingSettingRanges,
+  arcRoutingSettings,
   arcTipGap,
-  defaultArcRoutingSettings,
   getArcLine,
   placeArcEnds,
   type PlacedArc,
   type PlacedArcEnd,
-  resolveArcRoutingSettings,
   type RoutedArc,
 } from "./arc-routing";
 export {

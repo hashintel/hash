@@ -5,7 +5,7 @@
 
 import {
   type ArcCurve,
-  type ArcRoutingSettings,
+  arcRoutingSettings,
   getArcLine,
   type PlacedArc,
 } from "@hashintel/petrinaut-core";
@@ -147,11 +147,8 @@ const boxOf = (
   };
 };
 
-export const arcGeometry = (
-  placed: PlacedArc,
-  routing: Pick<ArcRoutingSettings, "stagger">,
-): ArcGeometry => {
-  const { curve, tip, arrival } = getArcLine(placed, routing);
+export const arcGeometry = (placed: PlacedArc): ArcGeometry => {
+  const { curve, tip, arrival } = getArcLine(placed, arcRoutingSettings);
   const { start, firstControl, lastControl, end } = curve;
   // The whole line runs on from the curve to `arcLineStop` before the tip.
   // The curve of a very short arc ends nearer the tip than that, and the

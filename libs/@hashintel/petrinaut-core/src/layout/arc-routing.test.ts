@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   type ArcRoutingSettings,
-  defaultArcRoutingSettings,
+  arcRoutingSettings,
   getArcLine,
   placeArcEnds,
   type PlacedArc,
@@ -13,7 +13,7 @@ import {
 import type { Point } from "./geometry";
 import type { OutlineNode } from "./outline";
 
-const settings = defaultArcRoutingSettings;
+const settings = arcRoutingSettings;
 
 /** Ends that stay square to the outline, so a test reads their points alone. */
 const square: ArcRoutingSettings = { ...settings, lean: 0, fan: 0 };

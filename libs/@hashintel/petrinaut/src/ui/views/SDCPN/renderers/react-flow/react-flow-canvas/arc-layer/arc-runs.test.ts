@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultArcRoutingSettings } from "@hashintel/petrinaut-core";
-
 import { arcBase, nodes } from "../scene.test-helpers";
 import { arcRuns, arcsPerRun } from "./arc-runs";
 import { type ArcShape, arcShapes } from "./arc-shapes";
@@ -39,14 +37,7 @@ const shapesOf = (
   count: number,
   changes: Record<number, Partial<CanvasArc>> = {},
   previous?: ReturnType<typeof arcShapes>,
-) =>
-  arcShapes(
-    sceneOf(count, changes),
-    new Map(),
-    new Set(),
-    defaultArcRoutingSettings,
-    previous,
-  );
+) => arcShapes(sceneOf(count, changes), new Map(), new Set(), previous);
 
 const subpaths = (path: string) => (path.match(/M/g) ?? []).length;
 
@@ -206,20 +197,9 @@ describe("the runs of the scene after", () => {
         })),
       };
     };
-    const first = arcShapes(
-      moving(300),
-      new Map(),
-      new Set(),
-      defaultArcRoutingSettings,
-    );
+    const first = arcShapes(moving(300), new Map(), new Set());
     const runs = arcRuns(first.list);
-    const next = arcShapes(
-      moving(340),
-      new Map(),
-      new Set(),
-      defaultArcRoutingSettings,
-      first,
-    );
+    const next = arcShapes(moving(340), new Map(), new Set(), first);
     const after = arcRuns(next.list, runs);
 
     expect(next.list[2]).not.toBe(first.list[2]);
@@ -259,7 +239,6 @@ describe("the runs of the scene after", () => {
       },
       new Map(),
       new Set(),
-      defaultArcRoutingSettings,
       shapes,
     );
 

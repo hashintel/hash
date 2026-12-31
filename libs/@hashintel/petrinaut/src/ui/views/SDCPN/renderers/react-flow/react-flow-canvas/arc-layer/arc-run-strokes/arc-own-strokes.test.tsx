@@ -1,8 +1,6 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-
 /** @vitest-environment jsdom */
-import { defaultArcRoutingSettings } from "@hashintel/petrinaut-core";
 
 import { casedArcHeadPath } from "../../arc-head";
 import { withArcs } from "../../scene.test-helpers";
@@ -19,7 +17,6 @@ const renderStrokes = (arc: Partial<CanvasArc> = {}) => {
     withArcs({ input: arc }),
     new Map(),
     new Set(),
-    defaultArcRoutingSettings,
   ).list;
   if (!shape) {
     throw new Error("the scene has an arc between two nodes");
