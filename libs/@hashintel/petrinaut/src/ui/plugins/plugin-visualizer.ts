@@ -129,6 +129,18 @@ export interface VisualizerProgress {
   readonly cover?: boolean;
 }
 
+/** A choice a picture offers the person, such as the camera it looks through. */
+export interface VisualizerChoice {
+  /** What is chosen, such as "Camera". */
+  readonly label: string;
+  /** The options, in the order the menu lists them. */
+  readonly options: readonly string[];
+  /** The option in use, one of `options`. */
+  readonly selected: string;
+  /** Called with the option the person picks. */
+  readonly select: (option: string) => void;
+}
+
 /** What a picture draws on, and what it can ask of the editor. */
 export interface VisualizerSurface {
   /**
@@ -166,6 +178,12 @@ export interface VisualizerSurface {
    * before. `null` ends it. A load that takes a moment shows no label.
    */
   readonly showProgress: (progress: VisualizerProgress | null) => void;
+  /**
+   * Offers the person a choice over the picture, in place of the one it
+   * offered before. `null` takes it away. The picture says the choice again
+   * with the new `selected` once it changed.
+   */
+  readonly showChoice: (choice: VisualizerChoice | null) => void;
 }
 
 /** One state of the net. */

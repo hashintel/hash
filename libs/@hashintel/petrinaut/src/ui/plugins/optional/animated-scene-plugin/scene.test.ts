@@ -5,6 +5,8 @@ import { interpretViewHir, ViewElementValue } from "@hashintel/petrinaut-core";
 import { lowerScene, placesOf } from "./animated-scene.test-helpers";
 import {
   isSceneModelUrl,
+  maxSceneCameraNameLength,
+  maxSceneCameras,
   maxSceneModels,
   readSceneModels,
   readSceneNodes,
@@ -133,6 +135,23 @@ describe("the nodes of a scene", () => {
     ]);
   });
 
+  it("are in the layer of the nearest group with one, unless they name their own", () => {
+    const layers = (nodes: readonly SceneNode[]): (string | undefined)[] =>
+      nodes.flatMap((node) => [
+        node.layer,
+        ...(node.kind === "group" ? layers(node.children) : []),
+      ]);
+    expect(
+      layers(
+        nodesOf(`<group layer="walls">
+          {places.Dock.tokens.map((part) => <box key={part.id} />)}
+          <label layer="signs">Dock</label>
+        </group>
+        <box />`),
+      ),
+    ).toEqual(["walls", "walls", "walls", "signs", undefined]);
+  });
+
   it("refuse a value the code could not be checked for", () => {
     // The length of a mapped array is not known until it is drawn.
     expect(() =>
@@ -163,6 +182,70 @@ describe("the options of a scene", () => {
       projection: "perspective",
     });
   });
+
+  it("name cameras in the order the code writes them, each with the layers it hides", () => {
+    const { cameras } = readSceneOptions(
+      rootOf(
+        `return <Visualizer.Scene cameras={{
+          Overview: {},
+          "Dock close up": { camera: [1, places.Dock.count, 2], projection: "orthographic", hide: { walls: true, roof: false } },
+        }} />;`,
+      ),
+    );
+    expect([...(cameras ?? [])]).toEqual([
+      ["Overview", { hide: new Set() }],
+      [
+        "Dock close up",
+        {
+          camera: [1, 2, 2],
+          projection: "orthographic",
+          hide: new Set(["walls"]),
+        },
+      ],
+    ]);
+    expect(() =>
+      readSceneOptions(
+        rootOf(
+          `return <Visualizer.Scene cameras={{ Side: { target: places.Dock.tokens.map((part) => part.weight) } }} />;`,
+        ),
+      ),
+    ).toThrow("`target` of the camera `Side` takes three numbers");
+  });
+
+  it("take any name for a camera or a layer, and refuse more cameras than a menu holds", () => {
+    const { cameras } = readSceneOptions(
+      rootOf(
+        `return <Visualizer.Scene cameras={{ __proto__: { hide: { constructor: true } }, toString: {} }} />;`,
+      ),
+    );
+    expect([...(cameras?.keys() ?? [])]).toEqual(["__proto__", "toString"]);
+    expect(cameras?.get("__proto__")?.hide).toEqual(new Set(["constructor"]));
+    expect({}.constructor).toBe(Object);
+
+    const many = Array.from(
+      { length: maxSceneCameras + 1 },
+      (_, index) => `C${index}: {}`,
+    ).join(", ");
+    expect(() =>
+      readSceneOptions(
+        rootOf(`return <Visualizer.Scene cameras={{ ${many} }} />;`),
+      ),
+    ).toThrow(`A scene names at most ${maxSceneCameras} cameras`);
+  });
+
+  it.each([" ", "x".repeat(maxSceneCameraNameLength + 1)])(
+    "refuse the camera name `%s`, which a menu cannot show, also from a `const`",
+    (name) => {
+      expect(() =>
+        readSceneOptions(
+          rootOf(
+            `const views = { "${name}": {}, Overview: {} };
+            return <Visualizer.Scene cameras={views} />;`,
+          ),
+        ),
+      ).toThrow("A camera's name is what its menu shows");
+    },
+  );
 });
 
 describe("the models of a scene", () => {

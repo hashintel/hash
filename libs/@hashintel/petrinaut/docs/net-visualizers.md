@@ -175,8 +175,37 @@ The scene's own properties set the view:
 | `projection`      | `"perspective"` | Use `"orthographic"` for a view with no vanishing point.                                                       |
 | `navigation`      | `"none"`        | Use `"orbit"` to turn the scene: drag to turn it, scroll to zoom, and double-click to restore the view.        |
 | `models`          | None            | The models the scene draws, each a name and the URL of a file: `{{ Truck: "https://example.com/truck.glb" }}`. |
+| `cameras`         | None            | Other views of the same scene, each with a name, which you pick from a menu on the picture.                    |
 
 With no `camera`, the view fits the elements that have no key, so it stays still while the others move. If every element has a key, the view fits what is on screen and can move with it. Set `camera` and `target` to keep the view fixed.
+
+To look at one scene from several places, name its cameras. Each takes `camera`, `target` and `projection`, and uses the scene's own for any it leaves out. Add `hide` to leave out the elements of some layers, such as a wall in front of a close-up. Solids, models, labels and groups take `layer`. An element is in the layer its `layer` names, or in the layer of the nearest group around it that has one, so hiding a group's layer keeps an element inside it that names another:
+
+```jsx
+return (
+  <Visualizer.Scene
+    navigation="orbit"
+    camera={[12, 8, 14]}
+    cameras={{
+      Overview: {},
+      "Truck close up": {
+        camera: [6, 2, 3],
+        target: [4, 0, 0],
+        hide: { walls: true },
+      },
+    }}
+  >
+    <group layer="walls">
+      <box position={[0, 1, -2]} size={[10, 2, 0.2]} />
+    </group>
+    <box color="#2563eb" position={[4, 0, 0]} />
+  </Visualizer.Scene>
+);
+```
+
+- The picture opens on the first camera. Names that are plain whole numbers, such as `"2"` but not `"02"`, come before the others, lowest first. With two or more, a **Camera** menu in its top right corner switches between them. A scene names at most 20 cameras, each with a name of 1 to 40 characters. The picture does not remember the camera you picked: it opens on the first one again.
+- Switching keeps the run where it is: moves go on, and no model loads again. It restores the view, as a double-click does.
+- A hidden element is left out of the picture and has no tooltip. Its model still loads, so switching back shows it at once.
 
 A model is a binary glTF file (`.glb`) made in another tool. The net stores its URL and not the file.
 

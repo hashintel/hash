@@ -8,7 +8,12 @@ import {
   legacySceneTag,
   motionAttributes,
 } from "./language";
-import { readSceneModels, type SceneModels } from "./scene";
+import {
+  cameraNameProblem,
+  maxSceneCameras,
+  readSceneModels,
+  type SceneModels,
+} from "./scene";
 
 import type {
   PluginVisualizer,
@@ -59,6 +64,50 @@ const motionWithoutKey = (node: ViewNode): VisualizerDiagnostic[] => {
   }
 };
 
+/**
+ * What is wrong with the cameras a root writes out: more than its menu holds,
+ * or a name the menu cannot show. Cameras written elsewhere, as in a `const`,
+ * are checked as each state is drawn.
+ */
+const cameraProblems = (node: ViewNode): VisualizerDiagnostic[] => {
+  switch (node.kind) {
+    case "element": {
+      const cameras = node.attributes.find(({ name }) => name === "cameras");
+      if (cameras?.value.kind !== "recordLit") {
+        return [];
+      }
+      const { entries, span } = cameras.value;
+      return [
+        ...(entries.length > maxSceneCameras
+          ? [
+              {
+                message: `A scene names at most ${maxSceneCameras} cameras, and this one names ${entries.length}.`,
+                span,
+              },
+            ]
+          : []),
+        ...entries.flatMap(({ key, keySpan }) => {
+          const message = cameraNameProblem(key);
+          return message === null ? [] : [{ message, span: keySpan }];
+        }),
+      ];
+    }
+    case "cond":
+      return [
+        ...cameraProblems(node.thenBranch),
+        ...cameraProblems(node.elseBranch),
+      ];
+    case "and":
+    case "map":
+    case "let":
+      return cameraProblems(node.body);
+    case "text":
+    case "expr":
+    case "empty":
+      return [];
+  }
+};
+
 export const compileAnimatedScene: PluginVisualizer<AnimatedSceneProgram>["compile"] =
   async (code, { net, lowerView }) => {
     if (code.trim() === "") {
@@ -92,8 +141,9 @@ export const compileAnimatedScene: PluginVisualizer<AnimatedSceneProgram>["compi
     }
     const { view } = lowered;
     const { models, problems } = readSceneModels(view);
-    return problems.length > 0
-      ? { ok: false, diagnostics: problems }
+    const diagnostics = [...problems, ...cameraProblems(view.body)];
+    return diagnostics.length > 0
+      ? { ok: false, diagnostics }
       : {
           ok: true,
           compiled: { view, models },

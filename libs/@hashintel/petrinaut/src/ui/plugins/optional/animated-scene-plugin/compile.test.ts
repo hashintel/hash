@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import guide from "../../../../../docs/net-visualizers.md?raw";
 import { compileContext } from "./animated-scene.test-helpers";
 import { compileAnimatedScene } from "./compile";
+import { maxSceneCameraNameLength, maxSceneCameras } from "./scene";
 
 /** What compiling `code` says is wrong, each with the code it points at. */
 const problemsOf = async (code: string) => {
@@ -45,7 +46,7 @@ describe("the code of an animated scene", () => {
     const examples = Array.from(
       section.matchAll(/```[jt]sx\n(?<code>[\s\S]*?)```/gu),
     );
-    expect(examples).toHaveLength(3);
+    expect(examples).toHaveLength(4);
     for (const example of examples) {
       const code = example.groups?.code ?? "";
       expect(code).toContain("<Visualizer.Scene");
@@ -186,6 +187,39 @@ describe("the code of an animated scene", () => {
         "The URL of `Crate` must be written out as a string: a model's file cannot depend on a value.",
         "file",
       ],
+    ]);
+  });
+
+  it("refuses more cameras written out than a menu holds, before anything is drawn", async () => {
+    const cameras = (count: number) =>
+      Array.from({ length: count }, (_, index) => `C${index}: {}`).join(", ");
+    expect(
+      await problemsOf(
+        `return <Visualizer.Scene cameras={{ ${cameras(maxSceneCameras)} }} />;`,
+      ),
+    ).toEqual([]);
+    expect(
+      await problemsOf(
+        `return <Visualizer.Scene cameras={{ ${cameras(maxSceneCameras + 1)} }} />;`,
+      ),
+    ).toEqual([
+      [
+        "error",
+        `A scene names at most ${maxSceneCameras} cameras, and this one names ${maxSceneCameras + 1}.`,
+        `{ ${cameras(maxSceneCameras + 1)} }`,
+      ],
+    ]);
+  });
+
+  it("refuses a camera name its menu cannot show", async () => {
+    const long = "x".repeat(maxSceneCameraNameLength + 1);
+    expect(
+      await problemsOf(
+        `return <Visualizer.Scene cameras={{ " ": {}, ${long}: {}, Fine: {} }} />;`,
+      ),
+    ).toEqual([
+      ["error", expect.stringContaining("give it 1 to"), '" "'],
+      ["error", expect.stringContaining("give it 1 to"), long],
     ]);
   });
 

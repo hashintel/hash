@@ -4,7 +4,9 @@
  *
  * ```
  * <Visualizer.Scene camera target ...>     the root, with the options of the view
- *   <box key={part.id} ... />            `key` makes it the same thing in the next state
+ *   cameras={{ Name: { camera, target, projection, hide: { layer: true } } }}
+ *                                          other views the person picks by name
+ *   <box key={part.id} layer ... />      `key` makes it the same thing in the next state; a camera can hide a `layer`
  *     move={{ duration, delay, ease, arc, on }}       how it gets from where it was to where it is
  *     enter={{ position, opacity, ..., duration }}    where a new one comes from
  *     exit={{ position, opacity, ..., duration }}     where one that is gone goes to
@@ -45,6 +47,8 @@ const placed = {
 const painted = { color: "color", opacity: "number" } as const;
 /** Text shown while the pointer is over the element, or over what a group holds. */
 const hoverable = { tooltip: "text" } as const;
+/** The layer of the element, or of what a group holds, which a camera can hide. */
+const layered = { layer: "text" } as const;
 
 /**
  * What a scene draws, and the attributes of each. Shapes are centred on
@@ -78,6 +82,13 @@ const elementAttributes: Readonly<Record<string, Fields>> = {
   /** Text that faces the viewer, written as the element's children. */
   label: { position: "vector", color: "color", fontSize: "number" },
 };
+
+/** A view of the scene, on the root and on each named camera. */
+const viewFields = {
+  projection: { oneOf: ["perspective", "orthographic"] },
+  camera: "vector",
+  target: "vector",
+} as const satisfies Fields;
 
 const timingFields = {
   duration: "number",
@@ -140,7 +151,13 @@ export const animatedSceneLanguage = (
       return [
         tag,
         {
-          attributes: { ...attributes, move, enter: pose, exit: pose },
+          attributes: {
+            ...attributes,
+            ...layered,
+            move,
+            enter: pose,
+            exit: pose,
+          },
           children: holds[tag],
         },
       ];
@@ -154,9 +171,10 @@ export const animatedSceneLanguage = (
         attributes: {
           backgroundColor: "color",
           navigation: { oneOf: ["none", "orbit"] },
-          projection: { oneOf: ["perspective", "orthographic"] },
-          camera: "vector",
-          target: "vector",
+          ...viewFields,
+          cameras: {
+            map: { record: { ...viewFields, hide: { map: "boolean" } } },
+          },
           models: { map: "text" },
         },
         children: "elements",
