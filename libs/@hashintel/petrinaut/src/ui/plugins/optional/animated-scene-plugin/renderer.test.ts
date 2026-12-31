@@ -107,6 +107,7 @@ it("draws the axes only while the view is not the one the code declares", () => 
         sunlight: false,
         realisticMaterials: false,
         loadingScreen: false,
+        slowMotion: true,
       },
       pixelRatio: 1,
     });
@@ -159,6 +160,7 @@ it("finds a tooltip, and the area it is for, from the top left corner of the can
       sunlight: false,
       realisticMaterials: false,
       loadingScreen: false,
+      slowMotion: true,
     },
     pixelRatio: 1,
   });
@@ -205,7 +207,12 @@ it("lights the whole of a hall that is larger than what the view fits", () => {
     modelStates: new Map(),
     declared: new Map(),
     orbit: homeOrbit,
-    look: { sunlight: true, realisticMaterials: true, loadingScreen: false },
+    look: {
+      sunlight: true,
+      realisticMaterials: true,
+      loadingScreen: false,
+      slowMotion: true,
+    },
     pixelRatio: 1,
   };
   drawScene(canvasOf(400, 200), frame);
@@ -258,6 +265,7 @@ it("takes the reflections again for other layers or models, and not for a turn o
         sunlight: false,
         realisticMaterials: true,
         loadingScreen: false,
+        slowMotion: true,
       },
       pixelRatio: 1,
     });

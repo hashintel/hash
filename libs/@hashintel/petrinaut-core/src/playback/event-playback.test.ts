@@ -59,3 +59,86 @@ describe("whether the viewed time goes on from the one before it", () => {
     });
   });
 });
+
+describe("speed limits", () => {
+  const limits = () => [{ start: 6, end: 7, speed: 0.01 }];
+
+  it("slows play inside a limited stretch and reports the speed it goes at", () => {
+    const playback = createEventPlayback({ speed: 10 });
+    playback.setTime(6.5, covered);
+    playback.play();
+    playback.tick({
+      currentTime: 0,
+      coveredTime: covered,
+      simulationDone: false,
+      speedLimits: limits,
+    });
+    playback.tick({
+      currentTime: 1000,
+      coveredTime: covered,
+      simulationDone: false,
+      speedLimits: limits,
+    });
+
+    expect(playback.state.get().time).toBeCloseTo(6.51, 9);
+    expect(playback.state.get()).toMatchObject({
+      speed: 10,
+      actualSpeed: 0.01,
+    });
+
+    // Paused, play goes at no speed: the chosen one is shown again.
+    playback.pause();
+    expect(playback.state.get().actualSpeed).toBe(10);
+  });
+
+  it("keeps a slowed speed through a change of speed, until the next tick", () => {
+    const playback = createEventPlayback({ speed: 1 });
+    playback.setTime(6.5, covered);
+    playback.play();
+    playback.tick({
+      currentTime: 0,
+      coveredTime: covered,
+      simulationDone: false,
+      speedLimits: limits,
+    });
+    playback.setSpeed(120);
+    expect(playback.state.get()).toMatchObject({
+      speed: 120,
+      actualSpeed: 0.01,
+    });
+  });
+
+  it("goes at no limit once play paused itself and the view moves", () => {
+    const playback = createEventPlayback({ speed: 10 });
+    const ending = () => [{ start: 9, end: 20, speed: 0.01 }];
+    playback.setTime(covered, covered);
+    playback.play();
+    playback.tick({
+      currentTime: 0,
+      coveredTime: covered,
+      simulationDone: true,
+      speedLimits: ending,
+    });
+    expect(playback.state.get()).toMatchObject({
+      playState: "Paused",
+      actualSpeed: 0.01,
+    });
+
+    playback.setTime(3, covered);
+    expect(playback.state.get().actualSpeed).toBe(10);
+  });
+
+  it("ignores the limits at the Max speed", () => {
+    const playback = createEventPlayback({ speed: Number.POSITIVE_INFINITY });
+    playback.setTime(6.5, covered);
+    playback.play();
+    playback.tick({
+      currentTime: 0,
+      coveredTime: covered,
+      simulationDone: false,
+      speedLimits: limits,
+    });
+
+    expect(playback.state.get().time).toBe(covered);
+  });
+});

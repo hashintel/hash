@@ -9,6 +9,7 @@ import {
   createEventPlayback,
   EVENT_PLAY_MODE_LEAD,
   PETRINAUT_DEFAULT_SEED,
+  SPEED_LIMIT_EASE,
   type EventPlayback,
   type EventTraceSummary,
   type PlaybackSpeed,
@@ -25,7 +26,15 @@ import {
   type EventPlaybackContextValue,
 } from "./context";
 import { findRestingTime } from "./resting-time";
+import { createSpeedLimitSpans } from "./speed-limit-spans";
 import { findStepTargetIndex } from "./step-target";
+
+/**
+ * Wall-clock seconds of play a run with speed limits computes ahead. Easing
+ * looks `SPEED_LIMIT_EASE` ahead; as much again covers the wait for the
+ * worker's next batch.
+ */
+const SPEED_LIMIT_LOOK_AHEAD = 2 * SPEED_LIMIT_EASE;
 
 /** Simulated seconds the demand must move by before the worker hears of it. */
 const DEMAND_STEP = 1 / 60;
@@ -92,21 +101,67 @@ export const EventPlaybackProvider: React.FC<EventPlaybackProviderProps> = ({
       ? "computeBuffer"
       : requestedMode;
 
+  // Each picture's limits, under a key of its own; the lowest per place applies.
+  const [speedLimitSets, setSpeedLimitSets] = useState<
+    ReadonlyMap<symbol, ReadonlyMap<string, number>>
+  >(() => new Map());
+  const speedLimits = new Map<string, number>();
+  for (const limits of speedLimitSets.values()) {
+    for (const [placeId, limit] of limits) {
+      speedLimits.set(
+        placeId,
+        Math.min(limit, speedLimits.get(placeId) ?? limit),
+      );
+    }
+  }
+  const limitedPlacesKey = JSON.stringify([...speedLimits.keys()].sort());
+  // Read again from the events whenever the run or the limited places change.
+  // A new speed for the same places reads nothing again: a picture can compute
+  // its limits from the state, and change them at every firing.
+  const [speedLimitSpans, setSpeedLimitSpans] = useState<{
+    simulation: typeof eventSimulation;
+    limitedPlacesKey: string;
+    findAt: ReturnType<typeof createSpeedLimitSpans> | null;
+  }>({ simulation: null, limitedPlacesKey: "[]", findAt: null });
+  if (
+    speedLimitSpans.simulation !== eventSimulation ||
+    speedLimitSpans.limitedPlacesKey !== limitedPlacesKey
+  ) {
+    setSpeedLimitSpans({
+      simulation: eventSimulation,
+      limitedPlacesKey,
+      findAt:
+        eventSimulation && speedLimits.size > 0
+          ? createSpeedLimitSpans(eventSimulation, speedLimits.keys())
+          : null,
+    });
+  }
+  const findSpeedLimitSpansRef = useLatest(
+    speedLimitSpans.findAt?.(speedLimits),
+  );
+
   const simulationDoneRef = useLatest(simulationDone);
   const coveredTimeRef = useLatest(coveredTime);
   const eventSimulationRef = useLatest(eventSimulation);
   const modeRef = useLatest(mode);
 
+  // Play can only ease into a step the run has reached, so limits need a
+  // longer lead at a high speed. Max ignores them.
+  const limitLead =
+    speedLimits.size > 0 && Number.isFinite(speed)
+      ? speed * SPEED_LIMIT_LOOK_AHEAD
+      : 0;
+
   // The run computes ahead of the viewed time by the mode's lead, and not at
   // all in view-only mode. Re-issued as the viewed time moves forward; a
   // demand that moved by less than a frame's worth of simulated time is not
-  // worth a message. A change of mode demands afresh, which is what takes
-  // the worker's target back down from the max mode's.
+  // worth a message. A change of mode or of the limits' lead demands afresh,
+  // which is what takes the worker's target back down from a longer lead.
   useEffect(() => {
     if (!playbackSource || mode === "viewOnly") {
       return;
     }
-    const lead = EVENT_PLAY_MODE_LEAD[mode];
+    const lead = Math.max(EVENT_PLAY_MODE_LEAD[mode], limitLead);
     let demanded = Number.NEGATIVE_INFINITY;
     const demand = (snapshot: { time: number }) => {
       const target = snapshot.time + lead;
@@ -117,7 +172,7 @@ export const EventPlaybackProvider: React.FC<EventPlaybackProviderProps> = ({
     };
     demand(playback.state.get());
     return playback.state.subscribe(demand);
-  }, [mode, playback, playbackSource]);
+  }, [limitLead, mode, playback, playbackSource]);
 
   // Discarding the run returns playback to the start. A run is only ever
   // replaced through a discard, so this also covers a new run; starting one
@@ -139,6 +194,7 @@ export const EventPlaybackProvider: React.FC<EventPlaybackProviderProps> = ({
         currentTime: now,
         coveredTime: coveredTimeRef.current,
         simulationDone: simulationDoneRef.current,
+        speedLimits: findSpeedLimitSpansRef.current,
       });
       if (playback.state.get().playState === "Playing") {
         frame = requestAnimationFrame(loop);
@@ -151,7 +207,13 @@ export const EventPlaybackProvider: React.FC<EventPlaybackProviderProps> = ({
         cancelAnimationFrame(frame);
       }
     };
-  }, [coveredTimeRef, playState, playback, simulationDoneRef]);
+  }, [
+    coveredTimeRef,
+    findSpeedLimitSpansRef,
+    playState,
+    playback,
+    simulationDoneRef,
+  ]);
 
   // A discrete run is viewed at its events: a view put between two of them
   // rests on the earlier one. Playing still moves the viewed time through
@@ -284,6 +346,16 @@ export const EventPlaybackProvider: React.FC<EventPlaybackProviderProps> = ({
       playback.setSpeed(next),
     ),
     setPlayMode: useStableCallback(setPlayMode),
+    limitSpeed: useStableCallback((limits: ReadonlyMap<string, number>) => {
+      const key = Symbol("speed limits");
+      setSpeedLimitSets((sets) => new Map(sets).set(key, limits));
+      return () =>
+        setSpeedLimitSets((sets) => {
+          const next = new Map(sets);
+          next.delete(key);
+          return next;
+        });
+    }),
   };
 
   return <EventPlaybackContext value={value}>{children}</EventPlaybackContext>;

@@ -15,6 +15,7 @@ import type {
   VisualizerFrame,
   VisualizerNotice,
   VisualizerProgress,
+  VisualizerSpeedLimit,
   VisualizerState,
   VisualizerTooltip,
   VisualizerViewControls,
@@ -103,6 +104,7 @@ const mount = async (
   const showChoice = vi.fn<(choice: VisualizerChoice | null) => void>();
   const showViewControls =
     vi.fn<(controls: VisualizerViewControls | null) => void>();
+  const limitSpeed = vi.fn<(limits: readonly VisualizerSpeedLimit[]) => void>();
   const redraw = vi.fn();
   const controller = new AbortController();
   ending.push(controller);
@@ -110,6 +112,7 @@ const mount = async (
     sunlight: false,
     realisticMaterials: false,
     loadingScreen,
+    slowMotion: true,
   });
   const draw = mountAnimatedScene(
     {
@@ -121,6 +124,7 @@ const mount = async (
       showProgress,
       showChoice,
       showViewControls,
+      limitSpeed,
     },
     look,
   );
@@ -143,6 +147,7 @@ const mount = async (
     showProgress,
     showChoice,
     showViewControls,
+    limitSpeed,
     redraw,
     look,
     end: () => controller.abort(),
@@ -219,11 +224,11 @@ describe("the picture of an animated scene", () => {
   });
 
   it("looks through the camera the person picks, and goes on with the move under way", async () => {
-    const { canvas, draw, redraw, showChoice } = await mount(
+    const { canvas, draw, redraw, showChoice, limitSpeed, look } = await mount(
       `return (
         <Visualizer.Scene navigation="orbit" camera={[6, 5, 8]} target={[0, 0, 0]} cameras={{
           Overview: {},
-          "Truck close up": { camera: [4, 1, 2], target: [4, 0, 0], projection: "orthographic", hide: { walls: true } },
+          "Truck close up": { camera: [4, 1, 2], target: [4, 0, 0], projection: "orthographic", hide: { walls: true }, maxSpeed: { Truck: 0.01, Dock: 0.5 } },
         }}>
           <group layer="walls"><box position={[-9, 0, 0]} /></group>
           {places.Dock.tokens.map((part) => (
@@ -247,6 +252,8 @@ describe("the picture of an animated scene", () => {
       camera: [6, 5, 8],
       projection: "perspective",
     });
+    // The overview limits no speed, so nothing is asked of play.
+    expect(limitSpeed).not.toHaveBeenCalled();
 
     draw(1000, loaded(holding({ Truck: [7n] })));
     // A draw moves things on by a tenth of a second at most.
@@ -282,6 +289,35 @@ describe("the picture of an animated scene", () => {
     expect(leaves(drawn.mock.lastCall?.[1].fitTo)).toEqual([]);
     expect(drawn.mock.lastCall?.[1].hidden).toEqual(new Set(["walls"]));
     expect(showChoice.mock.lastCall?.[0]?.selected).toBe("Truck close up");
+    expect(limitSpeed).toHaveBeenCalledExactlyOnceWith([
+      { place: "Truck", speed: 0.01 },
+      { place: "Dock", speed: 0.5 },
+    ]);
+    // Slow motion off takes the limits back at once and keeps the camera;
+    // on asks again.
+    redraw.mockClear();
+    look.set({
+      sunlight: false,
+      realisticMaterials: false,
+      loadingScreen: false,
+      slowMotion: false,
+    });
+    expect(limitSpeed).toHaveBeenLastCalledWith([]);
+    expect(redraw).toHaveBeenCalledOnce();
+    draw(0);
+    expect(showChoice.mock.lastCall?.[0]?.selected).toBe("Truck close up");
+    look.set({
+      sunlight: false,
+      realisticMaterials: false,
+      loadingScreen: false,
+      slowMotion: true,
+    });
+    draw(0);
+    expect(limitSpeed).toHaveBeenLastCalledWith([
+      { place: "Truck", speed: 0.01 },
+      { place: "Dock", speed: 0.5 },
+    ]);
+    expect(limitSpeed).toHaveBeenCalledTimes(3);
     play(1);
     expect(leaves(drawn.mock.lastCall?.[1].scene.nodes)).toEqual([4]);
   });
@@ -379,6 +415,7 @@ describe("the picture of an animated scene", () => {
       sunlight: false,
       realisticMaterials: false,
       loadingScreen: false,
+      slowMotion: true,
     });
 
     redraw.mockClear();
@@ -386,6 +423,7 @@ describe("the picture of an animated scene", () => {
       sunlight: true,
       realisticMaterials: true,
       loadingScreen: false,
+      slowMotion: true,
     });
     expect(redraw).toHaveBeenCalledOnce();
     draw(16);
@@ -400,6 +438,7 @@ describe("the picture of an animated scene", () => {
       sunlight: false,
       realisticMaterials: true,
       loadingScreen: false,
+      slowMotion: true,
     });
     expect(redraw).not.toHaveBeenCalled();
   });
@@ -409,6 +448,7 @@ describe("the picture of an animated scene", () => {
       sunlight: false,
       realisticMaterials: false,
       loadingScreen: false,
+      slowMotion: true,
     });
     const redraw = vi.fn();
     mountAnimatedScene(
@@ -421,6 +461,7 @@ describe("the picture of an animated scene", () => {
         showProgress: vi.fn(),
         showChoice: vi.fn(),
         showViewControls: vi.fn(),
+        limitSpeed: vi.fn(),
       },
       look,
     );
@@ -428,6 +469,7 @@ describe("the picture of an animated scene", () => {
       sunlight: true,
       realisticMaterials: false,
       loadingScreen: false,
+      slowMotion: true,
     });
     expect(redraw).not.toHaveBeenCalled();
   });

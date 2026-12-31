@@ -527,6 +527,11 @@ view does not move.
 The menu and the buttons are made for a light picture. Add `dark: true` to
 either over a dark one.
 
+A picture that shows a step too short to see at the chosen speed can slow play
+down through it with `limitSpeed([{ place, speed }])`: while `place` holds a
+token, play goes no faster than `speed`. Pass an empty list when the picture no
+longer needs it, such as after the person picks another camera.
+
 What a picture cannot show it says with `notify`: a state the code cannot
 draw, a file that did not load. The editor shows the notices over the picture.
 A `mount` or a `draw` that throws ends the picture: the editor reports the

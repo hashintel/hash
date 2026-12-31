@@ -28,6 +28,7 @@ import type {
   VisualizerChoice,
   VisualizerNotice,
   VisualizerProgress,
+  VisualizerSpeedLimit,
   VisualizerTooltip,
   VisualizerViewControls,
 } from "../../plugins/plugin-visualizer";
@@ -102,6 +103,7 @@ export interface PluginPictureProps {
 
 const ready: PictureStatus = { kind: "ready" };
 const noNotices: readonly VisualizerNotice[] = [];
+const noSpeedLimits: readonly VisualizerSpeedLimit[] = [];
 
 /**
  * One picture of a plugin: what holds its canvas, the driver that has it
@@ -129,6 +131,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
   const [choice, setChoice] = useState<VisualizerChoice | null>(null);
   const [viewControls, setViewControls] =
     useState<VisualizerViewControls | null>(null);
+  const [speedLimits, setSpeedLimits] = useState(noSpeedLimits);
 
   // A callback of another identity ends the picture and starts one, which
   // loses what the plugin kept in it. The compiler does not know that, so
@@ -155,6 +158,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
           ),
         onChoice: setChoice,
         onViewControls: setViewControls,
+        onSpeedLimits: setSpeedLimits,
       });
       setDriver(created);
       return () => {
@@ -166,6 +170,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
         setProgress(null);
         setChoice(null);
         setViewControls(null);
+        setSpeedLimits(noSpeedLimits);
       };
     },
     [visualizer],
@@ -218,6 +223,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
               net={net}
               code={code}
               path={path}
+              speedLimits={speedLimits}
             />
             {status.kind === "loading" ? <VisualizerLoading /> : null}
           </Suspense>

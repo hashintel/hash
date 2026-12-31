@@ -37,7 +37,8 @@ const runningSource = () => ({
 
 /**
  * The run behind `runningSource`: the initial state, a firing at 1.5 s and
- * another at 3 s, then a reference frame where its coverage ends.
+ * another at 3 s, then a reference frame where its coverage ends. The place
+ * `dock` holds a token between the two firings.
  */
 const runOf = (continuity: RunContinuity): EventSimulation => {
   const events = [
@@ -53,8 +54,14 @@ const runOf = (continuity: RunContinuity): EventSimulation => {
     | "getEvent"
     | "findDiscreteEventAtOrBefore"
     | "findDiscreteEventAfter"
+    | "getEventState"
   > = {
     continuity,
+    getEventState: (index) =>
+      ({
+        getPlaceTokenCount: (placeId: string) =>
+          placeId === "dock" && index === 1 ? 1 : 0,
+      }) as unknown as ReturnType<EventSimulation["getEventState"]>,
     findEventIndexAt: (time) =>
       events.findLastIndex((event) => event.time <= time),
     getEvent: (index) =>
@@ -209,6 +216,33 @@ describe("EventPlaybackProvider", () => {
     expect(source.demand).toHaveBeenCalledTimes(demandsSoFar);
   });
 
+  it("asks for more ahead at a high speed while a picture limits the speed, for play to ease in time", () => {
+    const source = runningSource();
+    const { playback } = mount({
+      state: "Paused",
+      playbackSource: source,
+      eventSimulation: runOf("continuous"),
+    });
+    const usual = EVENT_PLAY_MODE_LEAD.computeBuffer;
+
+    act(() => playback().setPlaybackSpeed(120));
+    expect(source.demand).toHaveBeenLastCalledWith(usual);
+
+    let release = () => {};
+    act(() => {
+      release = playback().limitSpeed(new Map([["dock", 0.01]]));
+    });
+    expect(source.demand).toHaveBeenLastCalledWith(60);
+    act(() => playback().setPlaybackSpeed(1));
+    expect(source.demand).toHaveBeenLastCalledWith(usual);
+    act(() => playback().setPlaybackSpeed(Number.POSITIVE_INFINITY));
+    expect(source.demand).toHaveBeenLastCalledWith(usual);
+
+    act(() => playback().setPlaybackSpeed(120));
+    act(() => release());
+    expect(source.demand).toHaveBeenLastCalledWith(usual);
+  });
+
   it("views a continuous run at any time it covers", () => {
     const { playback } = mount({
       state: "Paused",
@@ -284,5 +318,39 @@ describe("EventPlaybackProvider", () => {
 
     update({ state: "NotRun", playbackSource: null });
     expect(playback().playbackStore.get().time).toBe(0);
+  });
+
+  it("plays a limited step at the lowest limit the pictures on screen ask for", async () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
+      frames.push(callback),
+    );
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const { playback } = mount({
+      state: "Paused",
+      playbackSource: runningSource(),
+      eventSimulation: runOf("continuous"),
+    });
+
+    let releaseLowest = () => {};
+    act(() => {
+      playback().limitSpeed(new Map([["dock", 0.01]]));
+      releaseLowest = playback().limitSpeed(new Map([["dock", 0.005]]));
+    });
+
+    const viewed = () => playback().playbackStore.get();
+    const frameAt = (now: number) => act(() => frames.shift()?.(now));
+    act(() => playback().setTime(2));
+    await act(() => playback().play());
+    frameAt(0);
+    frameAt(1000);
+    expect(viewed().time).toBeCloseTo(2.005, 9);
+    expect(viewed()).toMatchObject({ speed: 1, actualSpeed: 0.005 });
+
+    act(() => releaseLowest());
+    frameAt(2000);
+    expect(viewed().time).toBeCloseTo(2.015, 9);
+    expect(viewed().actualSpeed).toBe(0.01);
+    vi.unstubAllGlobals();
   });
 });

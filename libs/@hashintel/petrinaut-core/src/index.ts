@@ -792,18 +792,21 @@ export {
   EVENT_PLAY_MODE_LEAD,
   formatPlaybackSpeed,
   PLAYBACK_SPEEDS,
+  SPEED_LIMIT_EASE,
 } from "./playback";
 export type {
   EventPlayback,
   EventPlaybackSnapshot,
   EventTickInput,
   EventTickResult,
+  FindSpeedLimitSpans,
   Playback,
   ComputePlayMode,
   PlaybackSnapshot,
   PlaybackSpeed,
   PlaybackState,
   PlayMode,
+  SpeedLimitSpan,
   TickInput,
   TickResult,
 } from "./playback";

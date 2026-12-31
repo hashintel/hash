@@ -175,7 +175,7 @@ The scene's own properties set the view:
 | `projection`      | `"perspective"` | Use `"orthographic"` for a view with no vanishing point.                                                                       |
 | `navigation`      | `"none"`        | Use `"orbit"` to turn the scene: drag to turn it, right-drag to move it, scroll to zoom, and double-click to restore the view. |
 | `models`          | None            | The models the scene draws, each a name and the URL of a file: `{{ Truck: "https://example.com/truck.glb" }}`.                 |
-| `cameras`         | None            | Other views of the same scene, each with a name, which you pick from a menu on the picture.                                    |
+| `cameras`         | None            | Other views of the same scene, each with a name, which you pick from a menu on the picture. One can slow play.                 |
 
 With no `camera`, the view fits the elements that have no key, so it stays still while the others move. If every element has a key, the view fits what is on screen and can move with it. Set `camera` and `target` to keep the view fixed.
 
@@ -207,6 +207,28 @@ return (
 - Switching keeps the run where it is: moves go on, and no model loads again. It restores the view, as a double-click does.
 - A hidden element is left out of the picture and has no tooltip. Its model still loads, so switching back shows it at once.
 
+A close-up can show a step that passes in a few frames at the speed that suits the rest of the run. Add `maxSpeed` to its camera to slow play down while a place holds a token: `maxSpeed: { Labelling: 0.005 }` plays the time `Labelling` holds a token at no more than 0.005x. The names are the net's places, and each speed is simulated seconds per second, or steps per second in a run in steps, above 0:
+
+```jsx
+return (
+  <Visualizer.Scene
+    cameras={{
+      Overview: {},
+      "Dock close up": { camera: [2, 1, 3], maxSpeed: { Dock: 0.01 } },
+    }}
+  >
+    {places.Dock.tokens.map((crate) => (
+      <box key={crate.id} color="#b45309" />
+    ))}
+  </Visualizer.Scene>
+);
+```
+
+- While that camera is picked, play eases down before the step and back up after it, so the rest of the run keeps the chosen speed. The chosen speed is the most play goes, and **Max** ignores the limits.
+- If several pictures on screen limit speeds, the lowest limit applies.
+- A limit computed from the net's state is worked out from the state on screen, not from the step ahead. Play cannot ease into a limit that is low only once the step has begun, and can pass a short step before it applies. To be sure play slows in time, give the place a fixed number, such as `maxSpeed: { Dock: 0.01 }`.
+- Turn the limits off with **Automatic slow motion** in **User settings → General → 3D scene**, or run **Toggle automatic slow motion in 3D scenes** from the command palette. It is on by default. Switching it during play takes effect at once and keeps the camera.
+
 A model is a binary glTF file (`.glb`) made in another tool. The net stores its URL and not the file.
 
 - A URL is written out in full, as a string: an `http(s)` address, a path on the site that serves Petrinaut, or a `data:` URL that holds the file. It cannot be computed from a token or a parameter. The `name` of a `<model>` can be, so a token can choose among the models declared.
@@ -218,7 +240,7 @@ A model is a binary glTF file (`.glb`) made in another tool. The net stores its 
 - The file must hold its meshes and textures itself, be no larger than 16 MB, and be on a site that lets other sites read it. Its textures must be PNG or JPEG, each no larger than 2,048 × 2,048 pixels and together no more than six of 1,024 × 1,024. Petrinaut does not support morph targets, skinning, GPU instancing or compression with Draco, Meshopt or Basis Universal. Animations inside a file do not play. A model that cannot be loaded shows the reason on the picture.
 - A scene declares at most 50 models, and one file places at most 5,000 meshes. A scene whose copies come to more than 50,000 meshes or 50,000,000 vertices shows a box for each model, and says so over the picture.
 
-The scene uses soft lighting and faint shadows. For warm, low sun and longer shadows, turn on **Sunlight** in **User settings → General → 3D scene**, or run **Toggle sunlight in 3D scenes** from the command palette. In a hall, which is a floor with walls of opaque boxes along its edges, the sun shines in through the windows: pale, thin boxes that lie on a wall. **Realistic materials**, next to it, gives things the surface of what they are made of. Bare metal of models gets fine brushed lines: the opaque parts whose material is at least 70% metallic and has no roughness or normal texture of its own. Other parts look like paint, rubber, timber or concrete, by their colour and roughness. A model can also name the belt of a conveyor: a material with `"extras": { "realisticMaterial": "steel-chain" }` in the glTF file looks like steel chain, and keeps its own colour while the setting is off. The names `modular-belt`, for a belt of plastic links, `strip-curtain`, `rubber`, `rolled-plate`, for the painted wall of a tank, and `windscreen`, for the dark glass of a vehicle, work the same way. All of these are for opaque parts. `guard` is for the pane of a machine guard, on a material with `"alphaMode": "BLEND"`: whatever its colour, the pane looks clear, reflects a little and leaves the machine behind it easy to see. A material with `"extras": { "realisticOnly": true }` is drawn only while the setting is on, for detail such as bolts and seams, and does not count towards the `size` of the model. The setting also gives a scene stronger light from one side and brighter edges. In a hall, the floor, metal, paint and glass also reflect the parts of the scene that stay in place. Its command is **Toggle realistic materials in 3D scenes**. **Loading screen** covers a scene as it opens until its models are ready, for ten seconds at most, instead of showing each one as it arrives. Its command is **Toggle loading screen in 3D scenes**. These choices are yours, in this browser: they apply to every 3D scene and do not change the net. Other tabs that are already open follow after a reload.
+The scene uses soft lighting and faint shadows. For warm, low sun and longer shadows, turn on **Sunlight** in **User settings → General → 3D scene**, or run **Toggle sunlight in 3D scenes** from the command palette. In a hall, which is a floor with walls of opaque boxes along its edges, the sun shines in through the windows: pale, thin boxes that lie on a wall. **Realistic materials**, next to it, gives things the surface of what they are made of. Bare metal of models gets fine brushed lines: the opaque parts whose material is at least 70% metallic and has no roughness or normal texture of its own. Other parts look like paint, rubber, timber or concrete, by their colour and roughness. A model can also name the belt of a conveyor: a material with `"extras": { "realisticMaterial": "steel-chain" }` in the glTF file looks like steel chain, and keeps its own colour while the setting is off. The names `modular-belt`, for a belt of plastic links, `strip-curtain`, `rubber`, `rolled-plate`, for the painted wall of a tank, and `windscreen`, for the dark glass of a vehicle, work the same way. All of these are for opaque parts. `guard` is for the pane of a machine guard, on a material with `"alphaMode": "BLEND"`: whatever its colour, the pane looks clear, reflects a little and leaves the machine behind it easy to see. A material with `"extras": { "realisticOnly": true }` is drawn only while the setting is on, for detail such as bolts and seams, and does not count towards the `size` of the model. The setting also gives a scene stronger light from one side and brighter edges. In a hall, the floor, metal, paint and glass also reflect the parts of the scene that stay in place. Its command is **Toggle realistic materials in 3D scenes**. **Loading screen** covers a scene as it opens until its models are ready, for ten seconds at most, instead of showing each one as it arrives. Its command is **Toggle loading screen in 3D scenes**. These choices, like **Automatic slow motion**, are yours, in this browser: they apply to every 3D scene and do not change the net. Other tabs that are already open follow after a reload.
 
 With **Realistic materials** on, orbit the scene to see how the light catches the grain of brushed steel, the ribs of a conveyor belt and the uneven finish of painted panels and sealed concrete. Fine detail fades as you zoom out.
 

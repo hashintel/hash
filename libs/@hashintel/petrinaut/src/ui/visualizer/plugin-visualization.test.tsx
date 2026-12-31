@@ -141,11 +141,13 @@ const Contexts = ({
   initialMarking = {},
   eventSimulation = null,
   playbackStore,
+  limitSpeed,
 }: {
   children: ReactNode;
   initialMarking?: InitialMarking;
   eventSimulation?: EventSimulation | null;
   playbackStore?: ReturnType<typeof createReadableStore<EventPlaybackSnapshot>>;
+  limitSpeed?: (limits: ReadonlyMap<string, number>) => () => void;
 }) => {
   const sdcpn = use(SDCPNContext);
   const languageClient = use(LanguageClientContext);
@@ -161,6 +163,7 @@ const Contexts = ({
             value={{
               ...playback,
               playbackStore: playbackStore ?? playback.playbackStore,
+              limitSpeed: limitSpeed ?? playback.limitSpeed,
             }}
           >
             {children}
@@ -304,6 +307,7 @@ describe("a visualizer that names a plugin", () => {
       playState: "Paused",
       time: 0,
       speed: 2,
+      actualSpeed: 2,
       mode: "viewOnly",
       continues: false,
     });
@@ -357,6 +361,7 @@ describe("a visualizer that names a plugin", () => {
       playState: "Paused",
       time: 0,
       speed: 1,
+      actualSpeed: 1,
       mode: "viewOnly",
       continues: false,
     });
@@ -411,7 +416,11 @@ describe("a visualizer that names a plugin", () => {
     });
     // Changing speed while that move finishes is not another step.
     await paintAfter(() =>
-      playbackStore.set({ ...playbackStore.get(), speed: 2 }),
+      playbackStore.set({
+        ...playbackStore.get(),
+        speed: 2,
+        actualSpeed: 2,
+      }),
     );
     expect(frames.at(-1)).toMatchObject({
       time: 3,
@@ -429,6 +438,7 @@ describe("a visualizer that names a plugin", () => {
       playState: "Paused",
       time: 0,
       speed: 1,
+      actualSpeed: 1,
       mode: "viewOnly",
       continues: false,
     });
@@ -530,6 +540,38 @@ describe("a visualizer that names a plugin", () => {
     expect(menu()).toBeNull();
   });
 
+  it("hands the player the speed limits a picture asks for, by the run's place, and takes them back", async () => {
+    const { visualizer, surfaces } = recordingVisualizer();
+    const release = vi.fn();
+    const limitSpeed = vi.fn<
+      (limits: ReadonlyMap<string, number>) => () => void
+    >(() => release);
+    await paintAfter(() =>
+      renderPlugins(
+        [floorPlugin(visualizer)],
+        <Contexts eventSimulation={loadingRun()} limitSpeed={limitSpeed}>
+          {picture("return <Floor.Plan />;")}
+        </Contexts>,
+      ),
+    );
+    expect(limitSpeed).not.toHaveBeenCalled();
+
+    act(() =>
+      surfaces[0]?.limitSpeed([
+        { place: "Truck", speed: 0.01 },
+        { place: "Truck", speed: 0 },
+        { place: "Nowhere", speed: 0.5 },
+      ]),
+    );
+    expect(limitSpeed).toHaveBeenCalledExactlyOnceWith(
+      new Map([["truck", 0.01]]),
+    );
+
+    act(() => surfaces[0]?.limitSpeed([]));
+    expect(release).toHaveBeenCalledOnce();
+    expect(limitSpeed).toHaveBeenCalledOnce();
+  });
+
   describe.each([
     ["a run", loadingRun()],
     ["a net without a run", null],
@@ -565,6 +607,7 @@ describe("a visualizer that names a plugin", () => {
         playState: "Paused",
         time: 0,
         speed: 1,
+        actualSpeed: 1,
         mode: "viewOnly",
         continues: false,
       });

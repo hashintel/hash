@@ -4,8 +4,9 @@
  *
  * ```
  * <Visualizer.Scene camera target ...>     the root, with the options of the view
- *   cameras={{ Name: { camera, target, projection, hide: { layer: true } } }}
- *                                          other views the person picks by name
+ *   cameras={{ Name: { camera, target, projection, hide: { layer: true }, maxSpeed: { Place: 0.01 } } }}
+ *                                          other views the person picks by name; through one, play
+ *                                          goes no faster than `maxSpeed` while its place holds a token
  *   <box key={part.id} layer ... />      `key` makes it the same thing in the next state; a camera can hide a `layer`
  *     move={{ duration, delay, ease, arc, on }}       how it gets from where it was to where it is
  *     enter={{ position, opacity, ..., duration }}    where a new one comes from
@@ -135,10 +136,17 @@ const holds: Readonly<Record<string, ViewLanguageElement["children"]>> = {
 
 /**
  * The language of the animated scenes of a net. It depends on the net for
- * one thing: the names `on` takes are the net's transitions.
+ * the names `on` takes, its transitions, and those a camera's `maxSpeed`
+ * takes, its places.
  */
 export const animatedSceneLanguage = (
-  transitions: readonly string[],
+  {
+    transitions,
+    places,
+  }: {
+    transitions: readonly string[];
+    places: readonly { readonly name: string }[];
+  },
   root: typeof animatedSceneTag | typeof legacySceneTag = animatedSceneTag,
 ): ViewLanguage => {
   const move = perTransition(timingFields, transitions);
@@ -173,7 +181,17 @@ export const animatedSceneLanguage = (
           navigation: { oneOf: ["none", "orbit"] },
           ...viewFields,
           cameras: {
-            map: { record: { ...viewFields, hide: { map: "boolean" } } },
+            map: {
+              record: {
+                ...viewFields,
+                hide: { map: "boolean" },
+                maxSpeed: {
+                  record: Object.fromEntries(
+                    places.map(({ name }) => [name, "number"]),
+                  ),
+                },
+              },
+            },
           },
           models: { map: "text" },
         },

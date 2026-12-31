@@ -5,7 +5,10 @@ import { usePluginCompilation } from "../use-plugin-compilation";
 import { PictureNotice } from "./picture-notice";
 import { PictureState } from "./picture-state";
 
-import type { PluginVisualizer } from "../../plugins/plugin-visualizer";
+import type {
+  PluginVisualizer,
+  VisualizerSpeedLimit,
+} from "../../plugins/plugin-visualizer";
 import type { VisualizedNet } from "../net-state";
 import type { PictureDriver } from "./picture-driver";
 
@@ -26,7 +29,9 @@ export const PictureCode: React.FC<{
   net: VisualizedNet;
   code: string;
   path: readonly string[] | null;
-}> = ({ driver, visualizer, net, code, path }) => {
+  /** The limits the picture asks play to keep to. */
+  speedLimits: readonly VisualizerSpeedLimit[];
+}> = ({ driver, visualizer, net, code, path, speedLimits }) => {
   const compilation = usePluginCompilation(visualizer, net, code);
   const [drawnNet, setDrawnNet] = useState<VisualizedNet | null>(null);
   if (compilation.ok && drawnNet !== net) {
@@ -47,6 +52,7 @@ export const PictureCode: React.FC<{
           net={drawnNet}
           path={path}
           animateSteps={!visualizer[settlePausedSteps]}
+          speedLimits={speedLimits}
         />
       ) : null}
       {compilation.ok ? null : (

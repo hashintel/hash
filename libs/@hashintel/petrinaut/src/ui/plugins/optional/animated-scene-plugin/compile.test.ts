@@ -46,7 +46,7 @@ describe("the code of an animated scene", () => {
     const examples = Array.from(
       section.matchAll(/```[jt]sx\n(?<code>[\s\S]*?)```/gu),
     );
-    expect(examples).toHaveLength(4);
+    expect(examples).toHaveLength(5);
     for (const example of examples) {
       const code = example.groups?.code ?? "";
       expect(code).toContain("<Visualizer.Scene");
@@ -97,6 +97,25 @@ describe("the code of an animated scene", () => {
         "error",
         "`Paint` is not a field of `on`. It takes Load, Ship.",
         "Paint",
+      ],
+    ]);
+  });
+
+  it("limits the speed of a camera by the places of the net, and of no other name", async () => {
+    expect(
+      await problemsOf(
+        `return <Visualizer.Scene cameras={{ Close: { maxSpeed: { Dock: 0.01, Truck: 0.5 } } }} />;`,
+      ),
+    ).toEqual([]);
+    expect(
+      await problemsOf(
+        `return <Visualizer.Scene cameras={{ Close: { maxSpeed: { Load: 0.01 } } }} />;`,
+      ),
+    ).toEqual([
+      [
+        "error",
+        "`Load` is not a field of `maxSpeed`. It takes Dock, Truck.",
+        "Load",
       ],
     ]);
   });

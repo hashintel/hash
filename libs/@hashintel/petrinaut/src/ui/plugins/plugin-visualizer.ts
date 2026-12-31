@@ -156,6 +156,17 @@ export interface VisualizerViewControls {
   readonly dark?: boolean;
 }
 
+/**
+ * The most speed play goes while a place of the net holds a token, such as a
+ * step that would otherwise pass in a few frames.
+ */
+export interface VisualizerSpeedLimit {
+  /** The name of the place, as the code reads it under `places`. */
+  readonly place: string;
+  /** Simulated seconds for each second: above 0. */
+  readonly speed: number;
+}
+
 /** What a picture draws on, and what it can ask of the editor. */
 export interface VisualizerSurface {
   /**
@@ -204,6 +215,15 @@ export interface VisualizerSurface {
    * the ones before. `null` takes them away, for a view that does not move.
    */
   readonly showViewControls: (controls: VisualizerViewControls | null) => void;
+  /**
+   * Asks play to go no faster than each limit while its place holds a
+   * token, in place of the limits asked for before. An empty list asks for
+   * none. Play eases down before such a step and back up after it. The
+   * fastest speed ignores them, and where several pictures limit one place,
+   * the lowest limit applies. Ask before the step begins: play looks ahead
+   * for the step, at the limits it was last given.
+   */
+  readonly limitSpeed: (limits: readonly VisualizerSpeedLimit[]) => void;
 }
 
 /** One state of the net. */
@@ -251,7 +271,8 @@ export interface VisualizerFrame<Compiled = unknown> {
    */
   readonly animate: boolean;
   /**
-   * How fast play goes: simulated seconds for each second. A picture runs
+   * How fast play goes: simulated seconds for each second, slowed where a
+   * speed limit applies. A picture runs
    * its moves on its own clock and multiplies the time that passed by it.
    * Finite whenever `animate` is `true`.
    */

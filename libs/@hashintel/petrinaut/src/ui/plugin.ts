@@ -51,6 +51,7 @@ export type {
   VisualizerNotice,
   VisualizerChoice,
   VisualizerProgress,
+  VisualizerSpeedLimit,
   VisualizerState,
   VisualizerSurface,
   VisualizerTooltip,

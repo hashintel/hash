@@ -17,6 +17,7 @@ import type {
   VisualizerNotice,
   VisualizerChoice,
   VisualizerProgress,
+  VisualizerSpeedLimit,
   VisualizerTooltip,
   VisualizerViewControls,
 } from "../../plugins/plugin-visualizer";
@@ -79,6 +80,7 @@ export const createPictureDriver = ({
   onProgress,
   onChoice,
   onViewControls,
+  onSpeedLimits,
 }: {
   visualizer: Pick<PluginVisualizer, "mount">;
   /** What holds the canvas. */
@@ -90,6 +92,7 @@ export const createPictureDriver = ({
   onProgress: (progress: VisualizerProgress | null) => void;
   onChoice: (choice: VisualizerChoice | null) => void;
   onViewControls: (controls: VisualizerViewControls | null) => void;
+  onSpeedLimits: (limits: readonly VisualizerSpeedLimit[]) => void;
 }): PictureDriver => {
   // What the picture draws from.
   let size: VisualizerCanvasSize | null = null;
@@ -126,6 +129,7 @@ export const createPictureDriver = ({
     onProgress(null);
     onChoice(null);
     onViewControls(null);
+    onSpeedLimits([]);
     onStatus({ kind: "plugin", error });
   };
 
@@ -227,6 +231,11 @@ export const createPictureDriver = ({
           showViewControls: (controls) => {
             if (!signal.aborted) {
               onViewControls(controls);
+            }
+          },
+          limitSpeed: (limits) => {
+            if (!signal.aborted) {
+              onSpeedLimits(limits);
             }
           },
         });
