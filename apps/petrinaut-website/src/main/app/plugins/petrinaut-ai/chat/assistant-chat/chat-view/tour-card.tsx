@@ -64,7 +64,7 @@ const stepStyle = css({
 
 /** A tour Petrinaut AI offers: the user starts it, from the first step or from any other. */
 export const TourCard = ({ tour }: { tour: ShowTourInput }) => {
-  const { editor, tours } = useAssistantChatApi();
+  const { tours } = useAssistantChatApi();
   const titleId = useId();
   // The key of the last start: the same tour can be on two cards.
   const [startedKey, setStartedKey] = useState<string | null>(null);
@@ -73,8 +73,6 @@ export const TourCard = ({ tour }: { tour: ShowTourInput }) => {
     running !== null && running.key === startedKey ? running.step : null;
 
   const start = (startAt: number) => {
-    // The objects of the tour are in the main net.
-    editor.navigate({ componentId: null });
     const started = tours.start({ ...tour, startAt });
     setStartedKey(started.applied ? started.value.key : null);
   };
