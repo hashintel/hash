@@ -3,7 +3,9 @@ import { type Box3, Color } from "three";
 import { expect, it, vi } from "vitest";
 
 import { homeOrbit } from "./orbit";
-import { drawScene, tooltipAt } from "./renderer";
+import { drawScene, isDarkScene, tooltipAt } from "./renderer";
+
+import type { Orbit } from "./orbit";
 
 // Where a tooltip is needs the camera and the meshes of a draw, and no WebGL.
 vi.mock("three", async (importOriginal) => ({
@@ -47,10 +49,83 @@ const canvasOf = (width: number, height: number) => {
   Object.assign(canvas, { width, height });
   vi.spyOn(canvas, "getContext").mockReturnValue({
     fillStyle: "",
-    drawImage: () => {},
+    ...Object.fromEntries(
+      [
+        "drawImage",
+        "beginPath",
+        "arc",
+        "fill",
+        "moveTo",
+        "lineTo",
+        "stroke",
+        "fillText",
+      ].map((name) => [name, () => {}]),
+    ),
   } as unknown as CanvasRenderingContext2D);
   return canvas;
 };
+
+it("draws the axes only while the view is not the one the code declares", () => {
+  const canvas = document.createElement("canvas");
+  canvas.width = 400;
+  canvas.height = 200;
+  const fillText = vi.fn();
+  const discs: unknown[] = [];
+  const context = {
+    fillStyle: "",
+    ...Object.fromEntries(
+      ["drawImage", "beginPath", "arc", "moveTo", "lineTo"].map((name) => [
+        name,
+        () => {},
+      ]),
+    ),
+    fill: () => discs.push(context.fillStyle),
+    stroke: () => {},
+    fillText,
+  };
+  vi.spyOn(canvas, "getContext").mockReturnValue(
+    context as unknown as CanvasRenderingContext2D,
+  );
+  const lettersFor = (orbit: Orbit, backgroundColor?: string) => {
+    fillText.mockClear();
+    discs.length = 0;
+    drawScene(canvas, {
+      scene: {
+        options: {
+          navigation: "orbit",
+          projection: "perspective",
+          backgroundColor,
+        },
+        nodes: [],
+      },
+      models: new Map(),
+      declared: new Map(),
+      modelStates: new Map(),
+      orbit,
+      look: {
+        sunlight: false,
+        realisticMaterials: false,
+        loadingScreen: false,
+      },
+      pixelRatio: 1,
+    });
+    return fillText.mock.calls.map(([letter]) => String(letter)).sort();
+  };
+
+  expect(lettersFor({ ...homeOrbit })).toEqual([]);
+  const moved = { ...homeOrbit, pan: [1, 0, 0] as const };
+  expect(lettersFor(moved)).toEqual(["X", "Y", "Z"]);
+
+  // The disc behind them is light on a light scene, and dark on a dark one.
+  const light = "rgba(255, 255, 255, 0.6)";
+  expect(discs[0]).toBe(light);
+  lettersFor(moved, "#05070d");
+  expect(discs[0]).toBe("rgba(51, 60, 72, 0.6)");
+  expect(isDarkScene(canvas)).toBe(true);
+  lettersFor(moved, "#ffffff");
+  expect(discs[0]).toBe(light);
+  expect(isDarkScene(canvas)).toBe(false);
+});
 
 it("finds a tooltip, and the area it is for, from the top left corner of the canvas", () => {
   const canvas = canvasOf(400, 200);

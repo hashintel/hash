@@ -321,7 +321,7 @@ describe("the tooltip along a ray", () => {
     const picture = createMeshes();
     const draws = drawsOf(buildDrawList(nodes), models, states);
     picture.update(draws);
-    const camera: Camera = sceneCamera({
+    const { camera }: { camera: Camera } = sceneCamera({
       options: {
         navigation: "none",
         projection,

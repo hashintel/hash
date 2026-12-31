@@ -21,6 +21,7 @@ import {
 import { PictureNotice } from "./picture-notice";
 import { PictureProgress } from "./picture-progress";
 import { PictureTooltip } from "./picture-tooltip";
+import { PictureViewControls } from "./picture-view-controls";
 
 import type {
   PluginVisualizer,
@@ -28,6 +29,7 @@ import type {
   VisualizerNotice,
   VisualizerProgress,
   VisualizerTooltip,
+  VisualizerViewControls,
 } from "../../plugins/plugin-visualizer";
 import type { VisualizedNet } from "../net-state";
 import type { VisualizerSize } from "../place-state-visualization/render-visualizer-hir";
@@ -79,6 +81,15 @@ const PictureStatusNotice: React.FC<{
   }
 };
 
+/**
+ * How far the buttons reach from the right edge of a picture, in pixels, with
+ * a gap beside them. It counts the columns that `PictureViewControls` wraps them into.
+ */
+const viewControlsReach = (pictureHeight: number): number => {
+  const inColumn = Math.max(1, Math.floor((pictureHeight - 48) / 28));
+  return 14 + Math.ceil(4 / inColumn) * 28;
+};
+
 export interface PluginPictureProps {
   pluginId: string;
   pluginName: string;
@@ -116,6 +127,8 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
   const [tooltip, setTooltip] = useState<VisualizerTooltip | null>(null);
   const [progress, setProgress] = useState<VisualizerProgress | null>(null);
   const [choice, setChoice] = useState<VisualizerChoice | null>(null);
+  const [viewControls, setViewControls] =
+    useState<VisualizerViewControls | null>(null);
 
   // A callback of another identity ends the picture and starts one, which
   // loses what the plugin kept in it. The compiler does not know that, so
@@ -141,6 +154,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
             JSON.stringify(shown) === JSON.stringify(next) ? shown : next,
           ),
         onChoice: setChoice,
+        onViewControls: setViewControls,
       });
       setDriver(created);
       return () => {
@@ -151,6 +165,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
         setTooltip(null);
         setProgress(null);
         setChoice(null);
+        setViewControls(null);
       };
     },
     [visualizer],
@@ -183,9 +198,17 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
         role="group"
         aria-label={`Visualizer drawn by the ${pluginName} plugin`}
       />
-      {/* The loading screen covers the choice with the picture. */}
+      {/* The loading screen covers the choice and the controls with the picture. */}
       {choice ? <PictureChoice choice={choice} /> : null}
-      {progress ? <PictureProgress progress={progress} /> : null}
+      {viewControls ? <PictureViewControls controls={viewControls} /> : null}
+      {progress ? (
+        <PictureProgress
+          progress={progress}
+          // A view that has moved can show its axes in the same corner.
+          bottom={viewControls?.reset ? 80 : 8}
+          right={viewControls ? viewControlsReach(height) : 8}
+        />
+      ) : null}
       <div className={overlayStyle}>
         {driver ? (
           <Suspense fallback={<VisualizerLoading />}>
