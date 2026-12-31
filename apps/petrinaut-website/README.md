@@ -130,6 +130,46 @@ to refresh the runtime. The scene reuses the eight filler meshes under
 `public/models/pet-bottling-line` and loads the remaining parts from
 `public/models/pet-labeller-outage`. Keep filename case intact.
 
+## PET weekly schedule
+
+Open `/examples/pet-weekly-schedule` and start the simulation with **JS
+adaptive**. It opens on **Factory** with the late-sugar scenario. One second on
+the timeline is one hour from Monday 06:00. **Factory** draws the whole hall, and
+its **Camera** menu turns to close-ups of filling, labelling, packing and pickup.
+**Sugar and syrup** draws the sugar intake.
+
+The net decides orders, stops, stock, the silo and tanker loads, and when each
+truckload moves on. One load stands for 26 pallets. The hall, the infeed belt,
+the guard rail, individual bottle paths and the way vehicles drive in are
+illustrative. The tanker reverses in during the last half hour of its simulated
+countdown and stops when the net puts it at the bay. Once it is empty, it drives
+off during the last five minutes that the net keeps it there.
+
+Every motion is a function of the net's own countdowns, so scrubbing shows the
+same picture as playback. The dispatch countdown covers the last pallet's trip on
+the cart, the lift, the lorry and its departure. The lorry is symbolic, because
+26 pallets need a longer one.
+
+A truckload draws 28 sample bottles. The last one of an order draws a few more, so
+the wheels keep turning normally before they run out. The filler is already empty
+for the last part of that truckload, about 13 minutes of running time in order 1,
+while the net still counts it as running. It stays empty while the drink changes
+and fills again when the net starts the next run. The sample bottles illustrate
+load progress, not the filler's output. An order of a single truckload would make
+the filler's lid jump at its end; no scenario has one.
+
+The views and their cameras are part of
+`src/examples/models/pet-weekly-schedule.json`. Some close-ups hide the frames
+or the guard rail in front of them through their `layer`. After
+editing them, run `yarn workspace @apps/petrinaut-website examples:generate`.
+Their models are under `public/models/pet-weekly-schedule`. The scene shows
+state through physical features only: it has no signs or state lights. Hover over
+a machine, a tank, a pallet or a truck to read its order, why the filler has
+stopped, and whether syrup is mixing, ready or in use. The text says only what
+the net knows. The net counts two syrup tanks without saying which holds which
+order, so both list what the two hold. It has one kind of random stop, so the
+filler is "under repair" after a jam and a fault alike.
+
 ## Example embeds and oEmbed
 
 Canonical example pages live below `/examples`. The JSON oEmbed endpoint at
