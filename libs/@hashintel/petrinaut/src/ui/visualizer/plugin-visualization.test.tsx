@@ -530,6 +530,108 @@ describe("a visualizer that names a plugin", () => {
     expect(menu()).toBeNull();
   });
 
+  it("opens the light a picture offers from its view controls, and resets it", async () => {
+    const { visualizer, surfaces } = recordingVisualizer();
+    await paintAfter(() =>
+      renderPlugins(
+        [floorPlugin(visualizer)],
+        <Contexts>{picture("return <Floor.Plan />;")}</Contexts>,
+      ),
+    );
+    const set = vi.fn();
+    const reset = vi.fn();
+    const offer = (changed: boolean) =>
+      act(() =>
+        surfaces[0]?.showLightControls({
+          presets: ["Original", "Bright"],
+          preset: changed ? null : "Original",
+          choosePreset: () => {},
+          sliders: [
+            {
+              id: "haze",
+              label: "Haze",
+              value: changed ? 40 : 0,
+              min: 0,
+              max: 100,
+              step: 5,
+              text: changed ? "40%" : "Off",
+            },
+          ],
+          set,
+          reset: changed ? reset : null,
+        }),
+      );
+    offer(false);
+    // A picture whose view does not move still has its light button.
+    expect(screen.queryByRole("button", { name: "Zoom in" })).toBeNull();
+    const button = screen.getByRole("button", { name: "Lighting" });
+    act(() => button.click());
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    const resetButton = await screen.findByRole("button", {
+      name: "Reset lighting",
+    });
+    expect(resetButton.getAttribute("aria-disabled")).toBe("true");
+    const haze = screen.getByRole("slider", { name: /Haze/ });
+    act(() => {
+      haze.focus();
+      haze.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+      );
+    });
+    expect(set).toHaveBeenLastCalledWith("haze", 5);
+
+    // Escape closes the panel, and the editor, which closes the picture on it, never hears it.
+    const heard = vi.fn();
+    window.addEventListener("keydown", heard);
+    act(() => {
+      haze.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    window.removeEventListener("keydown", heard);
+    expect(heard).not.toHaveBeenCalled();
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(button);
+    act(() => button.click());
+    await screen.findByRole("button", { name: "Reset lighting" });
+
+    // Escape on the button, with the panel open, closes only the panel.
+    act(() => {
+      button.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    act(() => button.click());
+    await screen.findByRole("button", { name: "Reset lighting" });
+
+    // Escape in the open preset menu closes the menu, and leaves the panel open.
+    const presets = screen.getByRole("combobox", { name: "Lighting preset" });
+    act(() => presets.click());
+    const option = await screen.findByRole("option", { name: "Bright" });
+    window.addEventListener("keydown", heard);
+    act(() => {
+      option.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    window.removeEventListener("keydown", heard);
+    expect(heard).not.toHaveBeenCalled();
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+
+    offer(true);
+    expect(button.dataset.changed).toBe("true");
+    expect(
+      screen.getByRole("combobox", { name: "Lighting preset" }).textContent,
+    ).toContain("Custom");
+    act(() => screen.getByRole("button", { name: "Reset lighting" }).click());
+    expect(reset).toHaveBeenCalledOnce();
+
+    // Realistic materials off takes the button away.
+    act(() => surfaces[0]?.showLightControls(null));
+    expect(screen.queryByRole("button", { name: "Lighting" })).toBeNull();
+  });
+
   describe.each([
     ["a run", loadingRun()],
     ["a net without a run", null],

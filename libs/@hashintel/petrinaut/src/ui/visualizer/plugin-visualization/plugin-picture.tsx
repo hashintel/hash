@@ -26,6 +26,7 @@ import { PictureViewControls } from "./picture-view-controls";
 import type {
   PluginVisualizer,
   VisualizerChoice,
+  VisualizerLightControls,
   VisualizerNotice,
   VisualizerProgress,
   VisualizerTooltip,
@@ -85,9 +86,9 @@ const PictureStatusNotice: React.FC<{
  * How far the buttons reach from the right edge of a picture, in pixels, with
  * a gap beside them. It counts the columns that `PictureViewControls` wraps them into.
  */
-const viewControlsReach = (pictureHeight: number): number => {
+const viewControlsReach = (pictureHeight: number, buttons: number): number => {
   const inColumn = Math.max(1, Math.floor((pictureHeight - 48) / 28));
-  return 14 + Math.ceil(4 / inColumn) * 28;
+  return 14 + Math.ceil(buttons / inColumn) * 28;
 };
 
 export interface PluginPictureProps {
@@ -129,6 +130,8 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
   const [choice, setChoice] = useState<VisualizerChoice | null>(null);
   const [viewControls, setViewControls] =
     useState<VisualizerViewControls | null>(null);
+  const [lightControls, setLightControls] =
+    useState<VisualizerLightControls | null>(null);
 
   // A callback of another identity ends the picture and starts one, which
   // loses what the plugin kept in it. The compiler does not know that, so
@@ -155,6 +158,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
           ),
         onChoice: setChoice,
         onViewControls: setViewControls,
+        onLightControls: setLightControls,
       });
       setDriver(created);
       return () => {
@@ -166,6 +170,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
         setProgress(null);
         setChoice(null);
         setViewControls(null);
+        setLightControls(null);
       };
     },
     [visualizer],
@@ -200,13 +205,22 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
       />
       {/* The loading screen covers the choice and the controls with the picture. */}
       {choice ? <PictureChoice choice={choice} /> : null}
-      {viewControls ? <PictureViewControls controls={viewControls} /> : null}
+      {viewControls || lightControls ? (
+        <PictureViewControls controls={viewControls} light={lightControls} />
+      ) : null}
       {progress ? (
         <PictureProgress
           progress={progress}
           // A view that has moved can show its axes in the same corner.
           bottom={viewControls?.reset ? 80 : 8}
-          right={viewControls ? viewControlsReach(height) : 8}
+          right={
+            viewControls || lightControls
+              ? viewControlsReach(
+                  height,
+                  (viewControls ? 4 : 0) + (lightControls ? 1 : 0),
+                )
+              : 8
+          }
         />
       ) : null}
       <div className={overlayStyle}>

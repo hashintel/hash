@@ -9,9 +9,11 @@ import { modelStore } from "./model-store";
 import { homeOrbit } from "./orbit";
 import { mountAnimatedScene } from "./picture";
 import { disposeScene, drawScene, isDarkScene, tooltipAt } from "./renderer";
+import { originalLight } from "./scene-light";
 
 import type {
   VisualizerChoice,
+  VisualizerLightControls,
   VisualizerFrame,
   VisualizerNotice,
   VisualizerProgress,
@@ -30,6 +32,7 @@ vi.mock("./renderer", () => ({
   drawScene: vi.fn(),
   disposeScene: vi.fn(),
   isDarkScene: vi.fn(() => false),
+  lightBaseOf: vi.fn(() => ({ limits: "open", height: 40 })),
   tooltipAt: vi.fn(() => null),
   // A scene that reaches one unit from where the code looks.
   withinReach: vi.fn((_canvas, _from, next: Orbit) => ({
@@ -103,6 +106,8 @@ const mount = async (
   const showChoice = vi.fn<(choice: VisualizerChoice | null) => void>();
   const showViewControls =
     vi.fn<(controls: VisualizerViewControls | null) => void>();
+  const showLightControls =
+    vi.fn<(controls: VisualizerLightControls | null) => void>();
   const redraw = vi.fn();
   const controller = new AbortController();
   ending.push(controller);
@@ -111,6 +116,7 @@ const mount = async (
     realisticMaterials: false,
     loadingScreen,
   });
+  const lighting = createReadableStore(originalLight);
   const draw = mountAnimatedScene(
     {
       canvas,
@@ -121,8 +127,10 @@ const mount = async (
       showProgress,
       showChoice,
       showViewControls,
+      showLightControls,
     },
     look,
+    lighting,
   );
 
   let frame: VisualizerFrame<AnimatedSceneProgram> = {
@@ -143,8 +151,10 @@ const mount = async (
     showProgress,
     showChoice,
     showViewControls,
+    showLightControls,
     redraw,
     look,
+    lighting,
     end: () => controller.abort(),
     /** Draws again `after` milliseconds. Whether the picture asked for one more. */
     draw: (
@@ -404,6 +414,76 @@ describe("the picture of an animated scene", () => {
     expect(redraw).not.toHaveBeenCalled();
   });
 
+  it("offers light controls only with realistic materials, and draws their light and haze only then", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { draw, look, lighting, showLightControls } = await mount(
+        `return <Visualizer.Scene navigation="orbit"><box /></Visualizer.Scene>;`,
+        holding({}),
+      );
+      const offered = () => showLightControls.mock.lastCall?.[0];
+      const drawnWith = () => drawn.mock.lastCall?.[1];
+      // Low fidelity, which Realistic materials off is, has no light to turn.
+      expect(
+        showLightControls.mock.calls.flat().every((offer) => offer === null),
+      ).toBe(true);
+
+      look.set({
+        sunlight: true,
+        realisticMaterials: true,
+        loadingScreen: false,
+      });
+      draw(16);
+      const controls = offered();
+      expect(controls?.reset).toBeNull();
+      expect(controls?.preset).toBe("Original");
+      // Height counts from the look's 40°, which the renderer reported.
+      expect(controls?.sliders.find(({ id }) => id === "height")).toMatchObject(
+        { value: 0, min: -35, max: 45, text: "40° up" },
+      );
+
+      controls?.set("haze", 60);
+      // Offered again before the next draw, so a second key press counts from 60.
+      expect(offered()?.sliders.find(({ id }) => id === "haze")?.value).toBe(
+        60,
+      );
+      offered()?.set("height", -20);
+      draw(16);
+      expect(drawnWith()).toMatchObject({
+        light: { haze: 0.6, height: -20, preset: null },
+        // A hall reflects light only once it stays.
+        settledLight: originalLight,
+      });
+      expect(offered()?.preset).toBeNull();
+      vi.advanceTimersByTime(300);
+      draw(16);
+      expect(drawnWith()?.settledLight).toMatchObject({ height: -20 });
+
+      // Low fidelity: the light the person turned stays, but nothing draws it.
+      look.set({
+        sunlight: true,
+        realisticMaterials: false,
+        loadingScreen: false,
+      });
+      draw(16);
+      expect(offered()).toBeNull();
+
+      look.set({
+        sunlight: true,
+        realisticMaterials: true,
+        loadingScreen: false,
+      });
+      draw(16);
+      offered()?.reset?.();
+      expect(lighting.get()).toBe(originalLight);
+      draw(16);
+      expect(offered()?.reset).toBeNull();
+      expect(drawnWith()).toMatchObject({ light: originalLight });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("listens to no look when its canvas is gone before it is mounted", () => {
     const look = createReadableStore({
       sunlight: false,
@@ -421,8 +501,10 @@ describe("the picture of an animated scene", () => {
         showProgress: vi.fn(),
         showChoice: vi.fn(),
         showViewControls: vi.fn(),
+        showLightControls: vi.fn(),
       },
       look,
+      createReadableStore(originalLight),
     );
     look.set({
       sunlight: true,

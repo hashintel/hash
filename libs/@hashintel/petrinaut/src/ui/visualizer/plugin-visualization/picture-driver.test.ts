@@ -10,6 +10,7 @@ import type {
   VisualizerFrame,
   VisualizerNotice,
   VisualizerChoice,
+  VisualizerLightControls,
   VisualizerProgress,
   VisualizerState,
   VisualizerSurface,
@@ -68,6 +69,7 @@ const recorder = (
   const progress: (VisualizerProgress | null)[] = [];
   const choices: (VisualizerChoice | null)[] = [];
   const viewControls: (VisualizerViewControls | null)[] = [];
+  const lightControls: (VisualizerLightControls | null)[] = [];
   const element = document.createElement("div");
   const driver = createPictureDriver({
     visualizer: {
@@ -83,6 +85,7 @@ const recorder = (
     onProgress: (said) => progress.push(said),
     onChoice: (offered) => choices.push(offered),
     onViewControls: (offered) => viewControls.push(offered),
+    onLightControls: (offered) => lightControls.push(offered),
   });
   return {
     driver,
@@ -95,6 +98,7 @@ const recorder = (
     progress,
     choices,
     viewControls,
+    lightControls,
     drawn: () => frames.map(inShort),
   };
 };
@@ -307,6 +311,7 @@ describe("createPictureDriver", () => {
       progress,
       choices,
       viewControls,
+      lightControls,
       drawn,
     } = recorder((draw) => (frame) => {
       if (frame.compiled === "bad") {
@@ -342,6 +347,15 @@ describe("createPictureDriver", () => {
       reset: null,
     });
     expect(viewControls).toEqual([null]);
+    surfaces[0]?.showLightControls({
+      presets: ["Too late"],
+      preset: "Too late",
+      choosePreset: () => {},
+      sliders: [],
+      set: () => {},
+      reset: null,
+    });
+    expect(lightControls).toEqual([null]);
 
     // Nothing but other code gives it another chance.
     driver.show(passed(2));

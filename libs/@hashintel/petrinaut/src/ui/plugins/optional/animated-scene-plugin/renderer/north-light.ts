@@ -5,11 +5,13 @@
  * set the same lights differently.
  */
 import {
+  Color,
   DataTexture,
   DirectionalLight,
   EquirectangularReflectionMapping,
   FloatType,
   HemisphereLight,
+  MathUtils,
   PMREMGenerator,
   RGBAFormat,
   Scene,
@@ -17,7 +19,14 @@ import {
   Vector3,
 } from "three";
 
+import { isOriginalLight, lightLimits, originalLight } from "../scene-light";
+
+import type { LightBase, SceneLight } from "../scene-light";
 import type { Box3, WebGLRenderer } from "three";
+
+/** Lamp light at about 2700 K, and north sky at about 10000 K. */
+const warm = new Color(0xffa25a);
+const cool = new Color(0xbcd3ff);
 
 // A studio panorama with banks of tall windows. Precompute the horizontal
 // and vertical profiles separately rather than exponentiating per texel.
@@ -140,17 +149,55 @@ export const northLight = (renderer: WebGLRenderer) => {
   const plainShadow = key.shadow;
   const windowShadow = key.shadow.clone();
   windowShadow.mapSize.set(4096, 4096);
+  /**
+   * Turns the rig, as `fit` set it from the look, by `light`, and gives the
+   * direction of its key light, within the limits of `base`.
+   */
+  const adjust = (
+    { strength, fill, warmth, turn, height }: SceneLight,
+    base: LightBase,
+    direction: Vector3,
+  ): Vector3 => {
+    key.intensity *= strength;
+    sky.intensity *= fill;
+    bounce.intensity *= fill;
+    // The room shows in what reflects it. More of it makes a polished floor
+    // mirror the sunlit patches as a hot spot, so fill only takes it down.
+    scene.environmentIntensity *= Math.min(1, Math.sqrt(fill));
+    if (warmth !== 0) {
+      const [lamp, heaven] = warmth > 0 ? [warm, cool] : [cool, warm];
+      key.color.lerp(lamp, Math.abs(warmth) * 0.55);
+      sky.color.lerp(heaven, Math.abs(warmth) * 0.2);
+    }
+    const limits = lightLimits[base.limits];
+    const rise = MathUtils.degToRad(
+      MathUtils.clamp(base.height + height, limits.lowest, limits.highest),
+    );
+    const bearing =
+      Math.atan2(direction.z, direction.x) +
+      MathUtils.degToRad(MathUtils.clamp(turn, -limits.turn, limits.turn));
+    return new Vector3(
+      Math.cos(rise) * Math.cos(bearing),
+      Math.sin(rise),
+      Math.cos(rise) * Math.sin(bearing),
+    );
+  };
   const fit = (
     bounds: Box3,
     sunlight: boolean,
     windowSun: Vector3 | null = null,
     /** Less light from all around than from one side, so that things have a lit and a shaded side. */
     isDeep = false,
+    light: SceneLight = originalLight,
   ) => {
     const sun = sunlight ? windowSun : null;
     const plainLook = sunlight ? looks.sunlight : looks.studio;
     const look = sun ? looks.windowSun : plainLook;
-    const direction = sun ?? plainLook.direction;
+    const baseDirection = sun ?? plainLook.direction;
+    const base: LightBase = {
+      limits: sun ? "windows" : "open",
+      height: MathUtils.radToDeg(Math.asin(baseDirection.y)),
+    };
     // Pictures of several editors can share the rig, so every frame sets it.
     key.color.set(look.key.color);
     key.intensity = look.key.intensity * (isDeep ? (sun ? 0.75 : 1.6) : 1);
@@ -161,6 +208,10 @@ export const northLight = (renderer: WebGLRenderer) => {
     sky.intensity = look.sky.intensity * (isDeep ? 0.5 : 1);
     bounce.intensity = look.bounce * (isDeep ? 0.35 : 1);
     scene.environmentIntensity = look.reflections;
+    // The look as it is takes none of this, so that it draws as it always did.
+    const direction = isOriginalLight(light)
+      ? baseDirection
+      : adjust(light, base, baseDirection);
     const { center, radius } = bounds.getBoundingSphere(new Sphere());
     const extent = Math.max(0.001, radius * 1.05);
     key.target.position.copy(center);
@@ -176,10 +227,16 @@ export const northLight = (renderer: WebGLRenderer) => {
       far: extent * 3.5,
     });
     camera.updateProjectionMatrix();
-    return { extent, center, base: bounds.isEmpty() ? 0 : bounds.min.y };
+    return {
+      extent,
+      center,
+      base: bounds.isEmpty() ? 0 : bounds.min.y,
+      light: base,
+    };
   };
   return {
     scene,
+    key,
     fit,
     dispose: () => {
       map.dispose();

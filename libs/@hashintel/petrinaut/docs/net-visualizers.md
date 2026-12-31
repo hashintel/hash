@@ -235,6 +235,10 @@ To look around a scene with `navigation="orbit"`:
 
 Buttons show in the bottom right corner while the pointer is over the scene, and always on a touch screen. The hand makes a plain drag move the view, and a drag with Shift turn it. The others zoom and reset the view.
 
+With **Realistic materials** on, select the lightbulb to open **Lighting**. Pick a preset or adjust strength, fill, warmth, direction and height. **Haze** softens distant objects. With **Sunlight** on, haze also reveals shafts of light through windows. In a hall, the direction and height controls keep the sun at angles that let light in through the windows.
+
+A dot on the lightbulb shows that the lighting has changed. **Reset** restores the original lighting. Adjustments apply to all 3D scenes until you close the editor and are never saved. Turning off **Realistic materials** hides the button and disables the adjustments.
+
 Once you leave the view the code declares, the bottom left corner shows which way the X, Y and Z axes point. The view moves no further than the edge of the scene.
 
 In **Load example → PET Bottling Line**, open **Rotary filler** and start the simulation. Follow a bottle through rinsing, filling and capping. Drag the timeline back to see its fill level at an earlier time.
