@@ -1,8 +1,11 @@
 export const moneyTransferGeometry = (
   <g fill="none">
-    <path d="M3 6h18m-4-4 4 4-4 4M21 18H3m4-4-4 4 4 4" />
-    <g transform="translate(5 5) scale(.55)">
-      <path d="M15 7c-5-3-9 3-3 5s2 8-3 5M12 3v18" />
+    <path d="M3 5.25h18m-3.5-3.5L21 5.25l-3.5 3.5M21 18.75H3m3.5-3.5L3 18.75l3.5 3.5" />
+    <g transform="translate(12 12)">
+      <path
+        strokeWidth="calc(var(--hash-icon-stroke-width) * .68)"
+        d="M2.15-1.6C2.15-3.7-2.15-3.7-2.15-1.5S2.15-.6 2.15 1.5s-4.3 2.2-4.3.15M0-4.25V4.25"
+      />
     </g>
   </g>
 );
