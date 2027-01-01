@@ -37,6 +37,29 @@ describe.each([
     },
   );
 
+  it.each(["outline", "filled"] as const)(
+    "keeps the %s orbit open and the satellite in view as it rotates",
+    (variant) => {
+      const svg = draw("orbit", variant, 700);
+      const body = svg.querySelector('circle[cx="12"]');
+      const satellite = svg.querySelector('circle[stroke="none"]');
+      const track = svg.querySelector("path");
+      expect(body?.closest("[fill]")?.getAttribute("fill")).toBe(
+        variant === "filled" ? "currentColor" : "none",
+      );
+      expect(satellite?.getAttribute("fill")).toBe("currentColor");
+      const orbitRadius = Math.hypot(
+        Number(satellite?.getAttribute("cx")) - 12,
+        Number(satellite?.getAttribute("cy")) - 12,
+      );
+      expect(
+        orbitRadius + Number(satellite?.getAttribute("r")),
+      ).toBeLessThanOrEqual(12);
+      expect(track?.closest("[fill]")?.getAttribute("fill")).toBe("none");
+      expect(track?.getAttribute("d")).toMatch(/^M[^Z]+A[^Z]+$/i);
+    },
+  );
+
   it.each(["boxLocation", "entityEdit", "entityPlus"] as const)(
     "keeps the top of the compact box in %s free of a tape seam",
     (name) => {
