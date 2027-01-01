@@ -1,9 +1,10 @@
 import { Meta } from "@storybook/addon-docs/blocks";
-import { Children, cloneElement, Fragment, useState } from "react";
+import { cloneElement, Fragment, useState } from "react";
 
 import { noop } from "../../util/noop";
 import { DemoState } from "../../../docs/blocks/demo-state";
 import { DoList, DontList } from "../../../docs/blocks/do-dont-list";
+import { getDemoChild } from "../../../docs/blocks/get-demo-child";
 import { PropsTable } from "../../../docs/blocks/props-table";
 import { ReferenceLinks } from "../../../docs/blocks/reference-links";
 import { Stage } from "../../../docs/blocks/stage";
@@ -41,7 +42,7 @@ Lets users turn a single independent option on or off.
 />
 
 export const ResolvesIndeterminate = ({ children }) => {
-  const child = Children.only(children);
+  const child = getDemoChild(children);
   const [state, setState] = useState({
     indeterminate: !!child.props.indeterminate,
     value: !!child.props.value,

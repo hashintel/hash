@@ -1,7 +1,8 @@
 import { Meta } from "@storybook/addon-docs/blocks";
-import { Children, cloneElement, Fragment, useState } from "react";
+import { cloneElement, Fragment, useState } from "react";
 
 import { DoList, DontList } from "../../../docs/blocks/do-dont-list";
+import { getDemoChild } from "../../../docs/blocks/get-demo-child";
 import { PropsTable } from "../../../docs/blocks/props-table";
 import { ReferenceLinks } from "../../../docs/blocks/reference-links";
 import { Stage } from "../../../docs/blocks/stage";
@@ -133,7 +134,7 @@ Set `loading` while a request runs: the button goes inert, shows a spinner, and 
 Set `pressed` when a button reflects an on/off state it controls, such as an open panel or an active filter. Note that `pressed` only changes the visual state: [toggle buttons](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Roles/button_role#toggle_buttons) carry a specific ARIA meaning, so pair it with `aria-pressed` when the button is a true toggle.
 
 export const TogglesPressed = ({ children }) => {
-  const child = Children.only(children);
+  const child = getDemoChild(children);
   const [pressed, setPressed] = useState(!!child.props.pressed);
   return cloneElement(child, {
     pressed,

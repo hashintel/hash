@@ -1,8 +1,9 @@
 import { Meta } from "@storybook/addon-docs/blocks";
-import { Children, cloneElement, Fragment, useState } from "react";
+import { cloneElement, Fragment, useState } from "react";
 
 import { noop } from "../../util/noop";
 import { DoList, DontList } from "../../../docs/blocks/do-dont-list";
+import { getDemoChild } from "../../../docs/blocks/get-demo-child";
 import { PropsTable } from "../../../docs/blocks/props-table";
 import { ReferenceLinks } from "../../../docs/blocks/reference-links";
 import { Stage } from "../../../docs/blocks/stage";
@@ -40,7 +41,7 @@ reassembles into the FilterValue shape the value prop takes. Serializes
 transparently, so the Code tab shows the child as written. */}
 
 export const FilterDemo = ({ children }) => {
-  const child = Children.only(children);
+  const child = getDemoChild(children);
   const [value, setValue] = useState(child.props.value ?? null);
   return cloneElement(child, {
     value,
