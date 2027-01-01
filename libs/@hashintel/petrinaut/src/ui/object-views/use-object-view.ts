@@ -7,6 +7,7 @@ import type { SelectionItem } from "@hashintel/petrinaut-core";
 export const noObjectViews: ObjectViewRegistry = {
   register: () => () => {},
   elementsOf: () => [],
+  highlight: () => () => {},
 };
 
 /** The registry of the editor around a component. Outside one, it keeps nothing. */

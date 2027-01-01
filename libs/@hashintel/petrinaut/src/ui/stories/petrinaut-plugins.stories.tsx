@@ -4,6 +4,7 @@ import { PetrinautStoryProvider } from "./petrinaut-story-provider";
 import {
   contributingPlugins,
   echoAssistantPlugin,
+  transitionsPlugin,
   writingAssistantPlugin,
 } from "./story-plugins";
 
@@ -26,6 +27,14 @@ type Story = StoryObj<typeof meta>;
 /** Two plugins: see them in User settings → Plugins, and their setting under Viewport. */
 export const Contributions: Story = {
   args: { plugins: contributingPlugins },
+};
+
+/**
+ * Objects highlighted by a plugin: open the Transitions tab of the bottom
+ * panel, and point at a transition to see it with its places.
+ */
+export const Highlight: Story = {
+  args: { plugins: [transitionsPlugin] },
 };
 
 /** An assistant from a plugin: its content and title bar in the editor's panel. */

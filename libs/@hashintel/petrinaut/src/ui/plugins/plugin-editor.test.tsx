@@ -1,9 +1,19 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, screen } from "@testing-library/react";
-import { type ReactNode, use, useLayoutEffect, useState } from "react";
+import {
+  type ReactNode,
+  StrictMode,
+  use,
+  useLayoutEffect,
+  useState,
+} from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createReadableStore } from "@hashintel/petrinaut-core";
+import {
+  createJsonDocHandle,
+  createPetrinaut,
+  createReadableStore,
+} from "@hashintel/petrinaut-core";
 
 import { LanguageClientContext } from "../../react/lsp/context";
 import {
@@ -12,6 +22,15 @@ import {
 } from "../../react/navigation/navigation";
 import { useStore } from "../../react/shared/use-store";
 import { EditorContext } from "../../react/state/editor-context";
+import {
+  createObjectViewRegistry,
+  type ObjectViewRegistry,
+} from "../object-views/object-view-registry";
+import { ObjectViewsProvider } from "../object-views/object-views-provider";
+import {
+  ObjectViewsContext,
+  useObjectView,
+} from "../object-views/use-object-view";
 import {
   definePetrinautPlugin,
   pluginService,
@@ -28,7 +47,16 @@ import type {
   Diagnostic,
   DiagnosticsSnapshot,
   PetrinautPatch,
+  SDCPN,
 } from "@hashintel/petrinaut-core";
+
+const emptyNet: SDCPN = {
+  places: [],
+  transitions: [],
+  types: [],
+  parameters: [],
+  differentialEquations: [],
+};
 
 const place = {
   id: "p1",
@@ -375,6 +403,107 @@ describe("plugin editor", () => {
     expect(seen).toEqual(["simulate", "edit", "edit", "edit"]);
   });
 
+  it("highlights an object wherever the editor shows it, until the call is ended", () => {
+    const objectViews = createObjectViewRegistry();
+    const PlaceView = () => (
+      <p ref={useObjectView({ type: "place", id: "p1" })}>Place</p>
+    );
+    renderPlugins(
+      [editorPlugin],
+      <>
+        <Probe />
+        <PlaceView />
+      </>,
+      {
+        Around: ({ children }) => (
+          <ObjectViewsContext value={objectViews}>
+            {children}
+          </ObjectViewsContext>
+        ),
+      },
+    );
+    const view = screen.getByText("Place");
+
+    const end = editorOf().highlight([{ type: "place", id: "p1" }]);
+    expect(view.hasAttribute("data-object-highlighted")).toBe(true);
+    end();
+    expect(view.hasAttribute("data-object-highlighted")).toBe(false);
+  });
+
+  it("ends what a plugin left highlighted when the plugin stops", () => {
+    const objectViews = createObjectViewRegistry();
+    const PlaceView = () => (
+      <p ref={useObjectView({ type: "place", id: "p1" })}>Place</p>
+    );
+    const { rerender } = renderPlugins(
+      [editorPlugin],
+      <>
+        <Probe />
+        <PlaceView />
+      </>,
+      {
+        Around: ({ children }) => (
+          <ObjectViewsContext value={objectViews}>
+            {children}
+          </ObjectViewsContext>
+        ),
+      },
+    );
+
+    const editor = editorOf();
+    const isHighlighted = () =>
+      screen.getByText("Place").hasAttribute("data-object-highlighted");
+    editor.highlight([{ type: "place", id: "p1" }]);
+    expect(isHighlighted()).toBe(true);
+
+    rerender([], <PlaceView />);
+    expect(isHighlighted()).toBe(false);
+
+    // Such as the reply to a request it made while it ran.
+    editor.highlight([{ type: "place", id: "p1" }]);
+    expect(isHighlighted()).toBe(false);
+  });
+
+  it("starts a document that opens with nothing highlighted", () => {
+    const seen: { objectViews?: ObjectViewRegistry } = {};
+    const RegistryProbe = () => {
+      const objectViews = use(ObjectViewsContext);
+      useLayoutEffect(() => {
+        seen.objectViews = objectViews;
+      });
+
+      return null;
+    };
+    const PlaceView = () => (
+      <p ref={useObjectView({ type: "place", id: "p1" })}>Place</p>
+    );
+    const view = (
+      <>
+        <RegistryProbe />
+        <PlaceView />
+      </>
+    );
+    const { rerender } = renderPlugins([], view, {
+      Around: ObjectViewsProvider,
+    });
+
+    seen.objectViews?.highlight([{ type: "place", id: "p1" }]);
+    expect(
+      screen.getByText("Place").hasAttribute("data-object-highlighted"),
+    ).toBe(true);
+
+    rerender(
+      [],
+      view,
+      createPetrinaut({
+        document: createJsonDocHandle({ initial: emptyNet }),
+      }),
+    );
+    expect(
+      screen.getByText("Place").hasAttribute("data-object-highlighted"),
+    ).toBe(false);
+  });
+
   it("names the first field a navigation changes by value, so an equal new selection is no change", () => {
     const intents: PetrinautNavigationIntent[] = [];
     renderPlugins([editorPlugin], <Probe />, {
@@ -532,4 +661,32 @@ describe("plugin editor", () => {
 
     expect(refusals).toEqual(["simulate-mode"]);
   });
+});
+
+it("lets a plugin highlight from an effect of its hook, also when Strict Mode runs it twice", () => {
+  const EffectPlugin = definePetrinautPlugin({
+    id: "test.effect",
+    name: "Effect",
+    access: { editor: "write" },
+  });
+  const useEffectPlugin: PluginHook<typeof EffectPlugin> = ({ editor }) => {
+    useLayoutEffect(
+      () => editor.highlight([{ type: "place", id: "p1" }]),
+      [editor],
+    );
+
+    return {};
+  };
+  const effectPlugin = EffectPlugin(useEffectPlugin);
+  const PlaceView = () => (
+    <p ref={useObjectView({ type: "place", id: "p1" })}>Place</p>
+  );
+  renderPlugins([effectPlugin], <PlaceView />, {
+    Around: ObjectViewsProvider,
+    wrapper: StrictMode,
+  });
+
+  expect(
+    screen.getByText("Place").hasAttribute("data-object-highlighted"),
+  ).toBe(true);
 });

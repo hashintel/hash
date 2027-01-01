@@ -16,6 +16,7 @@ import { createWindowsFamily } from "./plugin-windows";
 import type { ExperimentRecord } from "../../react/experiments/context";
 import type { PetrinautNavigationState } from "../../react/navigation/navigation";
 import type { OpenWindow } from "../../react/state/open-windows";
+import type { ObjectViewRegistry } from "../object-views/object-view-registry";
 import type { PetrinautPluginManifest } from "./define-petrinaut-plugin";
 import type {
   DocumentFamilies,
@@ -93,12 +94,16 @@ const haveSameEntries = (
   left.length === right.length &&
   left.every((entry, index) => entry === right[index]);
 
-export const createPluginEditor = (
-  generation: number,
-  instance: Petrinaut,
-  canvas: CanvasRegistration,
-  snapshot: PluginEditorSnapshot,
-): PluginEditorRuntime => {
+export const createPluginEditor = ({
+  generation,
+  instance,
+  canvas,
+  objectViews,
+  snapshot,
+}: Pick<PluginEditorRuntime, "generation" | "instance" | "canvas"> & {
+  readonly objectViews: ObjectViewRegistry;
+  readonly snapshot: PluginEditorSnapshot;
+}): PluginEditorRuntime => {
   const latest = createSyncedStore(snapshot.state);
   const title = createSyncedStore(snapshot.title);
   const diagnostics = createSyncedStore(snapshot.diagnostics);
@@ -126,6 +131,7 @@ export const createPluginEditor = (
       existingNets,
       frameSceneAfterRender: canvas.frameSceneAfterRender,
       requestFrameOnNextRegistration: canvas.requestFrameOnNextRegistration,
+      highlight: objectViews.highlight,
     }),
     notifications: { add: (input) => latest.get().addNotification(input) },
     errorsFor: (pluginId) => ({
