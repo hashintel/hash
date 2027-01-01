@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, render } from "@testing-library/react";
-import { use, useLayoutEffect } from "react";
+import { Activity, use, useLayoutEffect, useState } from "react";
 import { afterEach, expect, it } from "vitest";
 
 import {
@@ -65,7 +65,8 @@ const setup = () => {
   const seen: {
     open: string | null;
     openNet: (componentId: string | null) => void;
-  } = { open: null, openNet: () => {} };
+    show: (isShown: boolean) => void;
+  } = { open: null, openNet: () => {}, show: () => {} };
   const Canvas = () => {
     const { activeComponentId, setActiveComponentId } = use(ActiveNetContext);
     useTourNet();
@@ -75,6 +76,19 @@ const setup = () => {
     });
 
     return null;
+  };
+  /** The canvas, which the Definitions view hides. */
+  const Editor = () => {
+    const [isShown, setShown] = useState(true);
+    useLayoutEffect(() => {
+      seen.show = setShown;
+    }, []);
+
+    return (
+      <Activity mode={isShown ? "visible" : "hidden"}>
+        <Canvas />
+      </Activity>
+    );
   };
   render(
     <PetrinautProvider
@@ -89,7 +103,7 @@ const setup = () => {
       }}
     >
       <TourPlayerContext value={tours}>
-        <Canvas />
+        <Editor />
       </TourPlayerContext>
     </PetrinautProvider>,
   );
@@ -102,6 +116,7 @@ const setup = () => {
       act(() => {
         tours.start({ title: "Tour", steps });
       }),
+    show: (isShown: boolean) => act(() => seen.show(isShown)),
     goTo: (index: number) => act(() => tours.goTo(index)),
     end: () => act(() => tours.end()),
     tours,
@@ -138,5 +153,25 @@ it("goes back from a tour that ends before its net has shown", () => {
     tours.start({ title: "Tour", steps: [about(ids.deskPlace)] });
     tours.end();
   });
+  expect(open()).toBeNull();
+});
+
+it("leaves the net open when the tour ended while the canvas was hidden", () => {
+  const { open, start, end, show } = setup();
+
+  start(about(ids.deskPlace));
+  show(false);
+  end();
+  show(true);
+  expect(open()).toBe(ids.desk);
+});
+
+it("goes back at the end of a tour that the canvas was hidden during", () => {
+  const { open, start, end, show } = setup();
+
+  start(about(ids.deskPlace));
+  show(false);
+  show(true);
+  end();
   expect(open()).toBeNull();
 });

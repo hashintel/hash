@@ -2,6 +2,7 @@ import { use, useEffect, useEffectEvent, useRef } from "react";
 
 import {
   getBoundsOfCenteredBoxes,
+  getMinZoomForBounds,
   type SelectionItem,
   type Size,
 } from "@hashintel/petrinaut-core";
@@ -17,7 +18,6 @@ import { WindowFramesContext } from "../../shared/window-frames";
 import { nodesShowing } from "../canvas-scene";
 import {
   clearAreaOf,
-  fitSceneViewport,
   fitViewportToBounds,
   insetsAround,
   revealBounds,
@@ -87,9 +87,10 @@ export const useTourCamera = ({
   const tours = use(TourPlayerContext);
   const windows = use(WindowFramesContext);
   const { activeComponentId } = use(ActiveNetContext);
-  /** Where the tour found the camera, and where it last sent it. */
+  /** Where the tour found the camera, where its step did, and where it last sent it. */
   const borrowedRef = useRef<{
     from: CanvasViewport;
+    stepFrom: CanvasViewport;
     to: CanvasViewport;
   } | null>(null);
 
@@ -104,30 +105,30 @@ export const useTourCamera = ({
       windows.boxes(),
     );
     const clearance = insetsAround(areaBesideCard(clearArea), containerSize);
-    if (items.length === 0) {
-      return fitSceneViewport(
-        getBoundsOfCenteredBoxes(scene.nodes),
-        containerSize,
-        clearance,
-      );
-    }
     const bounds = getBoundsOfCenteredBoxes(
-      nodesShowing(
-        scene,
-        new Set(
-          items
-            .filter(({ type }) => drawnOnCanvas.has(type))
-            .map(({ id }) => id),
-        ),
-      ),
+      items.length === 0
+        ? scene.nodes
+        : nodesShowing(
+            scene,
+            new Set(
+              items
+                .filter(({ type }) => drawnOnCanvas.has(type))
+                .map(({ id }) => id),
+            ),
+          ),
     );
     if (!bounds) {
       return null;
     }
+    // `minZoom` follows the net with a delay, and a step can open another net.
+    const lowestZoom = Math.min(
+      minZoom,
+      getMinZoomForBounds(bounds, containerSize),
+    );
     const fitted = fitViewportToBounds(
       bounds,
       containerSize,
-      minZoom,
+      lowestZoom,
       viewport.zoom,
       0,
       clearance,
@@ -135,13 +136,27 @@ export const useTourCamera = ({
 
     return fitted.zoom < viewport.zoom
       ? fitted
-      : revealBounds({
+      : (revealBounds({
           bounds,
           viewport,
           container: containerSize,
           insets: clearance,
-          minZoom,
-        });
+          minZoom: lowestZoom,
+        }) ?? viewport);
+  };
+
+  const showStep = (
+    step: TourStep,
+    from: CanvasViewport,
+    stepFrom: CanvasViewport,
+  ) => {
+    const to = viewportFor(step, stepFrom);
+    if (to) {
+      borrowedRef.current = { from, stepFrom, to };
+      if (!isSameViewport(controller.getRestViewport(), to)) {
+        controller.setViewport(to, { animate: true });
+      }
+    }
   };
 
   const follow = useEffectEvent(() => {
@@ -149,16 +164,11 @@ export const useTourCamera = ({
     const borrowed = borrowedRef.current;
     const at = controller.getRestViewport();
     if (step) {
-      const to = viewportFor(step, at);
-      if (to) {
-        borrowedRef.current = { from: borrowed?.from ?? at, to };
-        controller.setViewport(to, { animate: true });
-      } else {
-        // Nothing of the step is on the canvas. The camera stays, and so does
-        // where the tour last sent it: a camera the person moved before this
-        // step is still theirs when the tour ends.
-        borrowedRef.current = borrowed ?? { from: at, to: at };
-      }
+      // For a step with nothing on the canvas the camera stays, and so does
+      // where the tour last sent it: a camera the person moved before this step
+      // is still theirs when the tour ends.
+      borrowedRef.current = borrowed ?? { from: at, stepFrom: at, to: at };
+      showStep(step, borrowed?.from ?? at, at);
     } else if (borrowed) {
       borrowedRef.current = null;
       if (isSameViewport(at, borrowed.to)) {
@@ -171,20 +181,34 @@ export const useTourCamera = ({
   // of its objects has rendered. Not `useStore`: a render of the canvas renders
   // every node and arc.
   useEffect(() => {
-    follow();
+    if (tours.running.get() === null) {
+      // A tour that ended while the canvas was hidden leaves the camera, as it
+      // leaves the net.
+      borrowedRef.current = null;
+    } else {
+      follow();
+    }
 
     return tours.running.subscribe(() => follow());
   }, [tours, activeComponentId]);
 
-  // A panel that slides or is dragged during a step, or a window that opens or
-  // closes: a tour can start while the Properties panel still closes, and its
-  // plugin can open a window beside a step. A camera the person moved stays.
+  // What covers or sizes the canvas changes during a step: a panel that slides
+  // or is dragged, a window that opens or closes, an editor that is resized. A
+  // tour can start while the Properties panel still closes, and its plugin can
+  // open a window beside a step. The camera goes to where it would be had the
+  // step started now, and one the person moved stays.
   const followCover = useEffectEvent(() => {
+    const step = tours.running.get()?.step;
     const borrowed = borrowedRef.current;
-    if (borrowed && isSameViewport(controller.getRestViewport(), borrowed.to)) {
-      follow();
+    if (
+      step &&
+      borrowed &&
+      isSameViewport(controller.getRestViewport(), borrowed.to)
+    ) {
+      showStep(step, borrowed.from, borrowed.stepFrom);
     }
   });
   useEffect(() => watch(insets, () => followCover(), sameInsets), [insets]);
   useEffect(() => windows.subscribe(() => followCover()), [windows]);
+  useEffect(() => followCover(), [containerSize.width, containerSize.height]);
 };
