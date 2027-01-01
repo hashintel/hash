@@ -1,4 +1,4 @@
-import { centerOf, createGuide } from "./guide";
+import { createGuide } from "./guide";
 import { boxAround, type CardPlace, placeCard } from "./place-card";
 
 import type { RunningTour } from "../../../../tour/tour-player";
@@ -61,12 +61,7 @@ export const followObjects = ({
     );
     const boxes = objects().map((element) => boxIn(origin, element));
     const size = { width: card.offsetWidth, height: card.offsetHeight };
-    const place = placeCard(
-      boxAround(boxes),
-      size,
-      area,
-      at?.side,
-    );
+    const place = placeCard(boxAround(boxes), size, area, at?.side);
     const from = at ?? place;
     const share = animated() ? 1 - Math.exp(-speed * (now - last)) : 1;
     at = {
@@ -83,7 +78,7 @@ export const followObjects = ({
     drawGuide({
       shown: shown(),
       boxes,
-      card: centerOf({ ...at, ...size }),
+      card: { ...at, ...size },
       animated: animated(),
       now,
     });

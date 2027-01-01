@@ -12,17 +12,29 @@ export const centerOf = ({ x, y, width, height }: Rect): CanvasPoint => ({
   y: y + height / 2,
 });
 
-/** The point beside `box`, on its side that faces `from`. */
-const besideOf = (box: Rect, from: CanvasPoint): CanvasPoint => {
-  const center = centerOf(box);
-  const [dx, dy] = [from.x - center.x, from.y - center.y];
-  const share = Math.min(
-    1,
-    (box.width / 2 + landing) / Math.max(1, Math.abs(dx)),
-    (box.height / 2 + landing) / Math.max(1, Math.abs(dy)),
-  );
+const isIn = ({ x, y, width, height }: Rect, point: CanvasPoint): boolean =>
+  point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height;
 
-  return { x: center.x + dx * share, y: center.y + dy * share };
+/**
+ * The point beside `box`, on its side that faces the card. A card with no room
+ * beside the box can lie over that side, and the point is then on the other.
+ */
+const besideOf = (box: Rect, card: Rect): CanvasPoint => {
+  const center = centerOf(box);
+  const to = centerOf(card);
+  const [dx, dy] =
+    to.x === center.x && to.y === center.y
+      ? [0, 1]
+      : [to.x - center.x, to.y - center.y];
+  const share = Math.min(
+    (box.width / 2 + landing) / Math.abs(dx),
+    (box.height / 2 + landing) / Math.abs(dy),
+  );
+  const facing = { x: center.x + dx * share, y: center.y + dy * share };
+
+  return isIn(card, facing)
+    ? { x: center.x - dx * share, y: center.y - dy * share }
+    : facing;
 };
 
 /** The time a flight takes, in milliseconds: longer when further, within limits. */
@@ -50,7 +62,9 @@ export const createGuide = ({
 }) => {
   let drawn: RunningTour | null = null;
   let at: CanvasPoint | null = null;
-  let flight: { from: CanvasPoint; start: number } | null = null;
+  /** The leg the dot is on. Once it has landed it stays with its goal. */
+  let flight: { from: CanvasPoint; start: number; landed: boolean } | null =
+    null;
   /** How many objects the dot of a `trace` has passed over. */
   let passed = 0;
 
@@ -64,8 +78,7 @@ export const createGuide = ({
     shown: RunningTour;
     /** The boxes of the step's objects, in the order of its `items`. */
     boxes: readonly Rect[];
-    /** The centre of the card. */
-    card: CanvasPoint;
+    card: Rect;
     animated: boolean;
     now: number;
   }) => {
@@ -89,19 +102,20 @@ export const createGuide = ({
     }
 
     const next =
-      traces && animated && passed < boxes.length - 1
-        ? boxes[passed]
-        : undefined;
+      traces && animated && passed < boxes.length ? boxes[passed] : undefined;
     const goal = next ? centerOf(next) : besideOf(target, card);
-    flight ??= { from: at ?? card, start: now };
-    const time = animated
-      ? Math.min(1, (now - flight.start) / flightTime(flight.from, goal))
-      : 1;
+    flight ??= { from: at ?? centerOf(card), start: now, landed: false };
+    // Not by time alone: a goal that moves away makes for a longer flight.
+    const time =
+      animated && !flight.landed
+        ? Math.min(1, (now - flight.start) / flightTime(flight.from, goal))
+        : 1;
+    flight.landed = time === 1;
     at = between(flight.from, goal, easeInOut(time));
     dot.style.setProperty("transform", `translate(${at.x}px, ${at.y}px)`);
     if (time === 1 && next) {
       passed += 1;
-      flight = { from: goal, start: now };
+      flight = { from: goal, start: now, landed: false };
     }
   };
 };

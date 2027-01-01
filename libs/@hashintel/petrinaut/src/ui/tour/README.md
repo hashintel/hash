@@ -32,7 +32,7 @@ player.running.get(); // { key, startedBy, tour, step, index }: the first step
 // Each part follows `running` by itself:
 navigate(openPetrinautComponent(netOfStep(net, running, open))); // useTourNet, once per step
 objectViews.highlight(step.items); // TourOverlay, on the canvas and in the lists
-followObjects({ layer, card, dot, line, shown, objects, insets, animated }); // TourOverlay, once: it then draws each frame
+followObjects({ layer, card, dot, line, shown, objects, clearArea, animated }); // TourOverlay, once: it then draws each frame
 controller.setViewport(to, { animate: true }); // useTourCamera, once per step
 
 player.goTo(1); // Next, Back and the arrow keys
