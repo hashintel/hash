@@ -37,12 +37,14 @@ CROSS JOIN LATERAL (
                 CASE
                     WHEN
                         (
-                            ($5 = ANY("entity_edition_cache_0_0_2"."base_urls"))
+                            (
+                                ($5::text) = ANY("entity_edition_cache_0_0_2"."base_urls")
+                            )
                             AND (
-                                "entity_temporal_metadata_0_0_0"."entity_uuid" != $6
+                                "entity_temporal_metadata_0_0_0"."entity_uuid" != ($6::uuid)
                             )
                         ) IS NOT FALSE
-                        THEN ARRAY[$7]::text []
+                        THEN ARRAY[($7::text)]::text []
                     ELSE ARRAY[]::text []
                 END
             )
@@ -52,16 +54,16 @@ CROSS JOIN LATERAL (
         "ee"."provenance" AS "provenance",
         JSONB_SET(
             "ee"."property_metadata",
-            $8,
+            ($8::text []),
             COALESCE("ee"."property_metadata" -> 'value', JSONB_BUILD_OBJECT())
             - (
                 CASE
                     WHEN
                         (
-                            ($5 = ANY("entity_edition_cache_0_0_2"."base_urls"))
-                            AND ("entity_temporal_metadata_0_0_0"."entity_uuid" != $6)
+                            (($5::text) = ANY("entity_edition_cache_0_0_2"."base_urls"))
+                            AND ("entity_temporal_metadata_0_0_0"."entity_uuid" != ($6::uuid))
                         ) IS NOT FALSE
-                        THEN ARRAY[$7]::text []
+                        THEN ARRAY[($7::text)]::text []
                     ELSE ARRAY[]::text []
                 END
             )

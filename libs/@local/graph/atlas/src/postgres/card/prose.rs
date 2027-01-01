@@ -1,7 +1,7 @@
 //! The prose and ancestry facts, carrying each type's own phrasing and its inheritance chain.
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Aliased, Binder, BoundStatement, Correlation, Expression, FromItem, NonEmptyVec,
+    Aliased, Binder, BoundStatement, Correlation, Expression, FromItem, NonEmptyVec, PostgresType,
     ReferenceTable, SelectList, SelectStatement, SimpleSelect, SortBy, Table,
     table::{EntityTypeInheritsFrom, EntityTypes, OntologyIds},
 };
@@ -11,7 +11,7 @@ use uuid::Uuid;
 use super::{
     super::{
         LINK_ENTITY_TYPE_BASE_URL,
-        sql::{MAPPING, Mapping, json_field, json_text, type_mapping},
+        sql::{MAPPING, Mapping, json_field, json_text, type_mapping, uuid_array},
     },
     DESCRIPTION_KEY, ID_KEY, OwnedType, RelationFacts, TITLE_KEY, fact_at,
 };
@@ -49,7 +49,7 @@ fn prose_statement(types: &(impl ToSql + Sync)) -> BoundStatement<'_, ProseColum
     const IDS: Aliased<OntologyIds> = Aliased::of(Table::OntologyIds, "ids");
 
     let mut binder = Binder::default();
-    let types_placeholder = binder.bind(types);
+    let types_placeholder = binder.bind(types, uuid_array());
 
     let schema = || TYPES.column(&EntityTypes::Schema);
 
@@ -67,7 +67,7 @@ fn prose_statement(types: &(impl ToSql + Sync)) -> BoundStatement<'_, ProseColum
             SimpleSelect::builder().selects(select.into_selects()).from(
                 type_mapping(types_placeholder)
                     .inner_join_on(
-                        TYPES.from_item(),
+                        TYPES,
                         vec![
                             TYPES
                                 .column(&EntityTypes::OntologyId)
@@ -75,7 +75,7 @@ fn prose_statement(types: &(impl ToSql + Sync)) -> BoundStatement<'_, ProseColum
                         ],
                     )
                     .inner_join_on(
-                        IDS.from_item(),
+                        IDS,
                         vec![
                             IDS.column(&OntologyIds::OntologyId)
                                 .equal(MAPPING.column(&Mapping::OntologyId)),
@@ -187,8 +187,8 @@ fn ancestor_statement(types: &(impl ToSql + Sync)) -> BoundStatement<'_, Ancesto
     const OWN: Aliased<OntologyIds> = Aliased::of(Table::OntologyIds, "own");
 
     let mut binder = Binder::default();
-    let types_placeholder = binder.bind(types);
-    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL);
+    let types_placeholder = binder.bind(types, uuid_array());
+    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL, PostgresType::Text);
 
     let schema = || TYPES.column(&EntityTypes::Schema);
     let ancestor = || INHERITS.column(&EntityTypeInheritsFrom::TargetEntityTypeOntologyId);
@@ -224,18 +224,18 @@ fn ancestor_statement(types: &(impl ToSql + Sync)) -> BoundStatement<'_, Ancesto
                             ],
                         )
                         .inner_join_on(
-                            TYPES.from_item(),
+                            TYPES,
                             vec![TYPES.column(&EntityTypes::OntologyId).equal(ancestor())],
                         )
                         .inner_join_on(
-                            IDS.from_item(),
+                            IDS,
                             vec![
                                 IDS.column(&OntologyIds::OntologyId)
                                     .equal(TYPES.column(&EntityTypes::OntologyId)),
                             ],
                         )
                         .inner_join_on(
-                            OWN.from_item(),
+                            OWN,
                             vec![
                                 OWN.column(&OntologyIds::OntologyId)
                                     .equal(MAPPING.column(&Mapping::OntologyId)),

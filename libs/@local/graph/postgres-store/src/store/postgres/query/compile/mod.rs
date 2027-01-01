@@ -26,10 +26,11 @@ use super::{
     ast::{ColumnName, ColumnReference, JoinType, Materialization, TableName, TableReference},
 };
 use crate::store::postgres::query::{
-    Alias, Column, CommonTableExpression, Correlation, Expression, ExpressionKind, FromItem,
-    Function, Identifier, NonEmptyVec, Nullability, NullsOrder, OrderByClause, PostgresQueryPath,
-    PostgresRecord, SelectExpression, SelectQuantifier, SelectStatement, SimpleSelect, SortBy,
-    SortDirection, Table, Transpile as _, WithClause,
+    Alias, Column, CommonTableExpression, Correlation, Expression, ExpressionKind,
+    ExpressionNullability, FromItem, Function, Identifier, NonEmptyVec, Nullability, NullsOrder,
+    OrderByClause, PostgresQueryPath, PostgresRecord, QuantifiedExpression, QuantifiedOperand,
+    SelectExpression, SelectQuantifier, SelectStatement, SimpleSelect, SortBy, SortDirection,
+    Table, Transpile as _, WithClause,
     postgres_type::PostgresType,
     table::{
         DatabaseColumn, EntityEditions, EntityEmbeddings, EntityTemporalMetadata,
@@ -108,23 +109,22 @@ pub enum StatementShape {
     /// One flat `SELECT` over all joins.
     #[default]
     SinglePass,
-    /// The keys-first split with the planner left free.
+    /// Keys-first split with inlinable CTEs.
     ///
-    /// The CTEs stay inlinable, so the planner may serve the ordering demand from an index
-    /// and abort early. A misestimated filter can still bait it into an ordered scan that
-    /// never fills the limit.
+    /// Keeping the CTEs inlinable lets the planner serve ordering from an index and stop early,
+    /// though a misestimated filter can still bait it into an ordered scan that never fills the
+    /// limit.
     KeysFirst,
-    /// The keys-first split behind a `MATERIALIZED` fence.
+    /// Keys-first split with a `MATERIALIZED` key CTE.
     ///
-    /// The materialization fences the planner: the key query is planned without the outer
-    /// ordering demand, which prevents ordered-pipeline bets built on unreliable row
-    /// estimates. In exchange the whole filtered set is computed, no matter how early an
-    /// index could have stopped.
+    /// Materialization isolates the key query from outer ordering demand, preventing
+    /// ordered-pipeline bets built on unreliable row estimates at the cost of computing the whole
+    /// filtered key set.
     FencedKeysFirst,
 }
 
 impl StatementShape {
-    /// The value the shape is recorded under as `statement.shape`.
+    /// Value recorded under the `statement.shape` tracing attribute.
     const fn as_str(self) -> &'static str {
         match self {
             Self::SinglePass => "single_pass",
@@ -133,7 +133,7 @@ impl StatementShape {
         }
     }
 
-    /// The fence the shape puts on the key query's plan.
+    /// CTE materialization directive for the key query.
     const fn materialization(self) -> Option<Materialization> {
         match self {
             Self::SinglePass | Self::KeysFirst => None,
@@ -142,41 +142,43 @@ impl StatementShape {
     }
 }
 
-/// Why a keys-first [`StatementShape`] degraded to a single-pass statement.
+/// Reason a keys-first [`StatementShape`] fell back to a single-pass statement.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 enum ShapeFallback {
-    /// Without a limit the planner never bets on an ordered pipeline, so there is nothing to
-    /// fence off.
+    /// Unbounded query without a `LIMIT` has no ordered-pipeline cutoff to isolate.
     Unlimited,
-    /// Without sort keys there is no ordering demand to fence off.
+    /// Query without sort keys has no ordering demand to isolate.
     Unsorted,
-    /// An asterisk select cannot be split into key and hydration columns.
+    /// Asterisk select cannot be split into key and hydration columns.
     AsteriskSelect,
-    /// A subquery expression may reference tables invisibly to the classifier.
+    /// Subquery expression may reference tables invisibly to the classifier.
     OpaqueExpression,
-    /// A fanning-out join inside the key query would eat into `LIMIT n` with duplicates.
+    /// Fanning-out join inside the key query would consume `LIMIT n` with duplicates.
     ToManyKeyJoin,
-    /// A right or full outer join generates rows its left side never had, which neither side of
-    /// the split can carry: in the key query they hold `NULL` keys that no hydration join
-    /// matches, and in the hydration statement they are rows the page never selected.
+    /// Right or full outer join generates rows absent from its left side.
+    ///
+    /// Neither side of the split can carry those rows: in the key query they produce `NULL` keys
+    /// that no hydration join matches, and in the hydration statement they are rows the page never
+    /// selected.
     GeneratingJoin,
-    /// The statement reads nothing from the key query, leaving the CTE without columns.
+    /// Statement reads no columns from the key query, leaving the CTE empty.
     NoKeyColumns,
-    /// A carried CTE already uses one of the names the split reserves for its own CTEs.
+    /// Existing CTE already uses a name reserved by the split.
     CteNameCollision,
-    /// Two key columns claim the same output name, which leaves every reference to it
-    /// ambiguous. Prefixing a shared column name with its table can land on a name another
-    /// column already carries unprefixed.
+    /// Two key columns claim the same output name.
+    ///
+    /// Prefixing a shared column name with its table can collide with another column that already
+    /// uses that name unprefixed.
     KeyColumnNameCollision,
 }
 
 impl ShapeFallback {
-    /// Logs the degradation, warning for the reasons that lose a shape the caller opted into.
+    /// Logs the fallback, warning when it drops a shape the caller opted into.
     fn log(self) {
         match self {
-            // Unpaged statements have nothing to split, and fanning-out joins are structural
-            // for whole query families (link queries filter through one on every request) —
-            // neither is an anomaly worth a warning.
+            // unpaged statements have nothing to split, and fanning-out joins are structural for
+            // whole query families (link queries filter through one on every request); neither is
+            // worth a warning.
             Self::Unlimited | Self::Unsorted | Self::ToManyKeyJoin => {
                 tracing::debug!(fallback = ?self, "compiling a single-pass statement");
             }
@@ -192,9 +194,10 @@ impl ShapeFallback {
     }
 }
 
-/// A join collected during compilation. The `FROM` tree is assembled from these records in
-/// [`SelectCompiler::compile`], so the compiler can reuse joins and allocate fresh alias
-/// numbers without reading a statement tree back.
+/// Join collected during compilation.
+///
+/// [`SelectCompiler::compile`] assembles the `FROM` tree from these records, allowing join reuse
+/// and alias allocation without re-parsing the statement tree.
 struct CompiledJoin {
     table: Table,
     alias: Alias,
@@ -202,14 +205,13 @@ struct CompiledJoin {
     conditions: Vec<Expression>,
     /// Whether any relation using this join can fan out the driving rows.
     ///
-    /// Unlike [`CompilerArtifacts::has_to_many_join`], which is tracked per relation, this
-    /// marks the individual joins so they can be classified separately.
+    /// Unlike [`CompilerArtifacts::has_to_many_join`], which is tracked per relation, this marks
+    /// individual joins for separate classification.
     to_many: bool,
 }
 
 impl CompiledJoin {
-    /// The `FROM` item this join scans, aliased as [`table`](Self::table) at
-    /// [`alias`](Self::alias).
+    /// The `FROM` item scanned by this join, aliased as [`Self::table`] at [`Self::alias`].
     fn source_item(&self) -> FromItem<'static> {
         FromItem::table(self.table)
             .alias(self.table.aliased_name(self.alias))
@@ -260,7 +262,12 @@ fn collect_referenced_tables(
     expression.visit(&mut |node| {
         if matches!(
             node.kind,
-            ExpressionKind::Select(_) | ExpressionKind::Exists(_)
+            ExpressionKind::Select(_)
+                | ExpressionKind::Exists(_)
+                | ExpressionKind::Quantified(QuantifiedExpression {
+                    right: QuantifiedOperand::Subquery(_),
+                    ..
+                })
         ) {
             return ControlFlow::Break(Opaque);
         }
@@ -290,7 +297,12 @@ impl KeyColumns {
         expression.visit(&mut |node| {
             if matches!(
                 node.kind,
-                ExpressionKind::Select(_) | ExpressionKind::Exists(_)
+                ExpressionKind::Select(_)
+                    | ExpressionKind::Exists(_)
+                    | ExpressionKind::Quantified(QuantifiedExpression {
+                        right: QuantifiedOperand::Subquery(_),
+                        ..
+                    })
             ) {
                 return ControlFlow::Break(Opaque);
             }
@@ -635,14 +647,18 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
             let transaction_time_index = self.time_index(temporal_axes, TimeAxis::TransactionTime);
             match temporal_axes {
                 QueryTemporalAxes::DecisionTime { .. } => {
-                    vec![Expression::time_interval_contains_timestamp(
+                    vec![Expression::contains(
                         Expression::from(
                             Column::OntologyTemporalMetadata(
                                 OntologyTemporalMetadata::TransactionTime,
                             )
                             .aliased(alias),
                         ),
-                        transaction_time_index.into_expr(),
+                        Expression::parameter(
+                            transaction_time_index,
+                            PostgresType::TimestampTz,
+                            ExpressionNullability::Nullable,
+                        ),
                     )]
                 }
                 QueryTemporalAxes::TransactionTime { .. } => {
@@ -653,7 +669,11 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                             )
                             .aliased(alias),
                         ),
-                        transaction_time_index.into_expr(),
+                        Expression::parameter(
+                            transaction_time_index,
+                            PostgresType::TstzRange,
+                            ExpressionNullability::Nullable,
+                        ),
                     )]
                 }
             }
@@ -681,14 +701,18 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                 // Adds the pinned timestamp condition, so for the projected decision time, we use
                 // the transaction time and vice versa.
                 conditions.extend([
-                    Expression::time_interval_contains_timestamp(
+                    Expression::contains(
                         Expression::from(
                             Column::EntityTemporalMetadata(EntityTemporalMetadata::from_time_axis(
                                 pinned_axis,
                             ))
                             .aliased(alias),
                         ),
-                        pinned_time_index.into_expr(),
+                        Expression::parameter(
+                            pinned_time_index,
+                            PostgresType::TimestampTz,
+                            ExpressionNullability::Nullable,
+                        ),
                     ),
                     Expression::overlap(
                         Expression::from(
@@ -697,7 +721,11 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                             ))
                             .aliased(alias),
                         ),
-                        variable_time_index.into_expr(),
+                        Expression::parameter(
+                            variable_time_index,
+                            PostgresType::TstzRange,
+                            ExpressionNullability::Nullable,
+                        ),
                     ),
                 ]);
             }
@@ -1493,10 +1521,11 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                 Expression::from(Function::JsonPathQueryFirst(
                     Box::new(column_expression),
                     Box::new(Expression::new(ExpressionKind::Cast(
-                        Box::new(Expression::new(ExpressionKind::Cast(
-                            Box::new(index.into_expr()),
+                        Box::new(Expression::parameter(
+                            index,
                             PostgresType::Text,
-                        ))),
+                            ExpressionNullability::Nullable,
+                        )),
                         PostgresType::JsonPath,
                     ))),
                 ))
@@ -1516,7 +1545,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                 // (SELECT jsonb_object_agg("scalar_property"."key", "scalar_property"."value")
                 //  FROM jsonb_each(<column>) AS "scalar_property"("key", "value")
                 //  WHERE jsonb_typeof("scalar_property"."value") = ANY($n::text[]))
-                Expression::new(ExpressionKind::Select(Box::new(
+                Expression::select(
                     SimpleSelect::builder()
                         .selects(vec![SelectExpression::new(Function::JsonObjectAgg {
                             key: Box::new(SCALAR_PROPERTY.column(&ScalarProperty::Key)),
@@ -1527,27 +1556,27 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                             Expression::from(Function::JsonTypeof(Box::new(
                                 SCALAR_PROPERTY.column(&ScalarProperty::Value),
                             )))
-                            .r#in(
-                                index
-                                    .into_expr()
-                                    .cast(PostgresType::Array(Box::new(PostgresType::Text))),
-                            ),
+                            .r#in(Expression::parameter(
+                                index,
+                                PostgresType::Array(Box::new(PostgresType::Text)),
+                                ExpressionNullability::Nullable,
+                            )),
                         )
                         .build()
                         .into(),
-                )))
+                )
                 .grouped()
             }
             Some(JsonField::EntryCount) => {
                 // ((SELECT count(*) FROM jsonb_each(<column>) AS "scalar_property"("key",
                 // "value"))::int4)
-                Expression::new(ExpressionKind::Select(Box::new(
+                Expression::select(
                     SimpleSelect::builder()
                         .selects(vec![SelectExpression::new(Function::Count(None))])
                         .from(scalar_property_each(column_expression))
                         .build()
                         .into(),
-                )))
+                )
                 .grouped()
                 .cast(PostgresType::Int4)
             }
@@ -1572,7 +1601,12 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
         }
     }
 
-    pub fn add_parameter(&mut self, parameter: &'p (dyn ToSql + Sync)) -> ParameterIndex {
+    /// Binds `parameter` as a statement parameter declared as `type`.
+    pub fn add_parameter(
+        &mut self,
+        parameter: &'p (dyn ToSql + Sync),
+        r#type: PostgresType,
+    ) -> Expression {
         let index = ParameterIndex::new(self.artifacts.parameters.len() + 1).unwrap_or_else(|| {
             unreachable!("after pushing a parameter the index is guaranteed to be non-zero")
         });
@@ -1581,17 +1615,18 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
             .parameters
             .push(SqlParameter::Borrowed(parameter));
 
-        index
+        Expression::parameter(index, r#type, ExpressionNullability::Nullable)
     }
 
-    /// Binds one owned value, typically a whole array, as a single statement parameter.
+    /// Binds one owned value (such as a compiled array) as a parameter declared as `type`.
     ///
-    /// The borrowed twin is [`Self::add_parameter`]. The owned form exists for values built
-    /// during compilation itself, which have no caller-owned home to borrow from.
+    /// Borrowed counterpart: [`Self::add_parameter`]. Used for values synthesized during
+    /// compilation that have no caller-owned storage to borrow from.
     pub fn add_owned_parameter(
         &mut self,
         parameter: Box<dyn ToSql + Sync + Send>,
-    ) -> ParameterIndex {
+        r#type: PostgresType,
+    ) -> Expression {
         let index = ParameterIndex::new(self.artifacts.parameters.len() + 1).unwrap_or_else(|| {
             unreachable!("after pushing a parameter the index is guaranteed to be non-zero")
         });
@@ -1600,62 +1635,69 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
             .parameters
             .push(SqlParameter::Owned(parameter));
 
-        index
+        Expression::parameter(index, r#type, ExpressionNullability::Nullable)
     }
 
+    /// Binds `parameter` and declares it as the Postgres type its value encodes to.
     #[instrument(level = "debug", skip_all)]
     pub fn compile_parameter<'f: 'p>(
         &mut self,
         parameter: &'p Parameter<'f>,
-    ) -> (ParameterIndex, ParameterType) {
+    ) -> (Expression, ParameterType) {
         let index = ParameterIndex::new(self.artifacts.parameters.len() + 1).unwrap_or_else(|| {
             unreachable!("after pushing a parameter the index is guaranteed to be non-zero")
         });
 
-        let parameter_type = match parameter {
+        let (parameter_type, r#type) = match parameter {
             Parameter::Decimal(number) => {
                 self.artifacts
                     .parameters
                     .push(SqlParameter::Borrowed(number));
-                ParameterType::Decimal
+                (ParameterType::Decimal, PostgresType::Float8)
             }
             Parameter::Text(text) => {
                 self.artifacts.parameters.push(SqlParameter::Borrowed(text));
-                ParameterType::Text
+                (ParameterType::Text, PostgresType::Text)
             }
             Parameter::Boolean(bool) => {
                 self.artifacts.parameters.push(SqlParameter::Borrowed(bool));
-                ParameterType::Boolean
+                (ParameterType::Boolean, PostgresType::Bool)
             }
             Parameter::Vector(vector) => {
                 self.artifacts
                     .parameters
                     .push(SqlParameter::Borrowed(vector));
-                ParameterType::Vector(Box::new(ParameterType::Decimal))
+                (
+                    ParameterType::Vector(Box::new(ParameterType::Decimal)),
+                    PostgresType::Vector { dimensions: None },
+                )
             }
             Parameter::Any(json) => {
                 self.artifacts.parameters.push(SqlParameter::Borrowed(json));
-                ParameterType::Any
+                (ParameterType::Any, PostgresType::JsonB)
             }
             Parameter::Uuid(uuid) => {
                 self.artifacts.parameters.push(SqlParameter::Borrowed(uuid));
-                ParameterType::Uuid
+                (ParameterType::Uuid, PostgresType::Uuid)
             }
             Parameter::OntologyTypeVersion(version) => {
                 self.artifacts
                     .parameters
                     .push(SqlParameter::Borrowed(&**version));
-                ParameterType::OntologyTypeVersion
+                (ParameterType::OntologyTypeVersion, PostgresType::Int8)
             }
             Parameter::Timestamp(timestamp) => {
                 self.artifacts
                     .parameters
                     .push(SqlParameter::Borrowed(timestamp));
-                ParameterType::Timestamp
+                (ParameterType::Timestamp, PostgresType::TimestampTz)
             }
         };
 
-        (index, parameter_type)
+        (
+            Expression::parameter(index, r#type, ExpressionNullability::Nullable),
+            parameter_type,
+        )
     }
 
     /// Compiles a [`FilterExpression`] to an [`Expression`] and its parameter type.
@@ -1690,8 +1732,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                     SelectCompilerError::PendingParameterConversion
                 );
 
-                let (index, parameter_type) = self.compile_parameter(parameter);
-                (index.into_expr(), parameter_type)
+                self.compile_parameter(parameter)
             }
         })
     }
@@ -1738,9 +1779,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
                 (self.compile_path_column(path), parameter_type)
             }
             FilterExpressionList::ParameterList { parameters } => {
-                let (index, parameter_type) = self.compile_parameter_list(parameters);
-
-                (index.into_expr(), parameter_type)
+                self.compile_parameter_list(parameters)
             }
         }
     }
@@ -1749,7 +1788,7 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
     pub fn compile_parameter_list<'f: 'p>(
         &mut self,
         parameters: &'p ParameterList<'f>,
-    ) -> (ParameterIndex, ParameterType) {
+    ) -> (Expression, ParameterType) {
         let index = ParameterIndex::new(self.artifacts.parameters.len() + 1).unwrap_or_else(|| {
             unreachable!("after pushing a parameter the index is guaranteed to be non-zero")
         });
@@ -1793,7 +1832,14 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
             }
         };
 
-        (index, parameter_type)
+        (
+            Expression::parameter(
+                index,
+                PostgresType::Array(Box::new(PostgresType::Uuid)),
+                ExpressionNullability::Nullable,
+            ),
+            parameter_type,
+        )
     }
 
     /// Joins a chain of [`Relation`]s and returns the table name of the last joined table.
@@ -1969,7 +2015,9 @@ impl<'p, 'q: 'p, R: PostgresRecord> SelectCompiler<'p, 'q, R> {
 
         let rank = Expression::hamming_distance(
             Expression::from(bits_column.aliased(alias)),
-            Expression::binary_quantize(self.add_parameter(embedding).into()),
+            Expression::binary_quantize(
+                self.add_parameter(embedding, PostgresType::Vector { dimensions: None }),
+            ),
         );
 
         self.sort_by.insert(
@@ -2015,35 +2063,33 @@ impl<'p, 'q: 'p> SelectCompiler<'p, 'q, Entity> {
         );
     }
 
-    /// Returns the `text[]` of protected property keys to remove, if masking is configured.
+    /// The `text[]` of protected property keys to remove, if masking is configured.
     fn property_keys_to_remove(&mut self) -> Option<Expression> {
         // Build masking expression lazily on first use
         if self.property_keys_to_remove.is_none()
             && let Some(filter) = self.property_protection_filter
         {
-            self.property_keys_to_remove = Some(Expression::concatenate(
-                filter
-                    .iter()
-                    .map(|(property_url, filter)| {
-                        // Compile the condition - this will bind all necessary parameters
-                        let condition = self.compile_filter(filter).expect("filter should compile");
+            // `-` binds tighter than `||`: without the parentheses `col - a || b` parses as
+            // `(col - a) || b`.
+            self.property_keys_to_remove = filter
+                .iter()
+                .map(|(property_url, filter)| {
+                    // Compile the condition - this will bind all necessary parameters
+                    let condition = self.compile_filter(filter).expect("filter should compile");
 
-                        Expression::new(ExpressionKind::CaseWhen {
-                            conditions: vec![(
-                                condition,
-                                Expression::from(Function::ArrayLiteral {
-                                    elements: vec![self.compile_parameter(property_url).0.into()],
-                                    element_type: PostgresType::Text,
-                                }),
-                            )],
-                            else_result: Some(Box::new(Expression::from(Function::ArrayLiteral {
-                                elements: vec![],
-                                element_type: PostgresType::Text,
-                            }))),
-                        })
-                    })
-                    .collect(),
-            ));
+                    Expression::case_when(
+                        [(
+                            condition,
+                            Expression::array_literal(
+                                [self.compile_parameter(property_url).0],
+                                PostgresType::Text,
+                            ),
+                        )],
+                        Some(Expression::array_literal([], PostgresType::Text)),
+                    )
+                })
+                .reduce(Expression::concatenate)
+                .map(Expression::grouped);
         }
 
         self.property_keys_to_remove.clone()
@@ -2079,7 +2125,10 @@ impl<'p, 'q: 'p> SelectCompiler<'p, 'q, Entity> {
 
         Expression::from(Function::JsonSet {
             target: Box::new(column),
-            path: Box::new(compiler.add_parameter(&VALUE_PATH).into()),
+            path: Box::new(compiler.add_parameter(
+                &VALUE_PATH,
+                PostgresType::Array(Box::new(PostgresType::Text)),
+            )),
             value: Box::new(values.subtract(keys)),
         })
     }
@@ -2103,7 +2152,10 @@ impl<'p, 'q: 'p> SelectCompiler<'p, 'q, Entity> {
         let property_column =
             Expression::from(Column::EntityEmbeddings(EntityEmbeddings::Property).aliased(alias));
         let property_condition = match property {
-            Some(property) => Expression::equal(property_column, self.add_parameter(property)),
+            Some(property) => Expression::equal(
+                property_column,
+                self.add_parameter(property, PostgresType::Text),
+            ),
             None => Expression::is_null(property_column),
         };
         self.conditions.push(property_condition);
@@ -2116,21 +2168,24 @@ mod collector_tests {
 
     use super::{KeyColumns, collect_referenced_tables};
     use crate::store::postgres::query::{
-        Expression, ExpressionKind, ParameterIndex, SelectExpression, SelectStatement, SimpleSelect,
+        Expression, ExpressionNullability, ParameterIndex, PostgresType, SelectExpression,
+        SelectStatement, SimpleSelect,
     };
 
     fn subquery() -> SelectStatement {
         SimpleSelect::builder()
-            .selects(vec![SelectExpression::new(
-                ParameterIndex::new(1).expect("non-zero"),
-            )])
+            .selects(vec![SelectExpression::new(Expression::parameter(
+                ParameterIndex::MIN,
+                PostgresType::Text,
+                ExpressionNullability::Nullable,
+            ))])
             .build()
             .into()
     }
 
     fn subqueries() -> [Expression; 2] {
         [
-            Expression::new(ExpressionKind::Select(Box::new(subquery()))),
+            Expression::select(subquery()),
             Expression::exists(subquery()),
         ]
     }

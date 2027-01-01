@@ -47,26 +47,30 @@ fn resolve_expression<A: Allocator + Clone>(
 ) -> Option<Expression> {
     match expression {
         &PropertyFilterExpression::Path { path } => Some(resolve_path(unit, path)),
-        PropertyFilterExpression::Parameter { parameter } => {
-            let index = match parameter {
-                &Parameter::Boolean(bool) => unit.parameters.push(bool),
-                Parameter::Decimal(decimal) => unit.parameters.push(decimal.clone()),
-                Parameter::Text(text) => unit.parameters.push(text.clone().into_owned()),
-                Parameter::Vector(embedding) => unit.parameters.push(embedding.to_owned()),
-                Parameter::Any(value) => unit.parameters.push(value.clone()),
-                &Parameter::Uuid(uuid) => unit.parameters.push(uuid),
-                Parameter::OntologyTypeVersion(version) => {
-                    unit.parameters.push(version.clone().into_owned())
-                }
-                &Parameter::Timestamp(timestamp) => unit.parameters.push(timestamp),
-            };
-
-            Some(index.into_expr())
-        }
+        PropertyFilterExpression::Parameter { parameter } => Some(match parameter {
+            &Parameter::Boolean(bool) => unit.parameters.push(bool, PostgresType::Bool),
+            Parameter::Decimal(decimal) => {
+                // quirk of `ToSql` from `Real`, which serializes through `f64`/`f32`.
+                unit.parameters.push(decimal.clone(), PostgresType::Float8)
+            }
+            Parameter::Text(text) => unit
+                .parameters
+                .push(text.clone().into_owned(), PostgresType::Text),
+            Parameter::Vector(embedding) => unit.parameters.push(
+                embedding.to_owned(),
+                PostgresType::Vector { dimensions: None },
+            ),
+            Parameter::Any(value) => unit.parameters.push(value.clone(), PostgresType::JsonB),
+            &Parameter::Uuid(uuid) => unit.parameters.push(uuid, PostgresType::Uuid),
+            Parameter::OntologyTypeVersion(version) => unit
+                .parameters
+                .push(version.clone().into_owned(), PostgresType::Int8),
+            &Parameter::Timestamp(timestamp) => {
+                unit.parameters.push(timestamp, PostgresType::TimestampTz)
+            }
+        }),
         PropertyFilterExpression::ActorId => {
-            let index = unit.parameters.push(unit.actor_id?);
-
-            Some(index.into_expr())
+            Some(unit.parameters.push(unit.actor_id?, PostgresType::Uuid))
         }
     }
 }
@@ -148,7 +152,7 @@ fn lower_property_filter<A: Allocator + Clone>(
     filter: &PropertyFilter<'_>,
 ) -> Expression {
     let condition = lower_filter(unit, filter);
-    let url_index = unit.parameters.push(property_url);
+    let url = unit.parameters.push(property_url, PostgresType::Text);
 
     Expression::new(ExpressionKind::CaseWhen {
         conditions: vec![(
@@ -157,7 +161,7 @@ fn lower_property_filter<A: Allocator + Clone>(
                 expr: Box::new(condition.grouped()),
             })),
             Expression::from(Function::ArrayLiteral {
-                elements: vec![url_index.into_expr()],
+                elements: vec![url],
                 element_type: PostgresType::Text,
             }),
         )],
@@ -199,15 +203,14 @@ impl<A: Allocator + Clone> ProtectionTranslationUnit<'_, A> {
             };
         }
 
-        let cases: Vec<_> = config
+        // (CASE ... || CASE ... || ...)
+        let keys_to_remove = config
             .property_filters()
             .iter()
             .map(|(property_url, filter)| lower_property_filter(self, property_url.clone(), filter))
-            .collect();
+            .reduce(Expression::concatenate)
+            .map(Expression::grouped);
 
-        // array_cat(CASE ..., CASE ..., ...)
-        ProtectionTranslation {
-            keys_to_remove: Some(Expression::concatenate(cases)),
-        }
+        ProtectionTranslation { keys_to_remove }
     }
 }

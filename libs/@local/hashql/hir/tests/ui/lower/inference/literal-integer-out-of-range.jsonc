@@ -1,0 +1,3 @@
+//@ run: pass
+//@ description: Checks type inference for an integer literal beyond the range of `i128`.
+{ "#literal": 999999999999999999999999999999999999999999 }

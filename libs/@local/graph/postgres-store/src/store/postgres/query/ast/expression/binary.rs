@@ -1,14 +1,17 @@
-use core::fmt::{self, Write as _};
+use core::fmt;
 
-use crate::store::postgres::query::{Expression, Transpile};
+use crate::store::postgres::query::{
+    Expression, ExpressionKind, ExpressionType, Operator, OperatorName, Transpile,
+};
 
+/// Binary SQL operator in a [`BinaryExpression`].
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 #[expect(
     clippy::doc_paragraphs_missing_punctuation,
     reason = "The documentation is only the transpiled symbols"
 )]
 pub enum BinaryOperator {
-    // --- Comparison ---
+    // comparison
     /// `<lhs> = <rhs>`
     Equal,
     /// `<lhs> != <rhs>`
@@ -21,12 +24,10 @@ pub enum BinaryOperator {
     Less,
     /// `<lhs> <= <rhs>`
     LessOrEqual,
-    /// `<lhs> = ANY(<rhs>)`
-    In,
     /// `<lhs> ~ <rhs>`
     RegexMatch,
 
-    // --- Arithmetic ---
+    // arithmetic
     /// `<lhs> + <rhs>`
     Add,
     /// `<lhs> - <rhs>`
@@ -38,25 +39,25 @@ pub enum BinaryOperator {
     /// `<lhs> % <rhs>`
     Modulo,
 
-    // --- Bitwise ---
+    // bitwise
     /// `<lhs> & <rhs>`
     BitwiseAnd,
     /// `<lhs> | <rhs>`
     BitwiseOr,
 
-    // --- JSON ---
+    // json
     /// `<lhs> -> <rhs>`
     JsonAccess,
     /// `<lhs> ->> <rhs>`
     JsonAccessAsText,
-    /// `<lhs> - <rhs>`
-    JsonDelete,
 
-    // --- Domain-specific ---
-    /// `<lhs> @> <rhs>::TIMESTAMPTZ`
-    TimeIntervalContainsTimestamp,
+    // concatenation
+    /// `<lhs> || <rhs>`
+    Concatenate,
+
+    // domain-specific
     /// `<lhs> @> <rhs>`
-    ArrayContains,
+    Contains,
     /// `<lhs> && <rhs>`
     Overlap,
     /// `<lhs> <~> <rhs>`
@@ -64,7 +65,47 @@ pub enum BinaryOperator {
 }
 
 impl BinaryOperator {
-    fn transpile(self, fmt: &mut fmt::Formatter) -> fmt::Result {
+    /// [`OperatorName`] used to resolve this operator.
+    #[must_use]
+    pub const fn name(self) -> OperatorName {
+        match self {
+            Self::Equal => OperatorName::Equal,
+            Self::NotEqual => OperatorName::NotEqual,
+            Self::Greater => OperatorName::Greater,
+            Self::GreaterOrEqual => OperatorName::GreaterOrEqual,
+            Self::Less => OperatorName::Less,
+            Self::LessOrEqual => OperatorName::LessOrEqual,
+            Self::RegexMatch => OperatorName::RegexMatch,
+            Self::Add => OperatorName::Add,
+            Self::Subtract => OperatorName::Subtract,
+            Self::Multiply => OperatorName::Multiply,
+            Self::Divide => OperatorName::Divide,
+            Self::Modulo => OperatorName::Modulo,
+            Self::BitwiseAnd => OperatorName::BitwiseAnd,
+            Self::BitwiseOr => OperatorName::BitwiseOr,
+            Self::JsonAccess => OperatorName::JsonAccess,
+            Self::JsonAccessAsText => OperatorName::JsonAccessAsText,
+            Self::Concatenate => OperatorName::Concatenate,
+            Self::Contains => OperatorName::Contains,
+            Self::Overlap => OperatorName::Overlap,
+            Self::HammingDistance => OperatorName::HammingDistance,
+        }
+    }
+
+    /// Looks up how Postgres resolves this operator for operands of types `left` and `right`.
+    ///
+    /// Returns `None` when either operand has [`ExpressionType::Unknown`] or Postgres rejects the
+    /// combination.
+    #[must_use]
+    pub fn resolve(
+        self,
+        left: &ExpressionType,
+        right: &ExpressionType,
+    ) -> Option<&'static Operator> {
+        ExpressionType::resolve_operator(self.name(), left, right)
+    }
+
+    pub(super) fn transpile(self, fmt: &mut fmt::Formatter) -> fmt::Result {
         let string = match self {
             Self::Equal => " = ",
             Self::NotEqual => " != ",
@@ -72,10 +113,9 @@ impl BinaryOperator {
             Self::GreaterOrEqual => " >= ",
             Self::Less => " < ",
             Self::LessOrEqual => " <= ",
-            Self::In => " = ANY(",
             Self::RegexMatch => " ~ ",
             Self::Add => " + ",
-            Self::Subtract | Self::JsonDelete => " - ",
+            Self::Subtract => " - ",
             Self::Multiply => " * ",
             Self::Divide => " / ",
             Self::Modulo => " % ",
@@ -83,53 +123,70 @@ impl BinaryOperator {
             Self::BitwiseOr => " | ",
             Self::JsonAccess => " -> ",
             Self::JsonAccessAsText => " ->> ",
-            Self::TimeIntervalContainsTimestamp | Self::ArrayContains => " @> ",
+            Self::Concatenate => " || ",
+            Self::Contains => " @> ",
             Self::Overlap => " && ",
             Self::HammingDistance => " <~> ",
         };
         fmt.write_str(string)
     }
-
-    fn transpile_post(self, fmt: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            Self::In => fmt.write_char(')'),
-            Self::TimeIntervalContainsTimestamp => fmt.write_str("::TIMESTAMPTZ"),
-            Self::Equal
-            | Self::NotEqual
-            | Self::Greater
-            | Self::GreaterOrEqual
-            | Self::Less
-            | Self::LessOrEqual
-            | Self::Add
-            | Self::Subtract
-            | Self::Multiply
-            | Self::Divide
-            | Self::Modulo
-            | Self::BitwiseAnd
-            | Self::BitwiseOr
-            | Self::JsonAccess
-            | Self::JsonAccessAsText
-            | Self::JsonDelete
-            | Self::ArrayContains
-            | Self::Overlap
-            | Self::RegexMatch
-            | Self::HammingDistance => Ok(()),
-        }
-    }
 }
 
+/// Binary operator expression (`<left> <op> <right>`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct BinaryExpression {
     pub op: BinaryOperator,
     pub left: Box<Expression>,
     pub right: Box<Expression>,
+    pub operator: Option<&'static Operator>,
+}
+
+impl BinaryExpression {
+    /// Builds `<left> <op> <right>` and resolves [`Self::operator`].
+    #[must_use]
+    pub fn new(op: BinaryOperator, left: Box<Expression>, right: Box<Expression>) -> Self {
+        let operator = op.resolve(&left.info.r#type, &right.info.r#type);
+
+        Self {
+            op,
+            left,
+            right,
+            operator,
+        }
+    }
+}
+
+impl BinaryExpression {
+    // Postgres compares two row constructors field by field, yielding `NULL` at a `NULL` field,
+    // instead of calling the `record` operator.
+    // - https://www.postgresql.org/docs/current/functions-comparisons.html#ROW-WISE-COMPARISON
+    fn is_row_wise(&self) -> bool {
+        let is_comparison = matches!(
+            self.op,
+            BinaryOperator::Equal
+                | BinaryOperator::NotEqual
+                | BinaryOperator::Greater
+                | BinaryOperator::GreaterOrEqual
+                | BinaryOperator::Less
+                | BinaryOperator::LessOrEqual
+        );
+        let is_row =
+            |operand: &Expression| matches!(operand.ungrouped().kind, ExpressionKind::Row(_));
+
+        is_comparison && is_row(&self.left) && is_row(&self.right)
+    }
 }
 
 impl Transpile for BinaryExpression {
     fn transpile(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
         self.left.transpile(fmt)?;
+
+        // a cast turns the left row constructor into a `record` value.
+        if self.is_row_wise() {
+            fmt.write_str("::record")?;
+        }
+
         self.op.transpile(fmt)?;
-        self.right.transpile(fmt)?;
-        self.op.transpile_post(fmt)
+        self.right.transpile(fmt)
     }
 }

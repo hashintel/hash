@@ -1,7 +1,10 @@
-use core::{error::Error, fmt, num::NonZero};
+use core::{
+    error::Error,
+    fmt::{self, Write as _},
+    num::NonZero,
+};
 
-use super::{Expression, ExpressionInfo, ExpressionKind};
-use crate::store::postgres::query::Transpile;
+use crate::store::postgres::query::{PostgresType, Transpile};
 
 /// Error returned when converting `0` into a [`ParameterIndex`].
 #[derive(Debug, PartialEq, Eq)]
@@ -36,14 +39,14 @@ impl ParameterIndex {
         }
     }
 
-    /// Create a parameter index from a [`NonZero<usize>`] value.
+    /// Creates a parameter index from a [`NonZero<usize>`] value.
     #[inline]
     #[must_use]
     pub const fn from_usize(index: NonZero<usize>) -> Self {
         Self(index)
     }
 
-    /// Returns the 1-based index as a [`NonZero<usize>`].
+    /// The 1-based index as a [`NonZero<usize>`].
     #[inline]
     #[must_use]
     pub const fn get(self) -> NonZero<usize> {
@@ -57,16 +60,6 @@ impl ParameterIndex {
         self.0.get()
     }
 
-    /// Converts this parameter index to an [`ExpressionKind::Parameter`] expression.
-    #[inline]
-    #[must_use]
-    pub const fn into_expr(self) -> Expression {
-        Expression {
-            kind: ExpressionKind::Parameter(self),
-            info: ExpressionInfo::UNKNOWN,
-        }
-    }
-
     /// Adds `amount` to this parameter index, returning `None` on overflow past [`Self::MAX`].
     #[inline]
     #[must_use]
@@ -77,8 +70,7 @@ impl ParameterIndex {
         }
     }
 
-    /// Subtracts `amount` from this parameter index, returning `None` if the result would be less
-    /// than [`Self::MIN`] (`1`).
+    /// Subtracts `amount`, returning `None` if the result would fall below [`Self::MIN`].
     #[inline]
     #[must_use]
     pub const fn checked_sub(self, amount: usize) -> Option<Self> {
@@ -92,7 +84,8 @@ impl ParameterIndex {
     ///
     /// # Panics
     ///
-    /// Panics if the resulting index exceeds [`Self::MAX`].
+    /// Panics if the resulting index exceeds [`Self::MAX`]. Use [`Self::checked_add`] to handle
+    /// overflow.
     #[inline]
     #[must_use = "Use `increment_by` to modify the parameter index in place"]
     pub const fn plus(self, amount: usize) -> Self {
@@ -106,7 +99,8 @@ impl ParameterIndex {
     ///
     /// # Panics
     ///
-    /// Panics if the resulting index is less than [`Self::MIN`] (`1`).
+    /// Panics if the resulting index is less than [`Self::MIN`] (`1`). Use [`Self::checked_sub`] to
+    /// handle underflow.
     #[inline]
     #[must_use = "Use `decrement_by` to modify the parameter index in place"]
     pub const fn minus(self, amount: usize) -> Self {
@@ -120,7 +114,8 @@ impl ParameterIndex {
     ///
     /// # Panics
     ///
-    /// Panics if the resulting index exceeds [`Self::MAX`].
+    /// Panics if the resulting index exceeds [`Self::MAX`]. Use [`Self::checked_add`] to handle
+    /// overflow.
     #[inline]
     pub const fn increment_by(&mut self, amount: usize) {
         *self = self.plus(amount);
@@ -130,20 +125,21 @@ impl ParameterIndex {
     ///
     /// # Panics
     ///
-    /// Panics if the resulting index is less than [`Self::MIN`] (`1`).
+    /// Panics if the resulting index is less than [`Self::MIN`] (`1`). Use [`Self::checked_sub`] to
+    /// handle underflow.
     #[inline]
     pub const fn decrement_by(&mut self, amount: usize) {
         *self = self.minus(amount);
     }
 
-    /// Returns the next parameter index in sequence, or `None` if already at [`Self::MAX`].
+    /// Next parameter index in sequence, or `None` if already at [`Self::MAX`].
     #[inline]
     #[must_use]
     pub const fn next(self) -> Option<Self> {
         self.checked_add(1)
     }
 
-    /// Returns the previous parameter index in sequence, or `None` if already at [`Self::MIN`].
+    /// Previous parameter index in sequence, or `None` if already at [`Self::MIN`].
     #[inline]
     #[must_use]
     pub const fn prev(self) -> Option<Self> {
@@ -207,8 +203,23 @@ impl TryFrom<usize> for ParameterIndex {
     }
 }
 
-impl From<ParameterIndex> for Expression {
-    fn from(index: ParameterIndex) -> Self {
-        index.into_expr()
+/// Query parameter declared with its type (`($<index>::<type>)`).
+///
+/// Postgres infers a parameter's type from its first occurrence in a statement. Printing the cast
+/// on every occurrence declares that type explicitly and keeps the parameter independent of
+/// surrounding context.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Parameter {
+    pub index: ParameterIndex,
+    pub r#type: PostgresType,
+}
+
+impl Transpile for Parameter {
+    fn transpile(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt.write_char('(')?;
+        self.index.transpile(fmt)?;
+        fmt.write_str("::")?;
+        self.r#type.transpile(fmt)?;
+        fmt.write_char(')')
     }
 }

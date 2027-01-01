@@ -62,7 +62,7 @@ pub(crate) async fn ontology<'t>(
     const INHERITS: Correlation<EntityTypeInheritsFrom> = Correlation::new("inherits");
 
     let mut binder = Binder::default();
-    let types_placeholder = binder.bind(&types);
+    let types_placeholder = binder.bind(&types, uuid_array());
 
     let source = INHERITS.column(&EntityTypeInheritsFrom::SourceEntityTypeOntologyId);
     let target = INHERITS.column(&EntityTypeInheritsFrom::TargetEntityTypeOntologyId);
@@ -90,9 +90,7 @@ pub(crate) async fn ontology<'t>(
                         INHERITS
                             .column(&EntityTypeInheritsFrom::Depth)
                             .equal(Constant::U32(0)),
-                        source
-                            .clone()
-                            .r#in(Expression::from(types_placeholder).cast(uuid_array())),
+                        source.clone().r#in(types_placeholder),
                     ])
                 }),
         )
@@ -162,11 +160,11 @@ pub(crate) async fn ontology_icons<'t>(
     impl Stream<Item = Result<OwnedIcon, PostgresDatasetError>> + use<'t>,
     PostgresDatasetError,
 > {
-    const TYPES: Aliased<EntityTypes> = Aliased::of(Table::EntityTypes, "types");
-    const ICON: Correlation<NearestIcon> = Correlation::new("icon");
+    const TYPES: Aliased<EntityTypes> = Aliased::of(Table::EntityTypes, "types").nullable();
+    const ICON: Correlation<NearestIcon> = Correlation::new("icon").nullable();
 
     let mut binder = Binder::default();
-    let types_placeholder = binder.bind(&types);
+    let types_placeholder = binder.bind(&types, uuid_array());
 
     // SELECT icon.value
     let mut select = SelectList::default();
@@ -185,7 +183,7 @@ pub(crate) async fn ontology_icons<'t>(
                     // miss would shift every later position instead of delivering an empty icon.
                     type_mapping(types_placeholder)
                         .left_join_on(
-                            TYPES.from_item(),
+                            TYPES,
                             vec![
                                 TYPES
                                     .column(&EntityTypes::OntologyId)
@@ -195,7 +193,8 @@ pub(crate) async fn ontology_icons<'t>(
                         .left_join_on(
                             FromItem::subquery(nearest_declared_icon(TYPES))
                                 .alias(ICON)
-                                .lateral(true),
+                                .lateral(true)
+                                .build(),
                             Vec::<Expression>::new(),
                         )
                 }),

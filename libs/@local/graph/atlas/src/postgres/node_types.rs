@@ -7,7 +7,7 @@
 //! its requests.
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Binder, BoundStatement, CommonTableExpression, FromItem, Function, NonEmptyVec, PostgresType,
+    Binder, BoundStatement, CommonTableExpression, Expression, FromItem, NonEmptyVec, PostgresType,
     SelectList, SelectStatement, SimpleSelect, WithClause,
 };
 use smallvec::SmallVec;
@@ -18,7 +18,7 @@ use super::{
     corpus,
     id::ArchivedEntityId,
     requests::requests,
-    sql::Axes,
+    sql::{Axes, uuid_array},
     vocabulary::{CorpusTable, Requests, TypeRows},
 };
 use crate::{
@@ -60,9 +60,9 @@ pub(crate) fn node_type_statement<'params>(
 ) -> BoundStatement<'params, NodeTypeColumns> {
     let mut binder = Binder::default();
     let axes_points = Axes::bind(&mut binder, axes);
-    let types_placeholder = binder.bind(types);
-    let web_ids = binder.bind(web_ids);
-    let entity_uuids = binder.bind(entity_uuids);
+    let types_placeholder = binder.bind(types, uuid_array());
+    let web_ids = binder.bind(web_ids, uuid_array());
+    let entity_uuids = binder.bind(entity_uuids, uuid_array());
 
     let mut select = SelectList::default();
     let columns = NodeTypeColumns {
@@ -73,12 +73,11 @@ pub(crate) fn node_type_statement<'params>(
         // An edition holding no direct types has no `type_rows` row, and its answer is the
         // empty ordinal list rather than SQL NULL.
         // COALESCE(type_rows.ordinals, ARRAY[]::int8[])
-        ordinals: select.output(CorpusTable::TypeRows.column(TypeRows::Ordinals).coalesce(
-            Function::ArrayLiteral {
-                elements: Vec::new(),
-                element_type: PostgresType::Int8,
-            },
-        )),
+        ordinals: select.output(
+            CorpusTable::TypeRows
+                .column(TypeRows::Ordinals)
+                .coalesce(Expression::array_literal([], PostgresType::Int8)),
+        ),
     };
 
     let statement = SelectStatement::builder()
@@ -87,7 +86,7 @@ pub(crate) fn node_type_statement<'params>(
             WithClause::builder().common_table_expressions(NonEmptyVec::from_array([
                 CommonTableExpression::builder()
                     .name(CorpusTable::Requests)
-                    .statement(requests(axes_points, web_ids, entity_uuids)),
+                    .statement(requests(&axes_points, web_ids, entity_uuids)),
                 CommonTableExpression::builder()
                     .name(CorpusTable::TypeRows)
                     .statement(corpus::type_rows::<Requests>(types_placeholder)),

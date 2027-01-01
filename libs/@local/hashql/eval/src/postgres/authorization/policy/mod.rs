@@ -6,8 +6,7 @@ use hash_graph_authorization::policies::{
     resource::{EntityResourceConstraint, EntityResourceFilter, ResourceConstraint},
 };
 use hash_graph_postgres_store::store::postgres::query::{
-    BinaryExpression, BinaryOperator, Column, ColumnReference, Constant, Expression,
-    ExpressionKind, PostgresType, table,
+    Column, ColumnReference, Constant, Expression, PostgresType, table,
 };
 use hashql_mir::pass::execution::VertexType;
 use type_system::{
@@ -30,17 +29,16 @@ fn convert_is_of_type<A: Allocator + Clone>(
     url: VersionedUrl,
 ) -> Expression {
     let table = unit.projections.entity_edition_cache();
-    let parameter = unit.parameters.push(url);
+    let parameter = unit.parameters.push(url, PostgresType::Text);
 
     // $url = ANY(eit.versioned_urls)
-    Expression::new(ExpressionKind::Binary(BinaryExpression {
-        op: BinaryOperator::In,
-        left: Box::new(parameter.into_expr()),
-        right: Box::new(Expression::from(ColumnReference {
+    Expression::r#in(
+        parameter,
+        Expression::from(ColumnReference {
             correlation: Some(table),
             name: Column::EntityEditionCache(table::EntityEditionCache::VersionedUrls).into(),
-        })),
-    }))
+        }),
+    )
 }
 
 /// Checks whether the entity has any type with the given base URL (any version).
@@ -52,20 +50,23 @@ fn convert_is_of_base_type<A: Allocator + Clone>(
     unit: &mut PolicyTranslationUnit<'_, A>,
     base_url: BaseUrl,
 ) -> Expression {
-    let base_url_index = unit.parameters.push(base_url);
+    let base_url = unit.parameters.push(base_url, PostgresType::Text);
 
     // $base = ANY(eit.base_urls)
-    Expression::new(ExpressionKind::Binary(BinaryExpression {
-        op: BinaryOperator::In,
-        left: Box::new(base_url_index.into_expr()),
-        right: Box::new(Expression::from(ColumnReference {
+    Expression::r#in(
+        base_url,
+        Expression::from(ColumnReference {
             correlation: Some(unit.projections.entity_edition_cache()),
             name: Column::EntityEditionCache(table::EntityEditionCache::BaseUrls).into(),
-        })),
-    }))
+        }),
+    )
 }
 
 /// Checks whether the entity's original creator is the current actor.
+///
+/// ```sql
+/// ids.created_by_id = $actor
+/// ```
 ///
 /// Returns `FALSE` when no actor is present.
 fn convert_created_by_principal<A: Allocator + Clone>(
@@ -75,14 +76,14 @@ fn convert_created_by_principal<A: Allocator + Clone>(
         return Expression::from(Constant::Boolean(false));
     };
 
-    let actor_index = unit.parameters.push(actor_id);
+    let actor = unit.parameters.push(actor_id, PostgresType::Uuid);
 
     let created_by = Expression::from(ColumnReference {
         correlation: Some(unit.projections.entity_ids()),
         name: Column::EntityIds(table::EntityIds::CreatedById).into(),
     });
 
-    Expression::equal(created_by, actor_index.into_expr())
+    Expression::equal(created_by, actor)
 }
 
 /// Checks whether the entity is marked as read-only.
@@ -91,8 +92,8 @@ fn convert_created_by_principal<A: Allocator + Clone>(
 /// ids.read_only
 /// ```
 ///
-/// The column is NOT NULL, so the bare boolean reference is a two-valued
-/// predicate and safe under negation.
+/// Because the column is `NOT NULL`, the bare boolean reference is two-valued and safe under
+/// negation.
 fn convert_is_read_only<A: Allocator + Clone>(
     unit: &mut PolicyTranslationUnit<'_, A>,
 ) -> Expression {
@@ -145,7 +146,7 @@ fn convert_resource_constraint<A: Allocator + Clone>(
 ) -> Expression {
     match constraint {
         &ResourceConstraint::Web { web_id } => {
-            let index = unit.parameters.push(web_id);
+            let parameter = unit.parameters.push(web_id, PostgresType::Uuid);
 
             // base.web_id = $N
             Expression::equal(
@@ -154,11 +155,11 @@ fn convert_resource_constraint<A: Allocator + Clone>(
                     name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::WebId)
                         .into(),
                 }),
-                index.into_expr(),
+                parameter,
             )
         }
         &ResourceConstraint::Entity(EntityResourceConstraint::Exact { id }) => {
-            let index = unit.parameters.push(id);
+            let parameter = unit.parameters.push(id, PostgresType::Uuid);
 
             // base.entity_uuid = $N
             Expression::equal(
@@ -167,7 +168,7 @@ fn convert_resource_constraint<A: Allocator + Clone>(
                     name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EntityUuid)
                         .into(),
                 }),
-                index.into_expr(),
+                parameter,
             )
         }
         ResourceConstraint::Entity(EntityResourceConstraint::Web { web_id, filter }) => {
@@ -202,7 +203,7 @@ fn optimize<A: Allocator + Clone>(
     match &**permitted_entity_uuids {
         [] => {}
         &[entity_uuid] => {
-            let index = unit.parameters.push(entity_uuid);
+            let parameter = unit.parameters.push(entity_uuid, PostgresType::Uuid);
 
             // base.entity_uuid = $N
             permits.get_or_insert_default().push(Expression::equal(
@@ -211,11 +212,14 @@ fn optimize<A: Allocator + Clone>(
                     name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EntityUuid)
                         .into(),
                 }),
-                index.into_expr(),
+                parameter,
             ));
         }
         entity_uuids => {
-            let index = unit.parameters.push(entity_uuids.to_vec());
+            let parameter = unit.parameters.push(
+                entity_uuids.to_vec(),
+                PostgresType::Array(Box::new(PostgresType::Uuid)),
+            );
 
             // base.entity_uuid = ANY($N::uuid[])
             permits.get_or_insert_default().push(Expression::r#in(
@@ -224,9 +228,7 @@ fn optimize<A: Allocator + Clone>(
                     name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EntityUuid)
                         .into(),
                 }),
-                index
-                    .into_expr()
-                    .cast(PostgresType::Array(Box::new(PostgresType::Uuid))),
+                parameter,
             ));
         }
     }
@@ -234,7 +236,7 @@ fn optimize<A: Allocator + Clone>(
     match &**permitted_web_ids {
         [] => {}
         &[web_id] => {
-            let index = unit.parameters.push(web_id);
+            let parameter = unit.parameters.push(web_id, PostgresType::Uuid);
 
             // base.web_id = $N
             permits.get_or_insert_default().push(Expression::equal(
@@ -243,11 +245,14 @@ fn optimize<A: Allocator + Clone>(
                     name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::WebId)
                         .into(),
                 }),
-                index.into_expr(),
+                parameter,
             ));
         }
         web_ids => {
-            let index = unit.parameters.push(web_ids.to_vec());
+            let parameter = unit.parameters.push(
+                web_ids.to_vec(),
+                PostgresType::Array(Box::new(PostgresType::Uuid)),
+            );
 
             // base.web_id = ANY($N::uuid[])
             permits.get_or_insert_default().push(Expression::r#in(
@@ -256,9 +261,7 @@ fn optimize<A: Allocator + Clone>(
                     name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::WebId)
                         .into(),
                 }),
-                index
-                    .into_expr()
-                    .cast(PostgresType::Array(Box::new(PostgresType::Uuid))),
+                parameter,
             ));
         }
     }
@@ -271,8 +274,8 @@ pub(super) struct PolicyTranslation {
 
 /// Lowers [`PolicyComponents`] into a SQL condition.
 ///
-/// Borrows shared projections and parameters so that multiple lowering
-/// passes (policy, protection) accumulate into the same patch.
+/// Borrows shared projections and parameters so multiple lowering passes (policy and protection)
+/// accumulate into the same patch.
 pub(crate) struct PolicyTranslationUnit<'parent, A: Allocator> {
     pub projections: &'parent mut AuxiliaryProjections,
     pub parameters: &'parent mut AuxiliaryParameters<A>,
@@ -310,10 +313,9 @@ impl<A: Allocator> PolicyTranslationUnit<'_, A> {
                     permit_constraints.clear();
                 }
                 (Effect::Forbid, None) => {
-                    // reset the projections to be from what they have been before.
+                    // restore the projection snapshot and deny everything with no further lowering.
                     *self.projections = projections_snapshot;
 
-                    // Blank forbid: deny everything, no further analysis needed.
                     return PolicyTranslation {
                         condition: Expression::from(Constant::Boolean(false)),
                     };
@@ -327,7 +329,7 @@ impl<A: Allocator> PolicyTranslationUnit<'_, A> {
             }
         }
 
-        // Phase 2: lower only surviving constraints to SQL
+        // lower only surviving constraints to SQL.
         let mut permits = Some(permit_constraints)
             .filter(|constraints| !constraints.is_empty())
             .map(|constraints| {
@@ -341,9 +343,8 @@ impl<A: Allocator> PolicyTranslationUnit<'_, A> {
         }
         let permits = permits.map(Expression::any);
 
-        // No permits means deny-all regardless of forbids.
-        // Return early to avoid lowering forbid constraints (which would
-        // push params and register joins that nothing references).
+        // no permits means deny-all regardless of forbids; return early to avoid lowering forbid
+        // constraints and registering unused parameters or joins.
         if !blank_permit && permits.is_none() {
             return PolicyTranslation {
                 condition: Expression::from(Constant::Boolean(false)),

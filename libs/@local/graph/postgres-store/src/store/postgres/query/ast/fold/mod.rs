@@ -9,28 +9,32 @@
 //!
 //! # Subquery descent
 //!
-//! Default expression folding ([`Fold::fold_expression`]) enters [`ExpressionKind::Select`] and
-//! [`ExpressionKind::Exists`] through [`Fold::fold_select_statement`], as the visitors do. For
+//! Default expression folding ([`Fold::fold_expression`]) enters [`ExpressionKind::Select`],
+//! [`ExpressionKind::Exists`], and [`QuantifiedOperand::Subquery`] through
+//! [`Fold::fold_select_statement`], as the visitors do. For
 //! expression-local folding that stops at subquery boundaries, override `fold_select_statement` to
 //! return the statement unchanged. Whole-statement folds observe the SQL scoping rules listed in
-//! [`visit`](super::visit#subquery-descent-and-scoping).
+//! [`visit`].
 //!
 //! [`Visitor`]: super::Visitor
 //! [`VisitorMut`]: super::VisitorMut
+//! [`visit`]: super::visit#subquery-descent-and-scoping
 
 use core::ops::{ControlFlow, FromResidual, Try};
 
 use crate::store::postgres::query::{
-    ParameterIndex,
+    Parameter, ParameterIndex,
     ast::{
         BinaryExpression, ColumnName, ColumnReference, CommonTableExpression, Constant, Expression,
         ExpressionKind, FromItem, Function, GroupByClause, GroupingElement, Identifier,
-        NonEmptyVec, OrderByClause, SelectClause, SelectExpression, SelectQuantifier,
-        SelectStatement, SimpleSelect, SortBy, Statement, TableName, TableReference,
-        UnaryExpression, VariadicExpression, WindowDefinition, WithClause,
+        NonEmptyVec, OrderByClause, QuantifiedExpression, QuantifiedOperand, SelectClause,
+        SelectExpression, SelectQuantifier, SelectStatement, SimpleSelect, SortBy, Statement,
+        TableName, TableReference, UnaryExpression, VariadicExpression, WindowDefinition,
+        WithClause,
     },
 };
 
+/// Uninhabited type proving that an infallible [`Fold`] never short-circuits.
 pub impl(self) trait Absurd {
     fn absurd(self) -> !;
 }
@@ -88,7 +92,8 @@ where
 /// use core::convert::Infallible;
 ///
 /// use hash_graph_postgres_store::store::postgres::query::{
-///     Constant, Expression, Fold, ParameterIndex, Transpile as _,
+///     Constant, Expression, ExpressionNullability, Fold, ParameterIndex, PostgresType,
+///     Transpile as _,
 /// };
 ///
 /// #[derive(Debug, PartialEq, Eq)]
@@ -111,9 +116,15 @@ where
 ///     expression.try_fold(&mut ShiftParameters { offset })
 /// }
 ///
+/// let parameter = Expression::parameter(
+///     ParameterIndex::MIN,
+///     PostgresType::Int4,
+///     ExpressionNullability::NonNull,
+/// );
+///
 /// assert_eq!(
-///     shift(ParameterIndex::MIN.into_expr().equal(Constant::U32(5)), 2)?.transpile_to_string(),
-///     "$3 = 5"
+///     shift(parameter.equal(Constant::U32(5)), 2)?.transpile_to_string(),
+///     "($3::int4) = 5"
 /// );
 /// # Ok::<_, ParameterOverflowError>(())
 /// ```
@@ -133,8 +144,8 @@ pub trait Fold {
 
     /// Folds a [`SelectStatement`], folding its `WITH`, select, and `ORDER BY` clauses by default.
     ///
-    /// Subqueries in [`ExpressionKind::Select`], [`ExpressionKind::Exists`] and
-    /// [`FromItem::Subquery`] reach this method.
+    /// Subqueries in [`ExpressionKind::Select`], [`ExpressionKind::Exists`],
+    /// [`QuantifiedOperand::Subquery`] and [`FromItem::Subquery`] reach this method.
     fn fold_select_statement(&mut self, select: SelectStatement) -> Self::Output<SelectStatement> {
         walk_select_statement(self, select)
     }
@@ -263,6 +274,14 @@ pub trait Fold {
         binary: BinaryExpression,
     ) -> Self::Output<BinaryExpression> {
         walk_binary_expression(self, binary)
+    }
+
+    /// Folds a [`QuantifiedExpression`], folding both operands by default.
+    fn fold_quantified_expression(
+        &mut self,
+        quantified: QuantifiedExpression,
+    ) -> Self::Output<QuantifiedExpression> {
+        walk_quantified_expression(self, quantified)
     }
 
     /// Folds a [`UnaryExpression`], folding its operand by default.
@@ -667,13 +686,41 @@ where
     })
 }
 
+fn fold_case_when<F>(
+    folder: &mut F,
+    conditions: Vec<(Expression, Expression)>,
+    else_result: Option<Box<Expression>>,
+) -> F::Output<ExpressionKind>
+where
+    F: Fold + ?Sized,
+{
+    let mut folded_conditions = Vec::with_capacity(conditions.len());
+
+    for (condition, result) in conditions {
+        let condition = folder.fold_expression(condition)?;
+        let result = folder.fold_expression(result)?;
+
+        folded_conditions.push((condition, result));
+    }
+
+    let folded_else = match else_result {
+        Some(else_expression) => Some(try_map_box(folder, else_expression, Fold::fold_expression)?),
+        None => None,
+    };
+
+    Try::from_output(ExpressionKind::CaseWhen {
+        conditions: folded_conditions,
+        else_result: folded_else,
+    })
+}
+
 /// Folds the direct children of `expression` using `folder` and reassembles the node.
 ///
 /// The reassembled expression derives its info again from the folded children. A column reference
 /// and a parameter keep the info that was stated for them.
 ///
-/// Subqueries inside [`ExpressionKind::Select`] and [`ExpressionKind::Exists`] enter
-/// [`Fold::fold_select_statement`].
+/// Subqueries inside [`ExpressionKind::Select`], [`ExpressionKind::Exists`], and
+/// [`QuantifiedOperand::Subquery`] enter [`Fold::fold_select_statement`].
 pub fn walk_expression<F>(folder: &mut F, expression: Expression) -> F::Output<Expression>
 where
     F: Fold + ?Sized,
@@ -684,8 +731,11 @@ where
         ExpressionKind::ColumnReference(column) => {
             ExpressionKind::ColumnReference(folder.fold_column_reference(column)?)
         }
-        ExpressionKind::Parameter(index) => {
-            ExpressionKind::Parameter(folder.fold_parameter(index)?)
+        ExpressionKind::Parameter(Parameter { index, r#type }) => {
+            ExpressionKind::Parameter(Parameter {
+                index: folder.fold_parameter(index)?,
+                r#type,
+            })
         }
         ExpressionKind::Constant(constant) => {
             ExpressionKind::Constant(folder.fold_constant(constant)?)
@@ -730,31 +780,13 @@ where
         ExpressionKind::CaseWhen {
             conditions,
             else_result,
-        } => {
-            let mut folded_conditions = Vec::with_capacity(conditions.len());
-
-            for (condition, result) in conditions {
-                let condition = folder.fold_expression(condition)?;
-                let result = folder.fold_expression(result)?;
-
-                folded_conditions.push((condition, result));
-            }
-
-            let folded_else = match else_result {
-                Some(else_expression) => {
-                    Some(try_map_box(folder, else_expression, Fold::fold_expression)?)
-                }
-                None => None,
-            };
-
-            ExpressionKind::CaseWhen {
-                conditions: folded_conditions,
-                else_result: folded_else,
-            }
-        }
+        } => fold_case_when(folder, conditions, else_result)?,
         ExpressionKind::Unary(unary) => ExpressionKind::Unary(folder.fold_unary_expression(unary)?),
         ExpressionKind::Binary(binary) => {
             ExpressionKind::Binary(folder.fold_binary_expression(binary)?)
+        }
+        ExpressionKind::Quantified(quantified) => {
+            ExpressionKind::Quantified(folder.fold_quantified_expression(quantified)?)
         }
         ExpressionKind::Variadic(variadic) => {
             ExpressionKind::Variadic(folder.fold_variadic_expression(variadic)?)
@@ -1013,7 +1045,12 @@ where
 /// Folds the left and right operands of `binary` using `folder`.
 pub fn walk_binary_expression<F>(
     folder: &mut F,
-    BinaryExpression { op, left, right }: BinaryExpression,
+    BinaryExpression {
+        op,
+        left,
+        right,
+        operator,
+    }: BinaryExpression,
 ) -> F::Output<BinaryExpression>
 where
     F: Fold + ?Sized,
@@ -1021,7 +1058,47 @@ where
     let left = try_map_box(folder, left, Fold::fold_expression)?;
     let right = try_map_box(folder, right, Fold::fold_expression)?;
 
-    Try::from_output(BinaryExpression { op, left, right })
+    Try::from_output(BinaryExpression {
+        op,
+        left,
+        right,
+        operator,
+    })
+}
+
+/// Folds the left and right operands of `quantified` using `folder`.
+///
+/// A [`QuantifiedOperand::Subquery`] enters [`Fold::fold_select_statement`].
+pub fn walk_quantified_expression<F>(
+    folder: &mut F,
+    QuantifiedExpression {
+        op,
+        quantifier,
+        left,
+        right,
+        operator,
+    }: QuantifiedExpression,
+) -> F::Output<QuantifiedExpression>
+where
+    F: Fold + ?Sized,
+{
+    let left = try_map_box(folder, left, Fold::fold_expression)?;
+    let right = match right {
+        QuantifiedOperand::Array(array) => {
+            QuantifiedOperand::Array(try_map_box(folder, array, Fold::fold_expression)?)
+        }
+        QuantifiedOperand::Subquery(subquery) => {
+            QuantifiedOperand::Subquery(try_map_box(folder, subquery, Fold::fold_select_statement)?)
+        }
+    };
+
+    Try::from_output(QuantifiedExpression {
+        op,
+        quantifier,
+        left,
+        right,
+        operator,
+    })
 }
 
 /// Folds the operand of `unary` using `folder`.

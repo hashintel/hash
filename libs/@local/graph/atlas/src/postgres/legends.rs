@@ -8,7 +8,7 @@
 
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Binder, BoundStatement, CommonTableExpression, Constant, Expression, FromItem,
-    NonEmptyVec, ParameterIndex, SelectList, SelectStatement, SimpleSelect, SortBy, Table,
+    NonEmptyVec, PostgresType, SelectList, SelectStatement, SimpleSelect, SortBy, Table,
     WithClause,
     table::{EntityEditionCache, OntologyIds},
 };
@@ -16,7 +16,7 @@ use tokio_postgres::{Row, types::ToSql};
 
 use super::{
     LINK_ENTITY_TYPE_BASE_URL, corpus,
-    sql::{AttachmentVocabulary, Axes, MAPPING, Mapping, first_label, type_mapping},
+    sql::{AttachmentVocabulary, Axes, MAPPING, Mapping, first_label, type_mapping, uuid_array},
     vocabulary::{CorpusTable, Links, Scope},
 };
 use crate::{
@@ -41,6 +41,7 @@ pub(crate) struct LegendColumns {
 fn representative_ordinal() -> Expression {
     // mapping.ordinality - 1
     MAPPING
+        .nullable()
         .column(&Mapping::Ordinality)
         .subtract(Constant::U32(1))
 }
@@ -63,7 +64,7 @@ fn representative_joins(
     from: FromItem<'static>,
     cache: Aliased<EntityEditionCache>,
     representative_type: Aliased<OntologyIds>,
-    types: ParameterIndex,
+    types: Expression,
 ) -> FromItem<'static> {
     // LEFT JOIN ontology_ids AS representative_type
     //   ON representative_type.base_url = (cache.base_urls)[1]
@@ -71,7 +72,7 @@ fn representative_joins(
     // LEFT JOIN unnest(<types>) WITH ORDINALITY AS mapping(ontology_id, ordinality)
     //   ON mapping.ontology_id = representative_type.ontology_id
     from.left_join_on(
-        representative_type.from_item(),
+        representative_type,
         vec![
             representative_type.column(&OntologyIds::BaseUrl).equal(
                 cache
@@ -89,6 +90,7 @@ fn representative_joins(
         type_mapping(types),
         vec![
             MAPPING
+                .nullable()
                 .column(&Mapping::OntologyId)
                 .equal(representative_type.column(&OntologyIds::OntologyId)),
         ],
@@ -116,14 +118,15 @@ pub(crate) fn node_legend_statement<'params>(
     axes: &'params TemporalAxes,
     types: &'params (impl ToSql + Sync),
 ) -> BoundStatement<'params, LegendColumns> {
-    const CACHE: Aliased<EntityEditionCache> = Aliased::of(Table::EntityEditionCache, "cache");
+    const CACHE: Aliased<EntityEditionCache> =
+        Aliased::of(Table::EntityEditionCache, "cache").nullable();
     const REPRESENTATIVE_TYPE: Aliased<OntologyIds> =
-        Aliased::of(Table::OntologyIds, "representative_type");
+        Aliased::of(Table::OntologyIds, "representative_type").nullable();
 
     let mut binder = Binder::default();
     let axes_points = Axes::bind(&mut binder, axes);
-    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL);
-    let types_placeholder = binder.bind(types);
+    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL, PostgresType::Text);
+    let types_placeholder = binder.bind(types, uuid_array());
 
     // SELECT (cache.labels)[1], mapping.ordinality - 1
     let mut select = SelectList::default();
@@ -138,7 +141,7 @@ pub(crate) fn node_legend_statement<'params>(
             WithClause::builder().common_table_expressions(
                 CommonTableExpression::builder()
                     .name(CorpusTable::Scope)
-                    .statement(corpus::scope(axes_points, link_root)),
+                    .statement(corpus::scope(&axes_points, link_root)),
             )
         })
         .select_clause(
@@ -150,7 +153,7 @@ pub(crate) fn node_legend_statement<'params>(
                     //   ON cache.entity_edition_id = scope.entity_edition_id
                     representative_joins(
                         FromItem::table(CorpusTable::Scope).build().left_join_on(
-                            CACHE.from_item(),
+                            CACHE,
                             vec![
                                 CACHE
                                     .column(&EntityEditionCache::EntityEditionId)
@@ -193,15 +196,16 @@ pub(crate) fn edge_legend_statement<'params>(
     axes: &'params TemporalAxes,
     types: &'params (impl ToSql + Sync),
 ) -> BoundStatement<'params, LegendColumns> {
-    const CACHE: Aliased<EntityEditionCache> = Aliased::of(Table::EntityEditionCache, "cache");
+    const CACHE: Aliased<EntityEditionCache> =
+        Aliased::of(Table::EntityEditionCache, "cache").nullable();
     const REPRESENTATIVE_TYPE: Aliased<OntologyIds> =
-        Aliased::of(Table::OntologyIds, "representative_type");
+        Aliased::of(Table::OntologyIds, "representative_type").nullable();
 
     let mut binder = Binder::default();
     let axes_points = Axes::bind(&mut binder, axes);
-    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL);
+    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL, PostgresType::Text);
     let attachments = AttachmentVocabulary::bind(&mut binder);
-    let types_placeholder = binder.bind(types);
+    let types_placeholder = binder.bind(types, uuid_array());
 
     // SELECT (cache.labels)[1], mapping.ordinality - 1
     let mut select = SelectList::default();
@@ -216,10 +220,10 @@ pub(crate) fn edge_legend_statement<'params>(
             WithClause::builder().common_table_expressions(NonEmptyVec::from_array([
                 CommonTableExpression::builder()
                     .name(CorpusTable::Scope)
-                    .statement(corpus::scope(axes_points, link_root)),
+                    .statement(corpus::scope(&axes_points, link_root)),
                 CommonTableExpression::builder()
                     .name(CorpusTable::Links)
-                    .statement(corpus::links(axes_points, attachments)),
+                    .statement(corpus::links(&axes_points, &attachments)),
             ]))
         })
         .select_clause(
@@ -231,7 +235,7 @@ pub(crate) fn edge_legend_statement<'params>(
                     //   ON cache.entity_edition_id = links.entity_edition_id
                     representative_joins(
                         FromItem::table(CorpusTable::Links).build().left_join_on(
-                            CACHE.from_item(),
+                            CACHE,
                             vec![
                                 CACHE
                                     .column(&EntityEditionCache::EntityEditionId)

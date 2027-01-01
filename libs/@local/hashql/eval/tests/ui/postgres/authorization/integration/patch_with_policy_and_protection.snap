@@ -37,9 +37,10 @@ CROSS JOIN LATERAL (
                 CASE
                     WHEN
                         (
-                            "entity_temporal_metadata_0_0_0"."entity_uuid" = $8
+                            "entity_temporal_metadata_0_0_0"."entity_uuid"
+                            = ($8::uuid)
                         ) IS NOT FALSE
-                        THEN ARRAY[$9]::text []
+                        THEN ARRAY[($9::text)]::text []
                     ELSE ARRAY[]::text []
                 END
             )
@@ -49,15 +50,16 @@ CROSS JOIN LATERAL (
         "ee"."provenance" AS "provenance",
         jsonb_set(
             "ee"."property_metadata",
-            $10,
+            ($10::text []),
             coalesce("ee"."property_metadata" -> 'value', jsonb_build_object())
             - (
                 CASE
                     WHEN
                         (
-                            "entity_temporal_metadata_0_0_0"."entity_uuid" = $8
+                            "entity_temporal_metadata_0_0_0"."entity_uuid"
+                            = ($8::uuid)
                         ) IS NOT FALSE
-                        THEN ARRAY[$9]::text []
+                        THEN ARRAY[($9::text)]::text []
                     ELSE ARRAY[]::text []
                 END
             )
@@ -89,11 +91,18 @@ WHERE
     (
         (
             (
-                ("entity_temporal_metadata_0_0_0"."entity_uuid" = $5)
-                OR ("entity_temporal_metadata_0_0_0"."web_id" = $6)
+                ("entity_temporal_metadata_0_0_0"."entity_uuid" = ($5::uuid))
+                OR ("entity_temporal_metadata_0_0_0"."web_id" = ($6::uuid))
             )
         )
-        AND (NOT (($7 = any("entity_edition_cache_0_0_2"."versioned_urls"))))
+        AND (
+            NOT (
+                (
+                    ($7::text)
+                    = any("entity_edition_cache_0_0_2"."versioned_urls")
+                )
+            )
+        )
     )
     AND (
         ("entity_temporal_metadata_0_0_0"."transaction_time" && ($1::tstzrange))

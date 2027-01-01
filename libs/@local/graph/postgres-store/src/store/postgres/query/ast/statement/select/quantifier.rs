@@ -31,7 +31,7 @@ impl Transpile for SelectQuantifier {
                     if idx > 0 {
                         fmt.write_str(", ")?;
                     }
-                    expression.transpile(fmt)?;
+                    expression.transpile_key(fmt)?;
                 }
                 fmt.write_char(')')
             }
@@ -42,7 +42,7 @@ impl Transpile for SelectQuantifier {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::postgres::query::{Column, ColumnReference, table::OntologyIds};
+    use crate::store::postgres::query::{Column, ColumnReference, Constant, table::OntologyIds};
 
     fn base_url() -> Expression {
         Expression::from(ColumnReference::from(Column::OntologyIds(
@@ -66,6 +66,12 @@ mod tests {
         assert_eq!(
             SelectQuantifier::DistinctOn(on).transpile_to_string(),
             r#"DISTINCT ON("ontology_ids"."base_url", "ontology_ids"."version")"#
+        );
+
+        // a bare `2` names the second output column.
+        assert_eq!(
+            SelectQuantifier::distinct_on(Expression::from(Constant::U32(2))).transpile_to_string(),
+            "DISTINCT ON(2::int4)"
         );
     }
 }

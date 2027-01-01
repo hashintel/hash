@@ -9,8 +9,8 @@ INNER JOIN "entity_temporal_metadata" AS "meta"
   ON "meta"."web_id" = "embedding"."web_id"
  AND "meta"."entity_uuid" = "embedding"."entity_uuid"
  AND "meta"."draft_id" IS NULL
- AND "meta"."transaction_time" @> $1::TIMESTAMPTZ
- AND "meta"."decision_time" @> $2::TIMESTAMPTZ
+ AND "meta"."transaction_time" @> ($1::timestamptz)
+ AND "meta"."decision_time" @> ($2::timestamptz)
 INNER JOIN "entity_editions" AS "edition"
   ON "edition"."entity_edition_id" = "meta"."entity_edition_id"
  AND NOT("edition"."archived")
@@ -18,7 +18,7 @@ WHERE ("embedding"."property" IS NULL) AND (NOT(EXISTS (SELECT
 FROM "entity_is_of_type" AS "is_link"
 INNER JOIN "ontology_ids" AS "link_type"
   ON "link_type"."ontology_id" = "is_link"."entity_type_ontology_id"
- AND "link_type"."base_url" = $3
+ AND "link_type"."base_url" = ($3::text)
 WHERE "is_link"."entity_edition_id" = "meta"."entity_edition_id")))), "type_rows" AS (SELECT "is_of_type"."entity_edition_id" AS "entity_edition_id", array_agg("mapping"."ordinal" ORDER BY "mapping"."ordinal" ASC) AS "ordinals"
 FROM "entity_is_of_type" AS "is_of_type"
 INNER JOIN (SELECT "mapping"."ontology_id", "mapping"."ordinality" - 1 AS "ordinal"

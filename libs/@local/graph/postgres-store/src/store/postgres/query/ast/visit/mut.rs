@@ -3,13 +3,13 @@
 use core::ops::Try;
 
 use crate::store::postgres::query::{
-    ParameterIndex,
+    Parameter, ParameterIndex,
     ast::{
         BinaryExpression, ColumnName, ColumnReference, CommonTableExpression, Constant, Expression,
         ExpressionKind, FromItem, Function, GroupByClause, GroupingElement, Identifier,
-        OrderByClause, SelectClause, SelectExpression, SelectQuantifier, SelectStatement,
-        SimpleSelect, SortBy, Statement, TableName, TableReference, UnaryExpression,
-        VariadicExpression, WindowDefinition, WithClause,
+        OrderByClause, QuantifiedExpression, QuantifiedOperand, SelectClause, SelectExpression,
+        SelectQuantifier, SelectStatement, SimpleSelect, SortBy, Statement, TableName,
+        TableReference, UnaryExpression, VariadicExpression, WindowDefinition, WithClause,
     },
 };
 
@@ -35,8 +35,8 @@ macro_rules! try_ok {
 ///
 /// ```rust
 /// use hash_graph_postgres_store::store::postgres::query::{
-///     Expression, FromItem, ParameterIndex, SelectExpression, SelectStatement, SimpleSelect,
-///     Table, Transpile as _, VisitorMut,
+///     Expression, ExpressionNullability, FromItem, ParameterIndex, PostgresType,
+///     SelectExpression, SelectStatement, SimpleSelect, Table, Transpile as _, VisitorMut,
 /// };
 ///
 /// struct ShiftParameters {
@@ -53,19 +53,22 @@ macro_rules! try_ok {
 ///     }
 /// }
 ///
+/// let parameter = |index| {
+///     Expression::parameter(
+///         ParameterIndex::new(index).expect("non-zero"),
+///         PostgresType::Uuid,
+///         ExpressionNullability::NonNull,
+///     )
+/// };
 /// let subquery = SelectStatement::from(
 ///     SimpleSelect::builder()
-///         .selects(vec![SelectExpression::new(
-///             ParameterIndex::new(2).expect("non-zero"),
-///         )])
+///         .selects(vec![SelectExpression::new(parameter(2))])
 ///         .from(FromItem::table(Table::OntologyIds).build())
 ///         .build(),
 /// );
 /// let statement = SelectStatement::from(
 ///     SimpleSelect::builder()
-///         .selects(vec![SelectExpression::new(
-///             ParameterIndex::new(1).expect("non-zero"),
-///         )])
+///         .selects(vec![SelectExpression::new(parameter(1))])
 ///         .where_clause(Expression::exists(subquery))
 ///         .build(),
 /// );
@@ -78,7 +81,7 @@ macro_rules! try_ok {
 ///
 /// assert_eq!(
 ///     shift_parameters(statement, 5).transpile_to_string(),
-///     "SELECT $6\nWHERE EXISTS (SELECT $7\nFROM \"ontology_ids\")"
+///     "SELECT ($6::uuid)\nWHERE EXISTS (SELECT ($7::uuid)\nFROM \"ontology_ids\")"
 /// );
 /// ```
 pub trait VisitorMut {
@@ -161,6 +164,14 @@ pub trait VisitorMut {
     /// Traverses an [`Expression`] mutably, including nested `SELECT` and `EXISTS` subqueries.
     fn visit_expression(&mut self, expression: &mut Expression) -> Self::Result {
         walk_expression(self, expression)
+    }
+
+    /// Traverses the left and right operands of a [`QuantifiedExpression`] mutably.
+    fn visit_quantified_expression(
+        &mut self,
+        quantified: &mut QuantifiedExpression,
+    ) -> Self::Result {
+        walk_quantified_expression(self, quantified)
     }
 
     /// Traverses the operand of a [`UnaryExpression`] mutably.
@@ -597,15 +608,15 @@ where
 
 /// Walks the direct children of `expression` mutably in evaluation order using `visitor`.
 ///
-/// Subqueries inside [`ExpressionKind::Select`] and [`ExpressionKind::Exists`] enter
-/// [`VisitorMut::visit_select_statement`].
+/// Subqueries inside [`ExpressionKind::Select`], [`ExpressionKind::Exists`], and
+/// [`QuantifiedOperand::Subquery`] enter [`VisitorMut::visit_select_statement`].
 pub fn walk_expression<V>(visitor: &mut V, expression: &mut Expression) -> V::Result
 where
     V: VisitorMut + ?Sized,
 {
     match &mut expression.kind {
         ExpressionKind::ColumnReference(column) => visitor.visit_column_reference(column),
-        ExpressionKind::Parameter(index) => visitor.visit_parameter(index),
+        ExpressionKind::Parameter(Parameter { index, r#type: _ }) => visitor.visit_parameter(index),
         ExpressionKind::Constant(constant) => visitor.visit_constant(constant),
         ExpressionKind::Function(function) => visitor.visit_function(function),
         ExpressionKind::Window(target, window) => {
@@ -655,6 +666,7 @@ where
         }
         ExpressionKind::Unary(unary) => visitor.visit_unary_expression(unary),
         ExpressionKind::Binary(binary) => visitor.visit_binary_expression(binary),
+        ExpressionKind::Quantified(quantified) => visitor.visit_quantified_expression(quantified),
         ExpressionKind::Variadic(variadic) => visitor.visit_variadic_expression(variadic),
         ExpressionKind::StartsWith(left, right)
         | ExpressionKind::EndsWith(left, right)
@@ -679,13 +691,42 @@ where
 /// Walks the left and right operands of `binary` mutably using `visitor`.
 pub fn walk_binary_expression<V>(
     visitor: &mut V,
-    BinaryExpression { op: _, left, right }: &mut BinaryExpression,
+    BinaryExpression {
+        op: _,
+        left,
+        right,
+        operator: _,
+    }: &mut BinaryExpression,
 ) -> V::Result
 where
     V: VisitorMut + ?Sized,
 {
     visitor.visit_expression(left)?;
     visitor.visit_expression(right)
+}
+
+/// Walks the left and right operands of `quantified` mutably using `visitor`.
+///
+/// A [`QuantifiedOperand::Subquery`] enters [`VisitorMut::visit_select_statement`].
+pub fn walk_quantified_expression<V>(
+    visitor: &mut V,
+    QuantifiedExpression {
+        op: _,
+        quantifier: _,
+        left,
+        right,
+        operator: _,
+    }: &mut QuantifiedExpression,
+) -> V::Result
+where
+    V: VisitorMut + ?Sized,
+{
+    visitor.visit_expression(left)?;
+
+    match right {
+        QuantifiedOperand::Array(array) => visitor.visit_expression(array),
+        QuantifiedOperand::Subquery(subquery) => visitor.visit_select_statement(subquery),
+    }
 }
 
 /// Walks each operand of `variadic` mutably in order using `visitor`.

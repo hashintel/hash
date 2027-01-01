@@ -18,17 +18,18 @@
 //! # Subquery descent and scoping
 //!
 //! Default expression traversal ([`Visitor::visit_expression`] and
-//! [`VisitorMut::visit_expression`]) enters [`ExpressionKind::Select`] and
-//! [`ExpressionKind::Exists`] through [`Visitor::visit_select_statement`] and
-//! [`VisitorMut::visit_select_statement`]. For expression-local traversal that stops at subquery
-//! boundaries, override `visit_select_statement` to return early or call [`Expression::visit`] and
-//! [`Expression::visit_mut`].
+//! [`VisitorMut::visit_expression`]) enters [`ExpressionKind::Select`],
+//! [`ExpressionKind::Exists`], and [`QuantifiedOperand::Subquery`] through
+//! [`Visitor::visit_select_statement`] and [`VisitorMut::visit_select_statement`]. For
+//! expression-local traversal that stops at subquery boundaries, override `visit_select_statement`
+//! to return early or call [`Expression::visit`] and [`Expression::visit_mut`].
 //!
 //! Whole-statement visitors observe these SQL scoping rules across nested queries:
 //!
 //! - Parameter placeholders ([`ExpressionKind::Parameter`]) share one statement-global `$n`
 //!   namespace across `WITH` CTEs, [`SelectClause::SetOperation`] branches, [`FromItem::Subquery`],
-//!   [`ExpressionKind::Exists`], and scalar [`ExpressionKind::Select`] subqueries.
+//!   [`ExpressionKind::Exists`], [`QuantifiedOperand::Subquery`], and scalar
+//!   [`ExpressionKind::Select`] subqueries.
 //! - [`SelectCompiler`] numbers [`Alias`] table names uniquely only within a single compiled
 //!   select. Aliases can repeat across [`SelectClause::SetOperation`] combinations or hand-built
 //!   subqueries and CTEs.
@@ -47,6 +48,7 @@
 //! [`Fold`]: super::Fold
 //! [`FromItem`]: super::FromItem
 //! [`FromItem::Subquery`]: super::FromItem::Subquery
+//! [`QuantifiedOperand::Subquery`]: super::QuantifiedOperand::Subquery
 //! [`SelectClause::SetOperation`]: super::SelectClause::SetOperation
 //! [`SelectCompiler`]: crate::store::postgres::query::SelectCompiler
 //! [`SelectStatement`]: super::SelectStatement

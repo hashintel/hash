@@ -8,9 +8,8 @@
 use alloc::borrow::Cow;
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Aliased, Binder, BoundStatement, CommonTableExpression, Expression, FromItem, Function,
-    NonEmptyVec, PostgresType, SelectList, SelectStatement, SimpleSelect, SortBy, Table,
-    WithClause,
+    Aliased, Binder, BoundStatement, CommonTableExpression, Expression, FromItem, NonEmptyVec,
+    PostgresType, SelectList, SelectStatement, SimpleSelect, SortBy, Table, WithClause,
     table::{EntityEditions, EntityEmbeddings},
 };
 use tokio_postgres::{Row, types::ToSql};
@@ -27,7 +26,7 @@ use crate::{
         LINK_ENTITY_TYPE_BASE_URL, corpus,
         id::ArchivedEntityId,
         node_types::ontology_rows,
-        sql::{AttachmentVocabulary, Axes},
+        sql::{AttachmentVocabulary, Axes, uuid_array},
         vector::{PgVector, normalized_prefix},
         vocabulary::{CorpusTable, Links, Scope, TypeRows},
     },
@@ -41,10 +40,7 @@ fn ordinals_or_empty() -> Expression {
     // COALESCE(type_rows.ordinals, ARRAY[]::int8[])
     CorpusTable::TypeRows
         .column(TypeRows::Ordinals)
-        .coalesce(Function::ArrayLiteral {
-            elements: Vec::new(),
-            element_type: PostgresType::Int8,
-        })
+        .coalesce(Expression::array_literal([], PostgresType::Int8))
 }
 
 /// The output columns of the node stream.
@@ -88,8 +84,8 @@ pub(super) fn node_statement<'params>(
 
     let mut binder = Binder::default();
     let axes_points = Axes::bind(&mut binder, axes);
-    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL);
-    let types_placeholder = binder.bind(types);
+    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL, PostgresType::Text);
+    let types_placeholder = binder.bind(types, uuid_array());
 
     // SELECT
     //     scope.web_id,
@@ -112,7 +108,7 @@ pub(super) fn node_statement<'params>(
             WithClause::builder().common_table_expressions(NonEmptyVec::from_array([
                 CommonTableExpression::builder()
                     .name(CorpusTable::Scope)
-                    .statement(corpus::scope(axes_points, link_root)),
+                    .statement(corpus::scope(&axes_points, link_root)),
                 CommonTableExpression::builder()
                     .name(CorpusTable::TypeRows)
                     .statement(corpus::type_rows::<Scope>(types_placeholder)),
@@ -134,7 +130,7 @@ pub(super) fn node_statement<'params>(
                     FromItem::table(CorpusTable::Scope)
                         .build()
                         .inner_join_on(
-                            EMBEDDING.from_item(),
+                            EMBEDDING,
                             vec![
                                 EMBEDDING
                                     .column(&EntityEmbeddings::WebId)
@@ -146,7 +142,7 @@ pub(super) fn node_statement<'params>(
                             ],
                         )
                         .inner_join_on(
-                            EDITION.from_item(),
+                            EDITION,
                             vec![
                                 EDITION
                                     .column(&EntityEditions::EditionId)
@@ -249,14 +245,15 @@ pub(super) fn edge_statement<'params>(
     axes: &'params TemporalAxes,
     types: &'params (impl ToSql + Sync),
 ) -> BoundStatement<'params, EdgeColumns> {
-    const EMBEDDING: Aliased<EntityEmbeddings> = Aliased::of(Table::EntityEmbeddings, "embedding");
+    const EMBEDDING: Aliased<EntityEmbeddings> =
+        Aliased::of(Table::EntityEmbeddings, "embedding").nullable();
     const EDITION: Aliased<EntityEditions> = Aliased::of(Table::EntityEditions, "edition");
 
     let mut binder = Binder::default();
     let axes_points = Axes::bind(&mut binder, axes);
-    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL);
+    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL, PostgresType::Text);
     let attachments = AttachmentVocabulary::bind(&mut binder);
-    let types_placeholder = binder.bind(types);
+    let types_placeholder = binder.bind(types, uuid_array());
 
     // SELECT
     //     links.web_id,
@@ -287,10 +284,10 @@ pub(super) fn edge_statement<'params>(
             WithClause::builder().common_table_expressions(NonEmptyVec::from_array([
                 CommonTableExpression::builder()
                     .name(CorpusTable::Scope)
-                    .statement(corpus::scope(axes_points, link_root)),
+                    .statement(corpus::scope(&axes_points, link_root)),
                 CommonTableExpression::builder()
                     .name(CorpusTable::Links)
-                    .statement(corpus::links(axes_points, attachments)),
+                    .statement(corpus::links(&axes_points, &attachments)),
                 CommonTableExpression::builder()
                     .name(CorpusTable::TypeRows)
                     .statement(corpus::type_rows::<Links>(types_placeholder)),
@@ -312,13 +309,13 @@ pub(super) fn edge_statement<'params>(
                     FromItem::table(CorpusTable::Links)
                         .build()
                         .inner_join_on(
-                            EDITION.from_item(),
+                            EDITION,
                             [EDITION
                                 .column(&EntityEditions::EditionId)
                                 .equal(CorpusTable::Links.column(Links::EntityEditionId))],
                         )
                         .left_join_on(
-                            EMBEDDING.from_item(),
+                            EMBEDDING,
                             [
                                 EMBEDDING
                                     .column(&EntityEmbeddings::WebId)

@@ -17,9 +17,6 @@
 //!
 //! [`SwitchInt`]: hashql_mir::body::terminator::SwitchInt
 
-#[cfg(test)]
-mod tests;
-
 use alloc::alloc::Global;
 use core::alloc::{Allocator, AllocatorNightly};
 
@@ -64,6 +61,9 @@ use super::{
 };
 use crate::{context::CodeGenerationContext, error::EvalDiagnosticIssues};
 
+#[cfg(test)]
+mod tests;
+
 /// Internal representation of a continuation result before casting to the SQL composite type.
 ///
 /// This mirrors the runtime continuation contract:
@@ -84,7 +84,7 @@ enum Continuation {
         locals: Vec<Expression>,
         values: Vec<Expression>,
     },
-    /// Error sentinel; all fields are `NULL`.
+    /// Error sentinel with all fields set to `NULL`.
     Null,
 }
 
@@ -92,8 +92,7 @@ impl From<Continuation> for Expression {
     fn from(continuation: Continuation) -> Self {
         let null = Self::from(query::Constant::Null);
 
-        // Row fields must match the `continuation` composite type:
-        // (filter, block, locals, values)
+        // row fields match the `continuation` composite type: (filter, block, locals, values).
         let row = match continuation {
             Continuation::Return { filter } => {
                 vec![
@@ -162,9 +161,18 @@ enum Frame<'ctx, 'heap> {
 
 /// Assembles a `CASE` expression from the completed branches of a `SwitchInt`.
 ///
-/// Branch results are expected on `results` in the same order as `targets.values()`, with an
-/// optional "otherwise" result on top. This function drains those results and pushes a single
-/// [`ExpressionKind::CaseWhen`] back onto `results`.
+/// ```sql
+/// CASE
+///   WHEN ((<discriminant>)::int4) IS NULL THEN ROW(FALSE, NULL, NULL, NULL)::continuation
+///   WHEN ((<discriminant>)::int4) = <v0> THEN <branch_0>
+///   ...
+///   ELSE <otherwise>
+/// END
+/// ```
+///
+/// Branch results sit on `results` in `targets.values()` order, with an optional `otherwise` result
+/// on top. Drains those results and pushes a single [`ExpressionKind::CaseWhen`] back onto
+/// `results`.
 fn finish_switch_int<A: Allocator + AllocatorNightly>(
     results: &mut Vec<Expression, A>,
     discriminant: Expression,
@@ -174,22 +182,21 @@ fn finish_switch_int<A: Allocator + AllocatorNightly>(
         .has_otherwise()
         .then(|| Box::new(results.pop().unwrap_or_else(|| unreachable!())));
 
-    // Branch results were pushed in forward order (first target first), so
-    // draining the tail gives them in the same order as `targets.values()`.
+    // branch results were pushed in forward order (first target first); draining the tail preserves
+    // `targets.values()` order.
     let start = results.len() - targets.values().len();
     let branch_results = results.drain(start..);
 
     debug_assert_eq!(branch_results.len(), targets.values().len());
 
-    // SwitchInt compares the discriminant against integer values. If the
-    // discriminant is a boolean expression (e.g. `IS NOT NULL`), PostgreSQL
-    // rejects `boolean = integer`. Casting to `::int4` is safe for all types
-    // and a no-op when the discriminant is already integral.
+    // `SwitchInt` compares against integer values. if the discriminant is boolean (e.g. `IS NOT
+    // NULL`), Postgres rejects `boolean = integer`; casting to `::int4` works for both and is a
+    // no-op for integers.
     let discriminant = Box::new(discriminant.grouped().cast(PostgresType::Int4));
 
     let mut discriminant = Some(discriminant);
-    // +1 for the NULL guard: a NULL discriminant means the computation could
-    // not be evaluated (e.g. missing JSONB key), so we reject the row.
+    // +1 for the `NULL` guard: a `NULL` discriminant means evaluation could not produce a value
+    // (e.g. missing JSONB key) and rejects the row.
     let mut conditions = Vec::with_capacity(targets.values().len() + 1);
 
     conditions.push((
@@ -211,11 +218,11 @@ fn finish_switch_int<A: Allocator + AllocatorNightly>(
             discriminant.clone().unwrap_or_else(|| unreachable!())
         };
 
-        let when = Expression::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Equal,
-            left: discriminant,
-            right: Box::new(Expression::from(query::Constant::U128(value))),
-        }));
+        let when = Expression::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Equal,
+            discriminant,
+            Box::new(Expression::from(query::Constant::U128(value))),
+        )));
 
         conditions.push((when, then));
     }
@@ -296,8 +303,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         }
     }
 
-    /// Only field projections are supported on the environment; other projection kinds emit
-    /// diagnostics.
+    /// Compiles an environment place projection, emitting diagnostics for non-field projections.
     fn compile_place_env<'place>(
         &mut self,
         db: &mut DatabaseContext<'heap, A>,
@@ -363,8 +369,8 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                         .clone(),
                 };
 
-                // `json_extract_path` takes text arguments, so all indices (including
-                // numeric field indices) must be cast to text.
+                // `json_extract_path` takes `text` path elements; cast every index (including
+                // numeric field indices) to `text`.
                 arguments.push(index.grouped().cast(PostgresType::Text));
             }
 
@@ -386,7 +392,7 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
             }
             &Constant::Int(int) => db.parameters.int(int).to_expr(),
             &Constant::Primitive(primitive) => db.parameters.primitive(primitive).to_expr(),
-            // Unit is the zero-sized type, represented as JSON `null` inside jsonb values.
+            // unit is the zero-sized type, represented as JSON `null` inside `jsonb` values.
             Constant::Unit => Expression::from(query::Constant::JsonNull),
             Constant::FnPtr(_) => {
                 self.diagnostics.push(function_pointer_constant(span));
@@ -461,11 +467,11 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
             }
 
             fn binary(self, op: BinaryOperator) -> Expression {
-                Expression::new(ExpressionKind::Binary(BinaryExpression {
+                Expression::new(ExpressionKind::Binary(BinaryExpression::new(
                     op,
-                    left: Box::new(self.left),
-                    right: Box::new(self.right),
-                }))
+                    Box::new(self.left),
+                    Box::new(self.right),
+                )))
             }
 
             fn variadic(self, op: VariadicOperator) -> Expression {
@@ -480,8 +486,8 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         let right = self.compile_operand(db, span, right);
         let operands = Operands { left, right };
 
-        // Operands coming from jsonb extraction are untyped from Postgres' perspective.
-        // Arithmetic and bitwise operators need explicit casts; comparisons work on jsonb
+        // operands coming from `jsonb` extraction have no static numeric/boolean type in Postgres;
+        // arithmetic and bitwise operators need explicit casts while comparisons work on `jsonb`
         // directly.
         match *op {
             BinOp::Add => operands
@@ -561,8 +567,8 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                     expressions.push(self.compile_operand(db, span, operand));
                 }
 
-                // Values are reconstructed to their corresponding tuple and struct definitions
-                // using type-directed deserialization.
+                // values are reconstructed to their tuple definition via type-directed
+                // deserialization.
                 Expression::from(query::Function::JsonBuildArray(expressions))
             }
             AggregateKind::Struct { fields } => {
@@ -577,8 +583,8 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                     expressions.push((key.to_expr(), value));
                 }
 
-                // Values are reconstructed to their corresponding tuple and struct definitions
-                // using type-directed deserialization.
+                // values are reconstructed to their struct definition via type-directed
+                // deserialization.
                 Expression::from(query::Function::JsonBuildObject(expressions))
             }
             AggregateKind::List => {
@@ -698,14 +704,14 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         current: BasicBlockId,
         target: &Target<'heap>,
     ) -> Expression {
-        // Re-acquire live-out information because `compile_operand` borrows `self` mutably.
+        // re-acquire live-out information because `compile_operand` borrows `self` mutably.
         let live_out = &self.context.live_out[(self.body.id, current)];
 
         let mut locals = Vec::with_capacity(target.args.len() + live_out.count());
         let mut values = Vec::with_capacity(target.args.len() + live_out.count());
 
-        // Block parameters from the jump target come first, then all remaining live-out
-        // locals. The interpreter zips locals[i] with values[i] to restore each binding.
+        // jump-target block parameters come first, then all remaining live-out locals; the
+        // interpreter zips `locals[i]` with `values[i]` to restore each binding.
         let target_block = &self.body.basic_blocks[target.block];
         debug_assert_eq!(target_block.params.len(), target.args.len());
 
@@ -745,8 +751,8 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
     ) {
         let mut block_id = start;
 
-        // Follow GOTOs directly instead of going through the stack, skipping superfluous
-        // snapshot and rollback frames.
+        // follow GOTOs directly instead of going through the stack, skipping redundant snapshot and
+        // rollback frames.
         loop {
             let block = &self.body.basic_blocks[block_id];
 
@@ -779,9 +785,8 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                         targets,
                     });
 
-                    // Targets are pushed in reverse so that the first target is on top
-                    // and gets processed first. This ensures results land on the result
-                    // stack in the same order as `targets.values()`.
+                    // push targets in reverse order so the first target is popped and compiled
+                    // first, leaving results in `targets.values()` order.
                     if let Some(otherwise) = targets.otherwise() {
                         stack.push(Frame::Enter {
                             from: block_id,
@@ -839,8 +844,8 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                 Frame::Enter { from, to: target } => {
                     let span = self.body.basic_blocks[from].terminator.span;
 
-                    // Target may be outside the island (e.g. an otherwise-branch
-                    // of a SwitchInt that jumps back to the interpreter).
+                    // target may sit outside the island (e.g. an otherwise-branch of a `SwitchInt`
+                    // jumping back to the interpreter).
                     if !island.contains(target.block) {
                         let exit = self.compile_island_exit(db, span, from, &target);
 
@@ -852,8 +857,8 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
 
                     self.assign_params(db, span, &target);
 
-                    // Rollback is pushed first so it runs after the block completes
-                    // (LIFO), restoring locals for the next sibling branch.
+                    // push rollback before compile so LIFO order restores locals after this branch
+                    // finishes.
                     stack.push(Frame::Rollback(snapshot));
                     stack.push(Frame::Compile(target.block));
                 }

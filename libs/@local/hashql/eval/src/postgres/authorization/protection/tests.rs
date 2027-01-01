@@ -1,7 +1,7 @@
 use alloc::{alloc::Global, borrow::Cow};
 use std::path::PathBuf;
 
-use hash_graph_postgres_store::store::postgres::query::Transpile as _;
+use hash_graph_postgres_store::store::postgres::query::{PostgresType, Transpile as _};
 use hash_graph_store::filter::{
     Parameter,
     protection::{
@@ -308,7 +308,7 @@ fn transpile_hash_default_config() {
 #[test]
 fn resolve_operands_failure_preserves_prefix() {
     let mut fixture = Fixture::new();
-    fixture.parameters.push("retained");
+    fixture.parameters.push("retained", PostgresType::Text);
     fixture.projections.entity_edition_cache();
     let parameters = format!("{:?}", fixture.parameters);
     let projection = fixture.projections.entity_edition_cache;
@@ -497,7 +497,7 @@ fn transpile_multiple_protected_properties() {
 
     // Both operator shapes must appear (= for email, != for phone).
     assert!(
-        sql.contains("= $") && sql.contains("!= $"),
+        sql.contains("= ($") && sql.contains("!= ($"),
         "should contain both = and != operators: {sql}",
     );
 }

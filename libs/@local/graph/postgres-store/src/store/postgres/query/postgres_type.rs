@@ -1,16 +1,49 @@
-use core::{fmt, fmt::Formatter};
+use core::{fmt, fmt::Formatter, num::NonZero};
 
 use postgres_types::Type;
 
 use crate::store::postgres::query::Transpile;
 
+/// Number of bits of a `bit(n)` type, between 1 and [`Self::MAX`].
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub struct BitWidth(NonZero<u32>);
+
+impl BitWidth {
+    /// Maximum `bit(n)` width accepted by Postgres (`MaxAttrSize * BITS_PER_BYTE`).
+    ///
+    /// - <https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/varbit.c>
+    pub const MAX: Self = Self(NonZero::new(83_886_080).expect("should be non-zero"));
+
+    /// Constructs a [`BitWidth`] from `width`, or `None` if it is zero or above [`Self::MAX`].
+    #[must_use]
+    pub const fn new(width: u32) -> Option<Self> {
+        match NonZero::new(width) {
+            Some(width) if width.get() <= Self::MAX.0.get() => Some(Self(width)),
+            Some(_) | None => None,
+        }
+    }
+
+    /// Non-zero bit count.
+    #[must_use]
+    pub const fn get(self) -> NonZero<u32> {
+        self.0
+    }
+}
+
+impl fmt::Display for BitWidth {
+    fn fmt(&self, fmt: &mut Formatter) -> fmt::Result {
+        fmt::Display::fmt(&self.0, fmt)
+    }
+}
+
 /// The Postgres type a value is stored as.
 ///
-/// This is the storage-level counterpart to the semantic
-/// [`ParameterType`](hash_graph_store::filter::ParameterType): one variant per Postgres type
-/// the schema uses, transpiling to the type's SQL name in casts. Built-in names are taken
-/// from [`postgres_types::Type`] so the transpiled SQL always matches the wire library.
-/// Extension and user-defined types carry their catalog name.
+/// Storage-level counterpart to the semantic [`ParameterType`]: one variant per Postgres type the
+/// schema uses, transpiling to the type's SQL name in casts. Built-in names come from
+/// [`postgres_types::Type`] so the transpiled SQL matches the wire library. Extension and
+/// user-defined types carry their catalog name.
+///
+/// [`ParameterType`]: hash_graph_store::filter::ParameterType
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PostgresType {
     Array(Box<Self>),
@@ -34,8 +67,13 @@ pub enum PostgresType {
         /// length.
         dimensions: Option<usize>,
     },
-    // bit string, transpiles without a width and is therefore unusable as a parameter cast
-    Bit,
+    // bit string of a fixed width
+    Bit {
+        /// The number of bits, rendered as `bit(n)`.
+        ///
+        /// A cast to `bit(n)` truncates or zero-pads the value on the right to `n` bits.
+        width: BitWidth,
+    },
     // `entity_edge_kind` enum
     EntityEdgeKind,
     // `edge_direction` enum
@@ -70,7 +108,7 @@ impl Transpile for PostgresType {
             Self::Vector {
                 dimensions: Some(dimensions),
             } => write!(fmt, "vector({dimensions})"),
-            Self::Bit => fmt.write_str(Type::BIT.name()),
+            Self::Bit { width } => write!(fmt, "{}({width})", Type::BIT.name()),
             Self::EntityEdgeKind => fmt.write_str("entity_edge_kind"),
             Self::EdgeDirection => fmt.write_str("edge_direction"),
             Self::PrincipalType => fmt.write_str("principal_type"),

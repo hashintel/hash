@@ -9,8 +9,8 @@ INNER JOIN "entity_temporal_metadata" AS "meta"
   ON "meta"."web_id" = "embedding"."web_id"
  AND "meta"."entity_uuid" = "embedding"."entity_uuid"
  AND "meta"."draft_id" IS NULL
- AND "meta"."transaction_time" @> $1::TIMESTAMPTZ
- AND "meta"."decision_time" @> $2::TIMESTAMPTZ
+ AND "meta"."transaction_time" @> ($1::timestamptz)
+ AND "meta"."decision_time" @> ($2::timestamptz)
 INNER JOIN "entity_editions" AS "edition"
   ON "edition"."entity_edition_id" = "meta"."entity_edition_id"
  AND NOT("edition"."archived")
@@ -18,14 +18,14 @@ WHERE ("embedding"."property" IS NULL) AND (NOT(EXISTS (SELECT
 FROM "entity_is_of_type" AS "is_link"
 INNER JOIN "ontology_ids" AS "link_type"
   ON "link_type"."ontology_id" = "is_link"."entity_type_ontology_id"
- AND "link_type"."base_url" = $3
+ AND "link_type"."base_url" = ($3::text)
 WHERE "is_link"."entity_edition_id" = "meta"."entity_edition_id")))), "links" AS (SELECT "left_edge"."source_web_id" AS "web_id", "left_edge"."source_entity_uuid" AS "entity_uuid", "meta"."entity_edition_id" AS "entity_edition_id", "source"."row" AS "source_row", "target"."row" AS "target_row", "left_edge"."confidence" AS "source_confidence", "right_edge"."confidence" AS "target_confidence"
 FROM "entity_edge" AS "left_edge"
 INNER JOIN "entity_edge" AS "right_edge"
   ON "right_edge"."source_web_id" = "left_edge"."source_web_id"
  AND "right_edge"."source_entity_uuid" = "left_edge"."source_entity_uuid"
- AND "right_edge"."kind" = $5
- AND "right_edge"."direction" = $6
+ AND "right_edge"."kind" = ($5::entity_edge_kind)
+ AND "right_edge"."direction" = ($6::edge_direction)
 INNER JOIN "scope" AS "source"
   ON "source"."web_id" = "left_edge"."target_web_id"
  AND "source"."entity_uuid" = "left_edge"."target_entity_uuid"
@@ -36,12 +36,12 @@ INNER JOIN "entity_temporal_metadata" AS "meta"
   ON "meta"."web_id" = "left_edge"."source_web_id"
  AND "meta"."entity_uuid" = "left_edge"."source_entity_uuid"
  AND "meta"."draft_id" IS NULL
- AND "meta"."transaction_time" @> $1::TIMESTAMPTZ
- AND "meta"."decision_time" @> $2::TIMESTAMPTZ
+ AND "meta"."transaction_time" @> ($1::timestamptz)
+ AND "meta"."decision_time" @> ($2::timestamptz)
 INNER JOIN "entity_editions" AS "edition"
   ON "edition"."entity_edition_id" = "meta"."entity_edition_id"
  AND NOT("edition"."archived")
-WHERE ("left_edge"."kind" = $4) AND ("left_edge"."direction" = $6))
+WHERE ("left_edge"."kind" = ($4::entity_edge_kind)) AND ("left_edge"."direction" = ($6::edge_direction)))
 SELECT ("cache"."labels")[1], "mapping"."ordinality" - 1
 FROM "links"
 LEFT OUTER JOIN "entity_edition_cache" AS "cache"

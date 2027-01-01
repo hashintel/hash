@@ -1,7 +1,6 @@
 use hash_graph_postgres_store::store::postgres::query::{
-    Aliased, Constant, EqualityOperator, Expression, ExpressionInfo, ExpressionKind,
-    ExpressionNullability, ExpressionType, JoinType, ParameterIndex, Table, TextFormat,
-    Transpile as _, table::EntityIds,
+    Aliased, Constant, EqualityOperator, Expression, ExpressionNullability, ExpressionType,
+    ParameterIndex, Table, TextFormat, Transpile as _, table::EntityIds,
 };
 
 use super::{ComparisonOrdering, ScalarOrderingDomain, equality, ordering};
@@ -14,16 +13,20 @@ fn parameter(
     r#type: ExpressionType,
     nullability: ExpressionNullability,
 ) -> Expression {
-    Expression {
-        kind: ExpressionKind::Parameter(
-            ParameterIndex::new(index).expect("should be a parameter index above zero"),
-        ),
-        info: ExpressionInfo::new(r#type, nullability),
-    }
+    let mut parameter = Expression::parameter(
+        ParameterIndex::new(index).expect("should be a parameter index above zero"),
+        r#type
+            .to_postgres_type()
+            .expect("should be a type a parameter can be declared as"),
+        nullability,
+    );
+    parameter.info.r#type = r#type;
+
+    parameter
 }
 
 fn entity_uuid() -> Expression {
-    ENTITIES.typed_column(&EntityIds::EntityUuid, JoinType::Inner)
+    ENTITIES.column(&EntityIds::EntityUuid)
 }
 
 #[test]
@@ -38,16 +41,18 @@ fn equality_uuid_jsonb() {
     assert_eq!(nullable.info.nullability, ExpressionNullability::Nullable);
     assert_eq!(
         nullable.transpile_to_string(),
-        "((\"entities\".\"entity_uuid\") = (CASE WHEN ((($1) #>> '{}'::text[])) = ((((CASE WHEN \
-         (jsonb_typeof($1) = 'string'::text) AND (pg_input_is_valid((($1) #>> '{}'::text[]), \
-         'uuid')) THEN (($1) #>> '{}'::text[]) END)::uuid))::text) THEN ((CASE WHEN \
-         (jsonb_typeof($1) = 'string'::text) AND (pg_input_is_valid((($1) #>> '{}'::text[]), \
-         'uuid')) THEN (($1) #>> '{}'::text[]) END)::uuid) END)) AND ((((CASE WHEN ((($1) #>> \
-         '{}'::text[])) = ((((CASE WHEN (jsonb_typeof($1) = 'string'::text) AND \
-         (pg_input_is_valid((($1) #>> '{}'::text[]), 'uuid')) THEN (($1) #>> '{}'::text[]) \
-         END)::uuid))::text) THEN ((CASE WHEN (jsonb_typeof($1) = 'string'::text) AND \
-         (pg_input_is_valid((($1) #>> '{}'::text[]), 'uuid')) THEN (($1) #>> '{}'::text[]) \
-         END)::uuid) END) IS NOT NULL) OR (($1) IS NULL)))"
+        "((\"entities\".\"entity_uuid\") = (CASE WHEN (((($1::jsonb)) #>> '{}'::text[])) = \
+         ((((CASE WHEN (jsonb_typeof(($1::jsonb)) = 'string'::text) AND \
+         (pg_input_is_valid(((($1::jsonb)) #>> '{}'::text[]), 'uuid')) THEN ((($1::jsonb)) #>> \
+         '{}'::text[]) END)::uuid))::text) THEN ((CASE WHEN (jsonb_typeof(($1::jsonb)) = \
+         'string'::text) AND (pg_input_is_valid(((($1::jsonb)) #>> '{}'::text[]), 'uuid')) THEN \
+         ((($1::jsonb)) #>> '{}'::text[]) END)::uuid) END)) AND ((((CASE WHEN (((($1::jsonb)) #>> \
+         '{}'::text[])) = ((((CASE WHEN (jsonb_typeof(($1::jsonb)) = 'string'::text) AND \
+         (pg_input_is_valid(((($1::jsonb)) #>> '{}'::text[]), 'uuid')) THEN ((($1::jsonb)) #>> \
+         '{}'::text[]) END)::uuid))::text) THEN ((CASE WHEN (jsonb_typeof(($1::jsonb)) = \
+         'string'::text) AND (pg_input_is_valid(((($1::jsonb)) #>> '{}'::text[]), 'uuid')) THEN \
+         ((($1::jsonb)) #>> '{}'::text[]) END)::uuid) END) IS NOT NULL) OR ((($1::jsonb)) IS \
+         NULL)))"
     );
 
     let non_null = equality(
@@ -72,7 +77,7 @@ fn equality_uuid_text_formatted() {
     assert_eq!(comparison.info.nullability, ExpressionNullability::NonNull);
     assert_eq!(
         comparison.transpile_to_string(),
-        "(\"entities\".\"entity_uuid\") = ((($1)::uuid))"
+        r#"("entities"."entity_uuid") = (((($1::text))::uuid))"#
     );
 }
 
@@ -88,12 +93,13 @@ fn inequality_uuid_jsonb() {
     assert_eq!(nullable.info.nullability, ExpressionNullability::Nullable);
     assert_eq!(
         nullable.transpile_to_string(),
-        "CASE WHEN ($1) IS NULL THEN NULL ELSE COALESCE((\"entities\".\"entity_uuid\") != (CASE \
-         WHEN ((($1) #>> '{}'::text[])) = ((((CASE WHEN (jsonb_typeof($1) = 'string'::text) AND \
-         (pg_input_is_valid((($1) #>> '{}'::text[]), 'uuid')) THEN (($1) #>> '{}'::text[]) \
-         END)::uuid))::text) THEN ((CASE WHEN (jsonb_typeof($1) = 'string'::text) AND \
-         (pg_input_is_valid((($1) #>> '{}'::text[]), 'uuid')) THEN (($1) #>> '{}'::text[]) \
-         END)::uuid) END), TRUE) END"
+        "CASE WHEN (($1::jsonb)) IS NULL THEN NULL ELSE COALESCE((\"entities\".\"entity_uuid\") \
+         != (CASE WHEN (((($1::jsonb)) #>> '{}'::text[])) = ((((CASE WHEN \
+         (jsonb_typeof(($1::jsonb)) = 'string'::text) AND (pg_input_is_valid(((($1::jsonb)) #>> \
+         '{}'::text[]), 'uuid')) THEN ((($1::jsonb)) #>> '{}'::text[]) END)::uuid))::text) THEN \
+         ((CASE WHEN (jsonb_typeof(($1::jsonb)) = 'string'::text) AND \
+         (pg_input_is_valid(((($1::jsonb)) #>> '{}'::text[]), 'uuid')) THEN ((($1::jsonb)) #>> \
+         '{}'::text[]) END)::uuid) END), TRUE) END"
     );
 
     let non_null = equality(
@@ -115,8 +121,8 @@ fn equality_float8_jsonb() {
     assert_eq!(
         equality(EqualityOperator::NotEqual, jsonb, float()).transpile_to_string(),
         format!(
-            "CASE WHEN ($2) IS NULL THEN NULL WHEN jsonb_typeof($2) = 'number'::text THEN \
-             ((($2)::numeric)) != ({exact}) ELSE TRUE END"
+            "CASE WHEN (($2::jsonb)) IS NULL THEN NULL WHEN jsonb_typeof(($2::jsonb)) = \
+             'number'::text THEN (((($2::jsonb))::numeric)) != ({exact}) ELSE TRUE END"
         )
     );
 }
@@ -128,13 +134,14 @@ fn equality_integer_jsonb() {
 
     assert_eq!(
         equality(EqualityOperator::Equal, integer, jsonb()).transpile_to_string(),
-        "(($1) = (CASE WHEN jsonb_typeof($2) = 'number'::text THEN CASE WHEN \
-         (floor(((($2)::numeric))) = ((($2)::numeric))) AND (((($2)::numeric)) >= \
-         ((-2147483648)::numeric)) AND (((($2)::numeric)) <= (2147483647::numeric)) THEN \
-         (((($2)::numeric))::int4) END END)) AND ((CASE WHEN jsonb_typeof($2) = 'number'::text \
-         THEN CASE WHEN (floor(((($2)::numeric))) = ((($2)::numeric))) AND (((($2)::numeric)) >= \
-         ((-2147483648)::numeric)) AND (((($2)::numeric)) <= (2147483647::numeric)) THEN \
-         (((($2)::numeric))::int4) END END) IS NOT NULL)"
+        "((($1::int4)) = (CASE WHEN jsonb_typeof(($2::jsonb)) = 'number'::text THEN CASE WHEN \
+         (floor((((($2::jsonb))::numeric))) = (((($2::jsonb))::numeric))) AND \
+         ((((($2::jsonb))::numeric)) >= ((-2147483648)::numeric)) AND ((((($2::jsonb))::numeric)) \
+         <= (2147483647::numeric)) THEN ((((($2::jsonb))::numeric))::int4) END END)) AND ((CASE \
+         WHEN jsonb_typeof(($2::jsonb)) = 'number'::text THEN CASE WHEN \
+         (floor((((($2::jsonb))::numeric))) = (((($2::jsonb))::numeric))) AND \
+         ((((($2::jsonb))::numeric)) >= ((-2147483648)::numeric)) AND ((((($2::jsonb))::numeric)) \
+         <= (2147483647::numeric)) THEN ((((($2::jsonb))::numeric))::int4) END END) IS NOT NULL)"
     );
     assert_eq!(
         equality(
@@ -143,8 +150,9 @@ fn equality_integer_jsonb() {
             jsonb()
         )
         .transpile_to_string(),
-        "((5) = (CASE WHEN jsonb_typeof($2) = 'number'::text THEN (($2)::numeric) END)) AND \
-         ((CASE WHEN jsonb_typeof($2) = 'number'::text THEN (($2)::numeric) END) IS NOT NULL)"
+        "((5) = (CASE WHEN jsonb_typeof(($2::jsonb)) = 'number'::text THEN \
+         ((($2::jsonb))::numeric) END)) AND ((CASE WHEN jsonb_typeof(($2::jsonb)) = \
+         'number'::text THEN ((($2::jsonb))::numeric) END) IS NOT NULL)"
     );
 }
 
@@ -155,7 +163,7 @@ fn equality_disjoint_types() {
 
     assert_eq!(
         equality(EqualityOperator::Equal, boolean, text).transpile_to_string(),
-        "(to_jsonb($1)) = (to_jsonb($2))"
+        "(to_jsonb(($1::bool))) = (to_jsonb(($2::text)))"
     );
 }
 
@@ -165,11 +173,11 @@ fn ordering_text() {
 
     assert_eq!(
         equality(EqualityOperator::Equal, text(1), text(2)).transpile_to_string(),
-        "($1) = ($2)"
+        "(($1::text)) = (($2::text))"
     );
     assert_eq!(
         ordering(ComparisonOrdering::Less, text(1), text(2), None).transpile_to_string(),
-        "((($1) COLLATE \"C\")) < ((($2) COLLATE \"C\"))"
+        r#"(((($1::text)) COLLATE "C")) < (((($2::text)) COLLATE "C"))"#
     );
 }
 
@@ -180,11 +188,13 @@ fn ordering_jsonb() {
     assert_eq!(
         ordering(ComparisonOrdering::GreaterOrEqual, jsonb(1), jsonb(2), None)
             .transpile_to_string(),
-        "CASE WHEN (jsonb_typeof($1) = 'number'::text) AND (jsonb_typeof($2) = 'number'::text) \
-         THEN ((($1)::numeric)) >= ((($2)::numeric)) WHEN (jsonb_typeof($1) = 'string'::text) AND \
-         (jsonb_typeof($2) = 'string'::text) THEN ((((($1) #>> '{}'::text[])) COLLATE \"C\")) >= \
-         ((((($2) #>> '{}'::text[])) COLLATE \"C\")) WHEN (jsonb_typeof($1) = 'boolean'::text) \
-         AND (jsonb_typeof($2) = 'boolean'::text) THEN ((($1)::bool)) >= ((($2)::bool)) END"
+        "CASE WHEN (jsonb_typeof(($1::jsonb)) = 'number'::text) AND (jsonb_typeof(($2::jsonb)) = \
+         'number'::text) THEN (((($1::jsonb))::numeric)) >= (((($2::jsonb))::numeric)) WHEN \
+         (jsonb_typeof(($1::jsonb)) = 'string'::text) AND (jsonb_typeof(($2::jsonb)) = \
+         'string'::text) THEN (((((($1::jsonb)) #>> '{}'::text[])) COLLATE \"C\")) >= \
+         (((((($2::jsonb)) #>> '{}'::text[])) COLLATE \"C\")) WHEN (jsonb_typeof(($1::jsonb)) = \
+         'boolean'::text) AND (jsonb_typeof(($2::jsonb)) = 'boolean'::text) THEN \
+         (((($1::jsonb))::bool)) >= (((($2::jsonb))::bool)) END"
     );
 }
 
@@ -203,19 +213,20 @@ fn ordering_jsonb_domain() {
 
     assert_eq!(
         ordered(ScalarOrderingDomain::Numeric),
-        "(CASE WHEN jsonb_typeof($1) = 'number'::text THEN (($1)::numeric) END) <= (CASE WHEN \
-         jsonb_typeof($2) = 'number'::text THEN (($2)::numeric) END)"
+        "(CASE WHEN jsonb_typeof(($1::jsonb)) = 'number'::text THEN ((($1::jsonb))::numeric) END) \
+         <= (CASE WHEN jsonb_typeof(($2::jsonb)) = 'number'::text THEN ((($2::jsonb))::numeric) \
+         END)"
     );
     assert_eq!(
         ordered(ScalarOrderingDomain::Text),
-        "(((CASE WHEN jsonb_typeof($1) = 'string'::text THEN (($1) #>> '{}'::text[]) END) COLLATE \
-         \"C\")) <= (((CASE WHEN jsonb_typeof($2) = 'string'::text THEN (($2) #>> '{}'::text[]) \
-         END) COLLATE \"C\"))"
+        "(((CASE WHEN jsonb_typeof(($1::jsonb)) = 'string'::text THEN ((($1::jsonb)) #>> \
+         '{}'::text[]) END) COLLATE \"C\")) <= (((CASE WHEN jsonb_typeof(($2::jsonb)) = \
+         'string'::text THEN ((($2::jsonb)) #>> '{}'::text[]) END) COLLATE \"C\"))"
     );
     assert_eq!(
         ordered(ScalarOrderingDomain::Bool),
-        "(CASE WHEN jsonb_typeof($1) = 'boolean'::text THEN (($1)::bool) END) <= (CASE WHEN \
-         jsonb_typeof($2) = 'boolean'::text THEN (($2)::bool) END)"
+        "(CASE WHEN jsonb_typeof(($1::jsonb)) = 'boolean'::text THEN ((($1::jsonb))::bool) END) \
+         <= (CASE WHEN jsonb_typeof(($2::jsonb)) = 'boolean'::text THEN ((($2::jsonb))::bool) END)"
     );
 }
 
@@ -226,7 +237,8 @@ fn ordering_integer_jsonb() {
 
     assert_eq!(
         ordering(ComparisonOrdering::Greater, integer, jsonb, None).transpile_to_string(),
-        "($1) > (CASE WHEN jsonb_typeof($2) = 'number'::text THEN (($2)::numeric) END)"
+        "(($1::int8)) > (CASE WHEN jsonb_typeof(($2::jsonb)) = 'number'::text THEN \
+         ((($2::jsonb))::numeric) END)"
     );
 }
 
@@ -236,7 +248,7 @@ fn ordering_uuid_text() {
 
     assert_eq!(
         ordering(ComparisonOrdering::Less, text, entity_uuid(), None).transpile_to_string(),
-        "((($1) COLLATE \"C\")) < (((((\"entities\".\"entity_uuid\")::text)) COLLATE \"C\"))"
+        r#"(((($1::text)) COLLATE "C")) < ((((("entities"."entity_uuid")::text)) COLLATE "C"))"#
     );
 }
 
@@ -253,7 +265,7 @@ fn ordering_disjoint_types() {
 
 #[test]
 fn equality_untyped_null() {
-    let null = || Expression::from(Constant::Null).add(Constant::U32(1));
+    let null = || Expression::from(Constant::Null);
 
     let equal = equality(EqualityOperator::Equal, entity_uuid(), null());
     assert_eq!(equal.info.nullability, ExpressionNullability::Null);
@@ -284,15 +296,15 @@ fn comparison_jsonpath() {
 
     assert_eq!(
         equality(EqualityOperator::Equal, path(1), path(2)).transpile_to_string(),
-        "(to_jsonb($1)) = (to_jsonb($2))"
+        "(to_jsonb(($1::jsonpath))) = (to_jsonb(($2::jsonpath)))"
     );
     assert_eq!(
         equality(EqualityOperator::NotEqual, paths(1), paths(2)).transpile_to_string(),
-        "(to_jsonb($1)) != (to_jsonb($2))"
+        "(to_jsonb(($1::jsonpath[]))) != (to_jsonb(($2::jsonpath[])))"
     );
     assert_eq!(
         equality(EqualityOperator::Equal, jsonb(1), path(2)).transpile_to_string(),
-        "($1) = (to_jsonb($2))"
+        "(($1::jsonb)) = (to_jsonb(($2::jsonpath)))"
     );
     assert_eq!(
         ordering(ComparisonOrdering::Less, path(1), path(2), None).transpile_to_string(),
@@ -317,12 +329,12 @@ fn equality_continuation_null_guard() {
 
     assert_eq!(
         equality(EqualityOperator::Equal, continuation(), jsonb()).transpile_to_string(),
-        "(($1) = ((NULL::continuation))) AND (((((NULL::continuation)) IS NOT NULL) OR \
-         ((($1)::text) IS NULL)))"
+        "((($1::continuation)) = ((NULL::continuation))) AND (((((NULL::continuation)) IS \
+         DISTINCT FROM NULL) OR (((($1::continuation))::text) IS NULL)))"
     );
     assert_eq!(
         equality(EqualityOperator::NotEqual, jsonb(), continuation()).transpile_to_string(),
-        "CASE WHEN (($1)::text) IS NULL THEN NULL ELSE COALESCE(((NULL::continuation)) != ($1), \
-         TRUE) END"
+        "CASE WHEN ((($1::continuation))::text) IS NULL THEN NULL ELSE \
+         COALESCE(((NULL::continuation)) != (($1::continuation)), TRUE) END"
     );
 }
