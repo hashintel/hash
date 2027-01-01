@@ -51,6 +51,11 @@ Both `cd ../..` and build from the repo root, so the Vercel project sets
 **Root Directory** to `apps/petrinaut-docs` and enables **Include files
 outside of the Root Directory in the Build Step**.
 
+Keep **Skip unaffected projects** disabled for `petrinaut-docs` in Vercel.
+Only production uses the ignored build step to skip unrelated changes.
+Every preview rebuilds because the PR's target branch can change the page
+markers even when the latest push leaves the docs sources untouched.
+
 Preview deployments highlight what the branch changes against its base:
 `vercel-build.sh` resolves the PR's target branch with
 [`scripts/resolve-diff-base.mjs`](scripts/resolve-diff-base.mjs) (falling
