@@ -1,5 +1,5 @@
 {
-  "ignoreCommand": "node ../../scripts/vercel-ignore.mjs",
+  "ignoreCommand": "test \"$VERCEL_ENV\" = production && node ../../scripts/vercel-ignore.mjs",
   "github": {
     "silent": true,
     "autoJobCancelation": true
