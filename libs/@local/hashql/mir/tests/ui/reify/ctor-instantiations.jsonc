@@ -1,0 +1,9 @@
+//@ run: pass
+//@ description: A constructor used at two instantiations has a body for each of them.
+{
+  "#tuple": [
+    ["::core::option::Some", { "#literal": 1 }],
+    ["::core::option::Some", { "#literal": "a" }],
+    ["::core::option::Some", { "#literal": 2 }]
+  ]
+}

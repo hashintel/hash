@@ -5,6 +5,7 @@ use alloc::alloc::Global;
 
 use hashql_core::{
     heap::Heap,
+    module::std_lib::core::option::types::option,
     symbol::sym,
     r#type::{
         TypeId,
@@ -1605,10 +1606,9 @@ fn eq_safe_recursive_vs_finite() {
     ));
 }
 
-/// Equality with a constant operand is always accepted.
+/// Equality of a dict with an integer constant is accepted.
 ///
-/// Constants are scalars or null in jsonb, so they never cause representational collisions.
-/// The `Place == Constant` path skips the type-walking check entirely.
+/// A constant has the primitive type of its value, and a dict never serializes to a scalar.
 #[test]
 fn eq_place_vs_constant_accepted() {
     let heap = Heap::new();
@@ -1641,6 +1641,138 @@ fn eq_place_vs_constant_accepted() {
 
     assert_placement(
         "eq_place_vs_constant_accepted",
+        "postgres",
+        &body,
+        &context,
+        &statement_costs,
+    );
+}
+
+/// Equality of an opaque value with a constant of its representation is rejected.
+///
+/// The interpreter never compares `Count(42)` equal to `42`. `jsonb` drops the name and does.
+#[test]
+fn eq_opaque_place_vs_constant_rejected() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: ([Opaque "Count"; Int]),
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             count: [Opaque "Count"; Int],
+             result: Bool;
+        @proj env_count = env.0: [Opaque "Count"; Int];
+
+        bb0() {
+            count = load env_count;
+            result = bin.== count 42;
+            return result;
+        }
+    });
+
+    let context = MirContext {
+        heap: &heap,
+        env: &env,
+        interner: &interner,
+        diagnostics: DiagnosticIssues::new(),
+    };
+
+    let mut placement = PostgresStatementPlacement::new_in(Global);
+    let (body, statement_costs) = run_placement(&context, &mut placement, body);
+
+    assert_placement(
+        "eq_opaque_place_vs_constant_rejected",
+        "postgres",
+        &body,
+        &context,
+        &statement_costs,
+    );
+}
+
+/// Equality of an opaque struct with a constant is accepted.
+///
+/// A struct serializes to an object, which `jsonb` never compares equal to a number.
+#[test]
+fn eq_opaque_struct_place_vs_constant_accepted() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: ([Opaque "Point"; (a: Int)]),
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             point: [Opaque "Point"; (a: Int)],
+             result: Bool;
+        @proj env_point = env.0: [Opaque "Point"; (a: Int)];
+
+        bb0() {
+            point = load env_point;
+            result = bin.== point 42;
+            return result;
+        }
+    });
+
+    let context = MirContext {
+        heap: &heap,
+        env: &env,
+        interner: &interner,
+        diagnostics: DiagnosticIssues::new(),
+    };
+
+    let mut placement = PostgresStatementPlacement::new_in(Global);
+    let (body, statement_costs) = run_placement(&context, &mut placement, body);
+
+    assert_placement(
+        "eq_opaque_struct_place_vs_constant_accepted",
+        "postgres",
+        &body,
+        &context,
+        &statement_costs,
+    );
+}
+
+/// Equality of an option with the `null` constant is rejected.
+///
+/// `None` is opaque over `null`, and the interpreter never compares it equal to a bare `null`.
+#[test]
+fn eq_option_place_vs_null_constant_rejected() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: ([Union
+                 [Opaque sym::path::core::option::None; Null],
+                 [Opaque sym::path::core::option::Some; String]]),
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             option: [Union
+                 [Opaque sym::path::core::option::None; Null],
+                 [Opaque sym::path::core::option::Some; String]],
+             result: Bool;
+        @proj env_option = env.0: [Union
+            [Opaque sym::path::core::option::None; Null],
+            [Opaque sym::path::core::option::Some; String]];
+
+        bb0() {
+            option = load env_option;
+            result = bin.== option null;
+            return result;
+        }
+    });
+
+    let context = MirContext {
+        heap: &heap,
+        env: &env,
+        interner: &interner,
+        diagnostics: DiagnosticIssues::new(),
+    };
+
+    let mut placement = PostgresStatementPlacement::new_in(Global);
+    let (body, statement_costs) = run_placement(&context, &mut placement, body);
+
+    assert_placement(
+        "eq_option_place_vs_null_constant_rejected",
         "postgres",
         &body,
         &context,
@@ -1839,6 +1971,93 @@ fn eq_unsafe_union_opaque_with_repr() {
         &mut RecursiveVisitorGuard::new(),
         union_ty,
         str_ty
+    ));
+}
+
+/// `Uuid` vs `Integer`: JSON strings and numbers are disjoint, matching interpreter inequality.
+#[test]
+fn eq_safe_opaque_vs_disjoint_primitive() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let uuid_ty = builder.opaque("Uuid", builder.string());
+
+    assert!(super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        uuid_ty,
+        builder.integer()
+    ));
+}
+
+/// `Option<Uuid>` vs `None`: `Some<Uuid>` is a JSON string and `None` is `null`.
+#[test]
+fn eq_safe_option_vs_none() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let uuid_ty = builder.opaque("Uuid", builder.string());
+    let none_ty = builder.opaque(sym::path::core::option::None, builder.null());
+
+    assert!(super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        option(&builder, uuid_ty),
+        none_ty
+    ));
+}
+
+#[test]
+fn eq_safe_option_vs_option() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let uuid_ty = builder.opaque("Uuid", builder.string());
+
+    assert!(super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        option(&builder, uuid_ty),
+        option(&builder, uuid_ty)
+    ));
+}
+
+/// `Option<Uuid>` vs `Uuid`: `Some(uuid)` and `uuid` share a JSON string and collide in `jsonb`.
+#[test]
+fn eq_unsafe_option_vs_inner() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let uuid_ty = builder.opaque("Uuid", builder.string());
+
+    assert!(!super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        option(&builder, uuid_ty),
+        uuid_ty
+    ));
+}
+
+/// `Option<Option<Uuid>>` vs `None`: `Some(None)` and `None` are both `null`.
+#[test]
+fn eq_unsafe_nested_option_vs_none() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let uuid_ty = builder.opaque("Uuid", builder.string());
+    let none_ty = builder.opaque(sym::path::core::option::None, builder.null());
+    let nested = option(&builder, option(&builder, uuid_ty));
+
+    assert!(!super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        nested,
+        none_ty
     ));
 }
 
@@ -2121,10 +2340,7 @@ fn serialization_safe_union_struct_and_primitive() {
     assert!(is_serialization_safe(&env, union_ty));
 }
 
-/// Union containing an opaque is rejected.
-///
-/// The opaque's repr is likely a subtype of another variant, making them
-/// indistinguishable in jsonb.
+/// `Uuid | String`: a JSON string decodes as either variant.
 #[test]
 fn serialization_unsafe_union_with_opaque() {
     let heap = Heap::new();
@@ -2138,12 +2354,9 @@ fn serialization_unsafe_union_with_opaque() {
     assert!(!is_serialization_safe(&env, union_ty));
 }
 
-/// Union containing an opaque alongside an unrelated type is still rejected.
-///
-/// Even though `Uuid` (repr `String`) and `Int` have different jsonb representations,
-/// we reject conservatively because proving safety would require subtype checking.
+/// `Uuid | Integer`: a JSON string decodes as `Uuid` alone, and a JSON number as `Integer` alone.
 #[test]
-fn serialization_unsafe_union_opaque_with_unrelated() {
+fn serialization_safe_union_opaque_disjoint() {
     let heap = Heap::new();
     let env = Environment::new(&heap);
     let builder = TypeBuilder::synthetic(&env);
@@ -2151,7 +2364,101 @@ fn serialization_unsafe_union_opaque_with_unrelated() {
     let uuid_ty = builder.opaque("Uuid", builder.string());
     let union_ty = builder.union([uuid_ty, builder.integer()]);
 
-    assert!(!is_serialization_safe(&env, union_ty));
+    assert!(is_serialization_safe(&env, union_ty));
+}
+
+#[test]
+fn serialization_safe_option() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let uuid_ty = builder.opaque("Uuid", builder.string());
+
+    assert!(is_serialization_safe(&env, option(&builder, uuid_ty)));
+}
+
+/// `Option<Option<Uuid>>`: `Some(None)` and `None` both serialize to `null`.
+#[test]
+fn serialization_unsafe_nested_option() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let uuid_ty = builder.opaque("Uuid", builder.string());
+    let nested = option(&builder, option(&builder, uuid_ty));
+
+    assert!(!is_serialization_safe(&env, nested));
+}
+
+/// `Option<Uuid | String>`: the union inside `Some` is checked as well.
+#[test]
+fn serialization_unsafe_option_of_unsafe_union() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let str_ty = builder.string();
+    let uuid_ty = builder.opaque("Uuid", str_ty);
+    let inner = builder.union([uuid_ty, str_ty]);
+
+    assert!(!is_serialization_safe(&env, option(&builder, inner)));
+}
+
+/// `Option<(a: Integer)>`: `Some` serializes to an object and `None` to `null`.
+#[test]
+fn serialization_safe_option_of_struct() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let struct_ty = builder.r#struct([("a", builder.integer())]);
+
+    assert!(is_serialization_safe(&env, option(&builder, struct_ty)));
+}
+
+/// `Option<()>`: `Some(())` and `None` both serialize to `null`.
+#[test]
+fn serialization_unsafe_option_of_unit() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let unit_ty = builder.tuple([] as [TypeId; 0]);
+
+    assert!(!is_serialization_safe(&env, option(&builder, unit_ty)));
+}
+
+/// `()` beside an opaque list: the decoder reads the unit value from `[]` as well as from `null`.
+#[test]
+fn serialization_unsafe_unit_and_opaque_list() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let unit_ty = builder.tuple([] as [TypeId; 0]);
+    let list_ty = builder.opaque("Items", builder.list(builder.integer()));
+
+    assert!(!is_serialization_safe(
+        &env,
+        builder.union([unit_ty, list_ty])
+    ));
+}
+
+/// An opaque struct beside a dict: both serialize to an object.
+#[test]
+fn serialization_unsafe_opaque_struct_and_dict() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let struct_ty = builder.opaque("Point", builder.r#struct([("a", builder.integer())]));
+    let dict_ty = builder.dict(builder.string(), builder.integer());
+
+    assert!(!is_serialization_safe(
+        &env,
+        builder.union([struct_ty, dict_ty])
+    ));
 }
 
 /// Union of struct and dict is rejected (both serialize as jsonb objects).
@@ -2360,6 +2667,58 @@ fn serialization_unsafe_edge_propagates() {
 
     assert_placement(
         "serialization_unsafe_edge_propagates",
+        "postgres",
+        &body,
+        &context,
+        &statement_costs,
+    );
+}
+
+/// Serialization-safe argument passed to a serialization-unsafe block param rejects the goto.
+///
+/// `narrow` (`String`) is dispatchable in `bb0`, while `bb1`'s block param `wide`
+/// (`Uuid | String`) is serialization-unsafe. Placing the goto in Postgres would pass `narrow`
+/// across the backend boundary to be decoded as `wide`. The goto gets no cost, while the
+/// assignment to `narrow` and statements in `bb1` that do not read `wide` keep theirs.
+#[test]
+fn serialization_unsafe_param_rejects_terminator() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (String, Int),
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             narrow: String,
+             wide: [Union [Opaque "Uuid"; String], String],
+             safe: Int,
+             result: Bool;
+        @proj env_0 = env.0: String,
+              env_1 = env.1: Int;
+
+        bb0() {
+            narrow = load env_0;
+            goto bb1(narrow);
+        },
+        bb1(wide) {
+            safe = load env_1;
+            result = bin.> safe 42;
+            return result;
+        }
+    });
+
+    let context = MirContext {
+        heap: &heap,
+        env: &env,
+        interner: &interner,
+        diagnostics: DiagnosticIssues::new(),
+    };
+
+    let mut placement = PostgresStatementPlacement::new_in(Global);
+    let (body, statement_costs) = run_placement(&context, &mut placement, body);
+
+    assert_placement(
+        "serialization_unsafe_param_rejects_terminator",
         "postgres",
         &body,
         &context,

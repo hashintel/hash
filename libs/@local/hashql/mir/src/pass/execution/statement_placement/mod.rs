@@ -19,6 +19,7 @@ mod embedding;
 mod interpret;
 mod postgres;
 
+pub use self::postgres::JsonKindSet;
 pub(crate) use self::{
     embedding::EmbeddingStatementPlacement, interpret::InterpreterStatementPlacement,
     postgres::PostgresStatementPlacement,

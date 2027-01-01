@@ -41,6 +41,7 @@ pub use self::{
         graph::{ExecIsland, IslandEdge, IslandGraph, IslandKind, IslandNode},
     },
     placement::error::PlacementDiagnosticCategory,
+    statement_placement::JsonKindSet,
     target::TargetId,
     vertex::VertexType,
 };

@@ -44,6 +44,18 @@ pub enum EqualityOperator {
     NotEqual,
 }
 
+impl EqualityOperator {
+    #[must_use]
+    pub const fn is_eq(self) -> bool {
+        matches!(self, Self::Equal)
+    }
+
+    #[must_use]
+    pub const fn is_ne(self) -> bool {
+        matches!(self, Self::NotEqual)
+    }
+}
+
 /// SQL collation for an [`ExpressionKind::Collate`] clause.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Collation {

@@ -16,8 +16,9 @@ use super::{
 use crate::{
     error::EvalDiagnosticIssues,
     postgres::{
-        compare::{self, ComparisonOrdering, ScalarOrderingDomain},
+        compare::{self, ComparisonOrdering, EqualityOperand},
         error::ambiguous_integer_type,
+        types::{NullDomain, ScalarOrderingDomain},
     },
 };
 
@@ -92,6 +93,13 @@ impl<'ctx, 'heap> OperatorLowering<'ctx, 'heap> {
         compare::ordering(operator, left.expression, right.expression, domain)
     }
 
+    fn equality_operand(&self, operand: CompiledOperand<'_, 'heap>) -> EqualityOperand {
+        EqualityOperand {
+            null: NullDomain::of_operand(self.env, self.body, operand.operand),
+            expression: operand.expression,
+        }
+    }
+
     pub(super) fn unary(self, op: UnOp, operand: CompiledOperand<'_, 'heap>) -> Expression {
         match op {
             UnOp::BitNot => self.bitwise().not(operand).unwrap_or_else(|| {
@@ -120,7 +128,9 @@ impl<'ctx, 'heap> OperatorLowering<'ctx, 'heap> {
                     Expression::from(query::Constant::Null)
                 }),
             SqlBinOp::Equality(operator) => {
-                compare::equality(operator, left.expression, right.expression)
+                let (left, right) = (self.equality_operand(left), self.equality_operand(right));
+
+                compare::equality(operator, left, right)
             }
             SqlBinOp::Ordering(operator) => self.ordering(operator, left, right),
         }

@@ -8,11 +8,9 @@
               "api_key_public_id": null,
               "device_id": null,
               "environment": null,
-              "id": null,
               "semantic_version": null,
               "session_id": null,
-              "user_agent": null,
-              "version": null
+              "user_agent": null
             }
           }
         }
@@ -28,11 +26,9 @@
               "api_key_public_id": null,
               "device_id": null,
               "environment": null,
-              "id": null,
               "semantic_version": null,
               "session_id": null,
-              "user_agent": null,
-              "version": null
+              "user_agent": null
             }
           }
         }
@@ -48,11 +44,9 @@
               "api_key_public_id": "key",
               "device_id": "device",
               "environment": "staging",
-              "id": "flow-run",
               "semantic_version": "1.2.3",
               "session_id": "session",
-              "user_agent": "orchestrator-test/1.0",
-              "version": "7"
+              "user_agent": "orchestrator-test/1.0"
             }
           }
         }
@@ -68,11 +62,9 @@
               "api_key_public_id": null,
               "device_id": null,
               "environment": null,
-              "id": null,
               "semantic_version": null,
               "session_id": null,
-              "user_agent": null,
-              "version": null
+              "user_agent": null
             }
           }
         }
@@ -88,11 +80,9 @@
               "api_key_public_id": null,
               "device_id": null,
               "environment": null,
-              "id": null,
               "semantic_version": null,
               "session_id": null,
-              "user_agent": null,
-              "version": null
+              "user_agent": null
             }
           }
         }
@@ -108,11 +98,9 @@
               "api_key_public_id": null,
               "device_id": null,
               "environment": null,
-              "id": null,
               "semantic_version": null,
               "session_id": null,
-              "user_agent": null,
-              "version": null
+              "user_agent": null
             }
           }
         }
@@ -128,11 +116,9 @@
               "api_key_public_id": null,
               "device_id": null,
               "environment": null,
-              "id": null,
               "semantic_version": null,
               "session_id": null,
-              "user_agent": null,
-              "version": null
+              "user_agent": null
             }
           }
         }
@@ -148,11 +134,9 @@
               "api_key_public_id": null,
               "device_id": null,
               "environment": null,
-              "id": null,
               "semantic_version": null,
               "session_id": null,
-              "user_agent": null,
-              "version": null
+              "user_agent": null
             }
           }
         }
@@ -164,41 +148,57 @@
 query executed: body 5, block bb0
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation flushed: body 4, island 0
+island entered: body 4, island 1, target interpreter
 filter accepted: body 4
 row accepted
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation flushed: body 4, island 0
+island entered: body 4, island 1, target interpreter
 filter accepted: body 4
 row accepted
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation flushed: body 4, island 0
+island entered: body 4, island 1, target interpreter
 filter accepted: body 4
 row accepted
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation flushed: body 4, island 0
+island entered: body 4, island 1, target interpreter
 filter accepted: body 4
 row accepted
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation flushed: body 4, island 0
+island entered: body 4, island 1, target interpreter
 filter accepted: body 4
 row accepted
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation flushed: body 4, island 0
+island entered: body 4, island 1, target interpreter
 filter accepted: body 4
 row accepted
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation flushed: body 4, island 0
+island entered: body 4, island 1, target interpreter
 filter accepted: body 4
 row accepted
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation flushed: body 4, island 0
+island entered: body 4, island 1, target interpreter
 filter accepted: body 4
 row accepted

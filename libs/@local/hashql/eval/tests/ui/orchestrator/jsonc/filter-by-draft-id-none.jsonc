@@ -1,0 +1,14 @@
+// Compare the optional `draft_id` with `None`, which Postgres evaluates over
+// the nullable `draft_id` column. Selects the entities that are not drafts.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["==",
+        "vertex.metadata.record_id.entity_id.draft_id",
+        ["::core::option::None"]
+      ]
+    ]
+  ]
+]

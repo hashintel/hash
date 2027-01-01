@@ -23,11 +23,12 @@ mod ordering;
 mod tests;
 
 pub(crate) use self::{
-    equality::equality,
-    ordering::{ComparisonOrdering, ScalarOrderingDomain, ordering},
+    equality::{EqualityOperand, equality},
+    ordering::{ComparisonOrdering, ordering},
 };
 
 /// Which side of a binary comparison the primary operand occupies.
+#[derive(Copy, Clone)]
 enum OperandPlacement {
     Left,
     Right,

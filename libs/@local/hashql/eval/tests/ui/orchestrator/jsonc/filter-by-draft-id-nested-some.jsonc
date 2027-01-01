@@ -1,0 +1,14 @@
+// Compare `Some(draft_id)` with `Some(Some(None))`. The options differ in depth, so no entity
+// matches. `jsonb` encodes both sides of a published entity as `null`.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["==",
+        ["::core::option::Some", "vertex.metadata.record_id.entity_id.draft_id"],
+        ["::core::option::Some", ["::core::option::Some", ["::core::option::None"]]]
+      ]
+    ]
+  ]
+]

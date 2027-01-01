@@ -1,0 +1,19 @@
+// Bind `Some(())` or `None` in the arms of an `if` and compare the binding with `None`. The
+// binding has the type `Some<()> | None`, and `jsonb` encodes both variants as `null`. Postgres
+// evaluates the condition, and the interpreter evaluates the arms and the comparison.
+// No readable entity is deleted. Every binding is `Some(())`, and no entity matches.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["let", "unit",
+        ["if", ["==", "vertex.metadata.provenance.deletion", ["::core::option::None"]],
+          ["::core::option::Some", { "#tuple": [] }],
+          ["::core::option::None"]
+        ],
+        ["==", "unit", ["::core::option::None"]]
+      ]
+    ]
+  ]
+]

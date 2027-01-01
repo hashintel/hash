@@ -1,6 +1,6 @@
 // Filter on `edition.created_from_draft_id != None`. Publishing a draft over a live entity writes
-// an edition that records the draft it came from, and exactly that edition matches. Option
-// equality is not placed in Postgres. The interpreter evaluates it.
+// an edition that records the draft it came from, and exactly that edition matches. Postgres
+// evaluates the comparison.
 // prettier-ignore
 ["::graph::tail::collect",
   ["::graph::body::filter",

@@ -4,13 +4,15 @@ use core::{alloc::Allocator, ops::ControlFlow};
 use hashql_core::{
     debug_panic,
     id::{Id as _, bit_vec::DenseBitSet},
+    span::SpanId,
     sync::lock::LocalLock,
     r#type::{
-        self, Type, TypeId,
+        self, PartialType, Type, TypeId,
         environment::Environment,
-        kind::{IntrinsicType, TypeKind},
+        kind::{IntrinsicType, PrimitiveType, TypeKind},
         visit::{RecursiveVisitorGuard, Visitor as _},
     },
+    value::Primitive,
 };
 
 use super::{
@@ -37,8 +39,11 @@ use crate::{
     visit::Visitor as _,
 };
 
+mod json_kind;
 #[cfg(test)]
 mod tests;
+
+pub use self::json_kind::JsonKindSet;
 
 const fn is_supported_constant(constant: &Constant<'_>) -> bool {
     match constant {
@@ -126,11 +131,38 @@ impl Peel {
     }
 }
 
+/// Type of the value an operand evaluates to.
+///
+/// A constant has the primitive type of its value. Yields `None` for a function pointer.
+fn operand_type<'heap>(
+    env: &Environment<'heap>,
+    locals: &LocalSlice<LocalDecl>,
+    operand: &Operand<'heap>,
+) -> Option<TypeId> {
+    let primitive = match operand {
+        Operand::Place(place) => return Some(place.type_id(locals)),
+        Operand::Constant(Constant::Int(value)) if value.is_bool() => PrimitiveType::Boolean,
+        Operand::Constant(Constant::Int(_) | Constant::Primitive(Primitive::Integer(_))) => {
+            PrimitiveType::Integer
+        }
+        Operand::Constant(Constant::Primitive(Primitive::Float(_))) => PrimitiveType::Number,
+        Operand::Constant(Constant::Primitive(Primitive::String(_))) => PrimitiveType::String,
+        Operand::Constant(Constant::Primitive(Primitive::Boolean(_))) => PrimitiveType::Boolean,
+        Operand::Constant(Constant::Primitive(Primitive::Null) | Constant::Unit) => {
+            PrimitiveType::Null
+        }
+        Operand::Constant(Constant::FnPtr(_)) => return None,
+    };
+
+    Some(env.intern_type(PartialType {
+        span: SpanId::SYNTHETIC,
+        kind: env.intern_kind(TypeKind::Primitive(primitive)),
+    }))
+}
+
 /// Checks whether an equality comparison between two operands is safe for Postgres.
 ///
-/// Constant operands are always safe because they serialize to scalars or null in jsonb,
-/// which never collide with compound types. When both operands are places, delegates to
-/// [`is_equality_safe`] for type-level checking.
+/// Compares the types of the operands with [`is_equality_safe`].
 fn is_equality_safe_operand<'heap, A: Allocator>(
     env: &Environment<'heap>,
     locals: &LocalSlice<LocalDecl>,
@@ -138,25 +170,16 @@ fn is_equality_safe_operand<'heap, A: Allocator>(
     lhs: &Operand<'heap>,
     rhs: &Operand<'heap>,
 ) -> bool {
-    match (lhs, rhs) {
-        (Operand::Place(lhs), Operand::Place(rhs)) => {
-            is_equality_safe(env, guard, lhs.type_id(locals), rhs.type_id(locals))
-        }
-        // Constants are scalars (int, primitive, fnptr) or null (unit) in jsonb, so they never
-        // cause representational collisions with compound types.
-        (
-            Operand::Constant(
-                Constant::Int(_) | Constant::Primitive(_) | Constant::Unit | Constant::FnPtr(_),
-            ),
-            _,
-        )
-        | (
-            _,
-            Operand::Constant(
-                Constant::Int(_) | Constant::Primitive(_) | Constant::Unit | Constant::FnPtr(_),
-            ),
-        ) => true,
-    }
+    let (Some(lhs), Some(rhs)) = (
+        operand_type(env, locals, lhs),
+        operand_type(env, locals, rhs),
+    ) else {
+        // Function pointers can reach this check because equality safety runs before operand
+        // supportedness. The subsequent `is_supported_operand` call will reject them.
+        return true;
+    };
+
+    is_equality_safe(env, guard, lhs, rhs)
 }
 
 /// Checks whether an equality comparison between two types can be safely evaluated in Postgres.
@@ -291,10 +314,13 @@ fn is_equality_safe_inner<'heap, A: Allocator>(
                 name: rhs_name,
                 repr: rhs_repr,
             }),
-        ) => lhs_name == rhs_name && is_equality_safe(env, guard, lhs_repr, rhs_repr),
-        // The type is not safely comparable, because the semantic representation differs in jsonb,
-        // and opaque type identifiers are not preserved in JSONB.
-        (&TypeKind::Opaque(_), _) | (_, &TypeKind::Opaque(_)) => false,
+        ) if lhs_name == rhs_name => is_equality_safe(env, guard, lhs_repr, rhs_repr),
+        // The interpreter never compares these as equal, because their names differ or only one of
+        // them has a name. jsonb drops the name and compares the wrapped values. It gives the same
+        // answer only when no value of one side serializes to a JSON value of the other.
+        (&TypeKind::Opaque(_), _) | (_, &TypeKind::Opaque(_)) => JsonKindSet::of(env, lhs.id)
+            .zip(JsonKindSet::of(env, rhs.id))
+            .is_some_and(|(lhs, rhs)| lhs.is_disjoint(rhs)),
 
         // "onion" values are always removed, so shouldn't even exist
         (TypeKind::Apply(_) | TypeKind::Generic(_), _)
@@ -495,8 +521,8 @@ impl<'heap, A: Allocator> Supported<'heap> for PostgresSupported<'_, 'heap, A> {
 /// Recursive type visitor that rejects types not safely deserializable from jsonb.
 ///
 /// Walks the type tree and breaks at unions containing representational collisions:
-/// opaques (whose nominal identity is lost in jsonb), struct + dict (both jsonb objects),
-/// or tuple + list (both jsonb arrays).
+/// an opaque (whose nominal identity is lost in jsonb) beside a variant it shares a JSON type with,
+/// struct + dict (both jsonb objects), or tuple + list (both jsonb arrays).
 struct TypeSerializationSafety<'guard, 'env, 'heap, A: Allocator = Global> {
     env: &'env Environment<'heap>,
     guard: &'guard mut RecursiveVisitorGuard<'heap, A>,
@@ -529,7 +555,8 @@ impl<'heap, A: Allocator> r#type::visit::Visitor<'heap>
 
     fn visit_union(&mut self, union: Type<'heap, r#type::kind::UnionType>) -> Self::Result {
         // A union is serialization-safe only if its variants are distinguishable in jsonb:
-        // 1. No opaque variant (nominal identity is erased; repr likely overlaps other variants)
+        // 1. With an opaque variant (whose nominal identity is erased), every JSON value decodes as
+        //    at most one variant
         // 2. No struct + dict coexistence (both serialize as jsonb objects; the open/closed struct
         //    distinction is a type-level constraint only, values are always complete)
         // 3. No tuple + list coexistence (both serialize as jsonb arrays)
@@ -539,20 +566,14 @@ impl<'heap, A: Allocator> r#type::visit::Visitor<'heap>
         let mut has_struct = false;
         let mut has_tuple = false;
         let mut has_list = false;
+        let mut has_opaque = false;
 
         for &variant in union.kind.variants {
             let variant = Peel::semantic(self.env, variant);
 
             match variant.kind {
-                // Opaque types are rejected outright in unions. The opaque's repr is
-                // typically a subtype of another variant (e.g., Uuid's repr String is
-                // subsumed by a String variant), making the two indistinguishable in
-                // jsonb. Checking this precisely would require building a synthetic
-                // union from the peeled repr types and re-running simplification to
-                // detect whether any variants collapse, which is too expensive for a
-                // placement predicate.
                 TypeKind::Opaque(_) => {
-                    return ControlFlow::Break(());
+                    has_opaque = true;
                 }
                 TypeKind::Intrinsic(IntrinsicType::Dict(_)) => {
                     has_dict = true;
@@ -579,6 +600,27 @@ impl<'heap, A: Allocator> r#type::visit::Visitor<'heap>
 
             if (has_dict && has_struct) || (has_tuple && has_list) {
                 return ControlFlow::Break(());
+            }
+        }
+
+        if has_opaque {
+            // Deciding whether an opaque's repr is a subtype of another variant, as `Uuid` is of
+            // `String`, would take a simplification of the union of the peeled variants. Disjoint
+            // JSON types are a cheaper sufficient condition. A variant that reaches a closure, an
+            // intersection, or an unresolved type is refused. This - again - is conservative, but
+            // makes sure that semantic collapse does not introduce ambiguity.
+            let mut seen = JsonKindSet::empty();
+
+            for &variant in union.kind.variants {
+                let Some(kinds) = JsonKindSet::of(self.env, variant) else {
+                    return ControlFlow::Break(());
+                };
+
+                if !seen.is_disjoint(kinds) {
+                    return ControlFlow::Break(());
+                }
+
+                seen = seen.union(kinds);
             }
         }
 

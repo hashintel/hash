@@ -1,6 +1,5 @@
 // Filter entities by their confidence. Only the friend-of link is seeded with one.
-// Option equality is not placed in Postgres. The interpreter evaluates it and reads the hydrated
-// field as the `Confidence` its type names.
+// Postgres evaluates the comparison.
 // prettier-ignore
 ["::graph::tail::collect",
   ["::graph::body::filter",

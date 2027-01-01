@@ -1,100 +1,60 @@
 [
-  {
-    "metadata": {
-      "provenance": {
-        "deletion": null
-      }
-    }
-  },
-  {
-    "metadata": {
-      "provenance": {
-        "deletion": null
-      }
-    }
-  },
-  {
-    "metadata": {
-      "provenance": {
-        "deletion": null
-      }
-    }
-  },
-  {
-    "metadata": {
-      "provenance": {
-        "deletion": null
-      }
-    }
-  },
-  {
-    "metadata": {
-      "provenance": {
-        "deletion": null
-      }
-    }
-  },
-  {
-    "metadata": {
-      "provenance": {
-        "deletion": null
-      }
-    }
-  },
-  {
-    "metadata": {
-      "provenance": {
-        "deletion": null
-      }
-    }
-  },
-  {
-    "metadata": {
-      "provenance": {
-        "deletion": null
-      }
-    }
-  }
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {}
 ]
 ---
 query executed: body 5, block bb0
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation implicit true: body 4
 filter accepted: body 4
 row accepted
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation implicit true: body 4
 filter accepted: body 4
 row accepted
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation implicit true: body 4
 filter accepted: body 4
 row accepted
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation implicit true: body 4
 filter accepted: body 4
 row accepted
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation implicit true: body 4
 filter accepted: body 4
 row accepted
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation implicit true: body 4
 filter accepted: body 4
 row accepted
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation implicit true: body 4
 filter accepted: body 4
 row accepted
 row received
 filter started: body 4
-island entered: body 4, island 0, target interpreter
+island entered: body 4, island 0, target postgres
+continuation implicit true: body 4
 filter accepted: body 4
 row accepted
