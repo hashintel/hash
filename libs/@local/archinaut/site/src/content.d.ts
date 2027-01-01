@@ -14,8 +14,6 @@ declare module "*/content/site.json" {
     import("../../src/config").SiteConfig,
     "title" | "description" | "url"
   > & {
-    /** Absolute path of the instance's decks, or null. */
-    slides: string | null;
     /** The site logo's height in a slide's corner, as a ratio of the corner's. */
     slideLogoScale: number;
   };

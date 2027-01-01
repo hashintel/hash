@@ -20,6 +20,7 @@ import {
 } from "../deck-state";
 import { runViewTransition } from "../view-transition";
 import { slideMorphs } from "./morph-names";
+import { keepSlideInHash, slideInHash } from "./slide-hash";
 
 import type { StepContextValue } from "../../steps/context";
 import type { LoadedSlide } from "../slide-module";
@@ -37,7 +38,7 @@ export interface DeckControls {
 const hashIndex = (slides: readonly LoadedSlide[]): number =>
   typeof window === "undefined"
     ? 0
-    : (indexOfSlide(slides, window.location.hash.slice(1)) ?? 0);
+    : (indexOfSlide(slides, slideInHash()) ?? 0);
 
 const isEditable = (target: EventTarget | null): boolean =>
   target instanceof Element &&
@@ -131,14 +132,11 @@ export const useDeck = (slides: readonly LoadedSlide[]): DeckControls => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // The hash names the slide, so a link lands on it and a reload keeps it.
   useEffect(() => {
-    if (window.location.hash.slice(1) !== slide.id) {
-      window.history.replaceState(window.history.state, "", `#${slide.id}`);
-    }
+    keepSlideInHash(slide.id);
   }, [slide.id]);
   const onHashChange = useEffectEvent((): void => {
-    const index = indexOfSlide(slides, window.location.hash.slice(1));
+    const index = indexOfSlide(slides, slideInHash());
     if (index !== null && index !== state.index) {
       move((from) => goToSlide(from, slides, index));
     }
