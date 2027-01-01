@@ -23,7 +23,7 @@ jobs:
     name: Todo comments
     permissions:
       contents: read
-    uses: hashintel/actions/.github/workflows/preflight-todo-comments.yml@b2e25f37b3219fc15bf5cf9ce21a04540d3944d5 # main
+    uses: hashintel/actions/.github/workflows/preflight-todo-comments.yml@389337ef7bc63feb86c865db43f56c7acba7d93e # main
 
   labeler:
     name: Labeler
@@ -44,4 +44,4 @@ jobs:
     name: PR title
     permissions:
       contents: read
-    uses: hashintel/actions/.github/workflows/preflight-pr-title.yml@b2e25f37b3219fc15bf5cf9ce21a04540d3944d5 # main
+    uses: hashintel/actions/.github/workflows/preflight-pr-title.yml@389337ef7bc63feb86c865db43f56c7acba7d93e # main
