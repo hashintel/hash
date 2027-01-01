@@ -12,6 +12,10 @@ The step also checks every reference without any data: its table exists, the col
 side exists, and the two columns have the same type. Whether the values find a row is checked by
 the run step, on collected data.
 
+The step also tries every selection of one node, and the selection of all: it builds the dlt
+source, without a request, and compares the lists that would be read with what the source file
+says.
+
 The step also compares the bytes. A source file records the digests of the three files it was
 generated from. While those files are the same, the generate step has to write the very same
 file again, byte for byte: if it does not, the generator has changed. When one of the three
@@ -35,7 +39,8 @@ from pathlib import Path
 import yaml
 from dlt.common.normalizers.naming.snake_case import NamingConvention
 
-from common import source_file
+from common import selection, source_file
+from common.connection import Connection
 from common.tables import PAGE, page_of
 from common.vendor import RefusedError, Vendor, merged, vendor_names
 
@@ -106,6 +111,47 @@ def structure_issues(spec: dict) -> list[str]:
             if labels.count(label) > 1
         ]
     return issues
+
+
+def selection_issues(source_path: Path, spec: dict) -> tuple[list[str], int]:
+    """Return where a fetcher does not follow a selection, and how many selections were tried.
+
+    Every node of the source file's tree is selected by itself, and then all together. For each
+    selection a dlt source is built, without a request, and the lists it would read and the
+    tables it would store are compared with what the source file says. A selection of
+    something that cannot be stored must be refused.
+    """
+    try:
+        tree = selection.nodes(spec)
+    except selection.InvalidSelectionError as error:
+        return [str(error)], 0
+    fetcher = importlib.import_module(f"kinds.{spec['x-api']}.fetcher")
+    values = dict.fromkeys(source_file.path_values(spec), "value")
+    cases: list[tuple[str, ...] | None] = [(node.path,) for node in tree if node.stored]
+    cases.append(None)
+    issues = []
+    for select in cases:
+        expected = selection.plan(spec, select)
+        built = fetcher.source(source_path, Connection(values=values, select=select))
+        read = fetcher.reads(built)
+        stored = {resource.table_name for resource in built.selected_resources.values()}
+        label = "everything" if select is None else select[0]
+        if read != expected.lists:
+            issues.append(
+                f"selection `{label}` reads {sorted(read)}, the file says {sorted(expected.lists)}"
+            )
+        if stored != expected.tables:
+            issues.append(
+                f"selection `{label}` stores {sorted(stored)}, "
+                f"the file says {sorted(expected.tables)}"
+            )
+    for refused in ["no_such_table", *(node.path for node in tree if not node.stored)]:
+        try:
+            selection.plan(spec, (refused,))
+        except selection.InvalidSelectionError:
+            continue
+        issues.append(f"selection `{refused}` is not refused")
+    return issues, len(cases)
 
 
 REFUSED = "refusals.yaml"
@@ -238,6 +284,8 @@ def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
     issues = reference_issues(spec) + structure_issues(spec)
     if source_path.name != f"source.v{spec['x-version']}.yaml":
         issues.append(f"{source_path.name} declares x-version {spec['x-version']}")
+    of_selection, selections = selection_issues(source_path, spec)
+    issues += of_selection
     bytes_summary = refusals_summary = ""
     if not arguments.live:
         issues += inventory_issues(vendor)
@@ -264,7 +312,7 @@ def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
     print(
         f"{name}: {columns} columns of {len(tables)} tables against {against}: "
         f"{len(breaking)} breaking and {len(additive)} additive differences, "
-        f"{bytes_summary}{refusals_summary}{len(issues)} issues"
+        f"{bytes_summary}{selections} selections, {refusals_summary}{len(issues)} issues"
     )
     for description in breaking:
         print(f"  breaking  {description}")

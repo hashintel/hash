@@ -1,0 +1,13 @@
+case: A request that the API answers with "too many requests" is sent again, and fails the collection when every attempt got that answer.
+
+clock: 1797264162
+select: [genres]
+
+# The answers of this vendor are written by hand: it has no API to record them from. The list
+# of genres is answered with the status 403 and the text that `throttled` names in
+# `vendor.yaml`. A kept answer is served every time its request is sent, so each of the 5
+# attempts that dlt makes gets it, and the last one fails the collection.
+expect:
+  fails: 403 Client Error
+  requests:
+    /genres: 5

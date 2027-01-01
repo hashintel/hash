@@ -33,8 +33,12 @@ class Indented(yaml.SafeDumper):
 def auth_with(auth: Mapping[str, str], secret: str) -> dict[str, str]:
     """Return the auth setting `auth` with a tenant's `secret` in it.
 
-    A source file holds the `auth` setting of dlt's REST source without its secret.
+    A source file holds the `auth` setting of dlt's REST source without its secret. Raises
+    `ValueError` for a setting that sends the secret in the address of a request: messages of
+    failures and recorded answers hold the address.
     """
+    if auth.get("location") in {"query", "param"}:
+        raise ValueError("a key cannot be sent in the address of a request, only in a header")
     return {**auth, SECRET_FIELD[auth["type"]]: secret}
 
 
