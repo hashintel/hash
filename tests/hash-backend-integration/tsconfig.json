@@ -5,10 +5,5 @@
     "module": "ESNext",
     "moduleResolution": "Bundler"
   },
-  "include": [
-    "./src/",
-    "codegen.config.ts",
-    "vitest.config.ts",
-    "vitest.snapshot.config.ts"
-  ]
+  "include": ["./src/", "codegen.config.ts", "vitest.config.ts"]
 }

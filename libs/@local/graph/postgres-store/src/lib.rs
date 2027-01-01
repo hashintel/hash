@@ -27,7 +27,6 @@ use std::path::{Path, PathBuf};
 
 pub mod ontology;
 pub mod permissions;
-pub mod snapshot;
 pub mod store;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

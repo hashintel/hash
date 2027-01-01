@@ -541,17 +541,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "async-scoped"
-version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4042078ea593edffc452eef14e99fdb2b120caa4ad9618bcdeabc4a023b98740"
-dependencies = [
- "futures",
- "pin-project",
- "tokio",
-]
-
-[[package]]
 name = "async-stream"
 version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6647,7 +6636,6 @@ dependencies = [
 name = "hash-graph-postgres-store"
 version = "0.0.0"
 dependencies = [
- "async-scoped",
  "bon",
  "bytes",
  "clap",
@@ -6683,7 +6671,6 @@ dependencies = [
  "refinery",
  "regex",
  "rustls",
- "semver",
  "serde",
  "serde_json",
  "time",

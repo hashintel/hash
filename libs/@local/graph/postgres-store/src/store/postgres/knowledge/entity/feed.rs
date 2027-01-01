@@ -29,13 +29,12 @@
 //! [`Deleted`](EntityEvent::Deleted) event for the target arrive in the same read. Each call
 //! returns every entity in every web.
 //!
-//! The feed reads watermark-filtered current state rather than an event log, and two writers
-//! violate what that state can promise. Erase removes an entity's rows from every table the
-//! feed reads, including a purge tombstone not yet delivered, so a deletion can vanish before
-//! any call returns it. Snapshot restore inserts rows bearing their historical times, which a
-//! watermark already past them never revisits. A derived view therefore needs periodic full
-//! reconciliation against the store, at a cadence that bounds how long the view can stay wrong,
-//! and a deployment that runs erase or restore while consumers poll is choosing that bound.
+//! The feed reads watermark-filtered current state rather than an event log, and erase violates
+//! what that state can promise. Erase removes an entity's rows from every table the feed reads,
+//! including a purge tombstone not yet delivered, so a deletion can vanish before any call returns
+//! it. A derived view therefore needs periodic full reconciliation against the store, at a cadence
+//! that bounds how long the view can stay wrong, and a deployment that runs erase while consumers
+//! poll is choosing that bound.
 
 use core::{
     pin::Pin,

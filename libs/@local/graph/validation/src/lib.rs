@@ -389,12 +389,9 @@ mod tests {
         )
         .expect("failed to create property with metadata");
 
-        EntityPreprocessor {
-            components,
-            convert_values: true,
-        }
-        .visit_object(&closed_multi_entity_type, &mut properties, &provider)
-        .await?;
+        EntityPreprocessor { components }
+            .visit_object(&closed_multi_entity_type, &mut properties, &provider)
+            .await?;
 
         Ok(properties)
     }
@@ -408,10 +405,7 @@ mod tests {
         components: ValidateEntityComponents,
     ) -> Result<PropertyWithMetadata, PropertyValidationReport> {
         validate_property_with(
-            EntityPreprocessor {
-                components,
-                convert_values: true,
-            },
+            EntityPreprocessor { components },
             [],
             property,
             metadata,
@@ -495,12 +489,9 @@ mod tests {
             canonical: HashMap::default(),
         };
 
-        EntityPreprocessor {
-            components,
-            convert_values: true,
-        }
-        .visit_value(&data_type_ref, &mut value, &mut metadata, &provider)
-        .await?;
+        EntityPreprocessor { components }
+            .visit_value(&data_type_ref, &mut value, &mut metadata, &provider)
+            .await?;
         Ok(PropertyValueWithMetadata { value, metadata })
     }
 }
