@@ -1,8 +1,23 @@
 /**
  * @layerRoot core.layout
- * @role Computes node positions, dimensions and canvas geometry for a net, so neither auto-layout nor viewport math requires the canvas
+ * @role Computes node positions, dimensions, canvas geometry and the routing of arcs for a net, so neither auto-layout, viewport math nor arc routing requires the canvas
  */
 
+export {
+  type ArcCurve,
+  arcEndAt,
+  arcLastStretch,
+  type ArcLine,
+  type ArcPlacements,
+  type ArcRoutingSettings,
+  arcRoutingSettings,
+  arcTipGap,
+  getArcLine,
+  placeArcEnds,
+  type PlacedArc,
+  type PlacedArcEnd,
+  type RoutedArc,
+} from "./arc-routing";
 export {
   calculateGraphLayout,
   type LayoutDimensions,
@@ -21,7 +36,15 @@ export {
 export {
   getBoundsOfCenteredBoxes,
   getMinZoomForBounds,
+  type Point,
   type Rect,
   type Size,
   ZOOM_PADDING,
 } from "./geometry";
+export {
+  type ArcEnd,
+  type FixedEndpoint,
+  getOutlineAttachment,
+  type OutlineNode,
+  sameEnd,
+} from "./outline";

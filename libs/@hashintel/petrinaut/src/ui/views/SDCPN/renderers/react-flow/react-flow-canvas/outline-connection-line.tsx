@@ -1,21 +1,22 @@
-import { useId } from "react";
-
-import { useArcLayerInput } from "./arc-layer-context";
-import { joinedPairs } from "./shared/joined-pairs";
+import { ARC_STROKE_WIDTH, arcHeadPath } from "./arc-head";
 import {
   curvePath,
   fixedEndpoint,
-  getOutlineArcCurve,
+  getArcPreviewLine,
   getOutlineNode,
 } from "./shared/outline-arcs";
 
 import type { NodeType } from "./react-flow-types";
 import type { ConnectionLineComponent } from "@xyflow/react";
 
+const previewColor = "var(--colors-blue-s80)";
+
 /**
- * The arc being drawn, along the path it will take once created: from the
- * source node's outline, or the port it was dragged from, to the pointer, and
- * to the target's outline or port once the target is valid.
+ * The arc being drawn: from the source node's outline, or the port it was
+ * dragged from, to the pointer, and to the target's outline or port once the
+ * target is valid. Its head is the head the arc will have. Its ends aim at
+ * the centres of its nodes, and the arc takes its point among the arcs of
+ * each node once it is created.
  */
 export const OutlineConnectionLine: ConnectionLineComponent<NodeType> = ({
   fromNode,
@@ -29,52 +30,27 @@ export const OutlineConnectionLine: ConnectionLineComponent<NodeType> = ({
   connectionStatus,
   connectionLineStyle,
 }) => {
-  const markerId = useId();
-  // The lane of an arc that has a line running the other way: an arc or a
-  // fusion link. React Flow mounts this only while a connection is drawn.
-  const { scene } = useArcLayerInput();
-  const hasReverseArc =
-    toNode !== null &&
-    joinedPairs([...scene.arcs, ...scene.fusions])(toNode.id, fromNode.id);
   const sourceOutline = getOutlineNode(fromNode.data);
   const snapped = connectionStatus === "valid" && toNode !== null;
   const targetOutline = snapped ? getOutlineNode(toNode.data) : null;
-  const path = curvePath(
-    getOutlineArcCurve(
-      sourceOutline ?? fixedEndpoint(fromX, fromY, fromPosition),
-      targetOutline ??
-        fixedEndpoint(toX, toY, snapped ? toPosition : undefined),
-      snapped && hasReverseArc,
-    ),
+  const { curve, tip, arrival } = getArcPreviewLine(
+    sourceOutline ?? fixedEndpoint(fromX, fromY, fromPosition),
+    targetOutline ?? fixedEndpoint(toX, toY, snapped ? toPosition : undefined),
   );
   return (
     <>
-      <defs>
-        <marker
-          id={markerId}
-          viewBox="0 0 10 10"
-          markerWidth="10"
-          markerHeight="10"
-          refX="10"
-          refY="5"
-          orient="auto"
-          markerUnits="userSpaceOnUse"
-        >
-          <path d="M 0,0 L 10,5 L 0,10 Z" fill="var(--colors-blue-s80)" />
-        </marker>
-      </defs>
       <path
         className="react-flow__connection-path"
-        d={path}
+        d={curvePath(curve)}
         fill="none"
         strokeDasharray={connectionStatus === "valid" ? undefined : "5 4"}
-        markerEnd={`url(#${markerId})`}
         style={{
-          stroke: "var(--colors-blue-s80)",
-          strokeWidth: 2,
+          stroke: previewColor,
+          strokeWidth: ARC_STROKE_WIDTH,
           ...connectionLineStyle,
         }}
       />
+      <path d={arcHeadPath(tip, arrival)} fill={previewColor} />
     </>
   );
 };

@@ -1,7 +1,10 @@
-import { getOutlineAttachment } from "../../shared/outline-arcs";
+import {
+  getOutlineAttachment,
+  type Rect,
+  type Size,
+} from "@hashintel/petrinaut-core";
 
 import type { FloatingResizeDirection } from "../../../../../../shared/floating-resize-handles";
-import type { Rect, Size } from "@hashintel/petrinaut-core";
 import type { XYPosition } from "@xyflow/react";
 
 /** Position and size are in pixels relative to the Canvas container. */

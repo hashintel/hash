@@ -1,6 +1,6 @@
-/** @vitest-environment jsdom */
 import { render } from "@testing-library/react";
 import { expect, it } from "vitest";
+/** @vitest-environment jsdom */
 
 import { arcBase, nodes } from "../scene.test-helpers";
 import { ArcRunStrokes } from "./arc-run-strokes";

@@ -93,7 +93,7 @@ const ArcItemComponent: React.FC<ArcItemProps> = ({
   >
     <path
       className="react-flow__edge-interaction"
-      d={shape.paths.curve}
+      d={shape.paths.line}
       fill="none"
       // A paint for a stroke that is never seen. WebKit tests a press
       // against the box of a path first, and counts the width of the stroke
