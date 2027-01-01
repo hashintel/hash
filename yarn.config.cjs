@@ -68,6 +68,19 @@ const catalog = JSON.parse(
 const isNamedCatalogRange = (range) => /^catalog:./.test(range);
 
 /**
+ * The one dependency allowed a version the rest of the project does not
+ * share: `@apps/hash-agent` runs its own Pi Durable runtime, which needs the
+ * `@earendil-works/pi-ai` release it was built against, while every other
+ * workspace stays on the patched release the root resolutions pin.
+ *
+ * @param {Dependency} dependency
+ */
+const isHashAgentPiAi = (dependency) =>
+  dependency.workspace.ident === "@apps/hash-agent" &&
+  dependency.ident === "@earendil-works/pi-ai" &&
+  dependency.range === "1.10.0";
+
+/**
  * Whether to ignore a dependency for consistency checks (version alignment).
  * Skips peerDependencies entirely (they may legitimately differ), and
  * dependencies on a named catalog.
@@ -77,6 +90,7 @@ const isNamedCatalogRange = (range) => /^catalog:./.test(range);
 const shouldIgnoreDependencyForConsistency = (dependency) =>
   ignoredDependencies.includes(dependency.ident) ||
   ignoredWorkspaces.includes(dependency.workspace.ident) ||
+  isHashAgentPiAi(dependency) ||
   (dependency.ident in catalog && dependency.range !== "catalog:") ||
   dependency.type === "peerDependencies";
 

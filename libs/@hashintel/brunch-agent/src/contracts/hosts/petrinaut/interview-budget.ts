@@ -14,7 +14,7 @@ export const interviewBudgetLevels = [
 ] as const;
 
 /** A question allowance, never a clock or evidence that the model is complete. */
-const interviewBudgetSchema = v.pipe(
+export const interviewBudgetSchema = v.pipe(
   v.strictObject({
     level: v.picklist(interviewBudgetLevels),
     questionCap: v.nullable(v.pipe(count, v.minValue(1))),

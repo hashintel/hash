@@ -165,9 +165,13 @@ export {
   petrinautUserMessageText,
   type SubmissionContext,
 } from "./contracts/hosts/petrinaut/contextual-user-message";
-export { type InterviewBudget } from "./contracts/hosts/petrinaut/interview-budget";
+export {
+  interviewBudgetSchema,
+  type InterviewBudget,
+} from "./contracts/hosts/petrinaut/interview-budget";
 export {
   type EditorSelection,
+  isSelectionItem,
   listedSelection,
   newestNonEmptySelection,
   parseSelection,
@@ -186,11 +190,13 @@ export {
   type MessageReference,
 } from "./contracts/hosts/petrinaut/references";
 export {
+  parseVersionLoad,
   petrinautSubmissionContext,
   readPetrinautSubmissionContext,
   type PetrinautSubmissionContext,
   type VersionLoad,
 } from "./contracts/hosts/petrinaut/submission-context";
+export { validatePetrinautWordSpellings } from "./contracts/hosts/petrinaut/words";
 export {
   noNetViewRefusalNaming,
   petrinautNoNetViewRefusal,

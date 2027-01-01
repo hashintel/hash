@@ -9,7 +9,7 @@ import { commentIdGrammar } from "./shared/references";
 
 import type { DeliveredMessage } from "@flue/sdk";
 
-const ledgerCommentSchema = v.strictObject({
+export const ledgerCommentSchema = v.strictObject({
   id: v.pipe(
     v.string(),
     v.regex(new RegExp(`^${commentIdGrammar}$`)),

@@ -1,0 +1,15 @@
+{
+  "extends": ["@tsconfig/bases/node22", "@local/tsconfig/policy.json"],
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "isolatedModules": true,
+    "lib": ["ESNext"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "noEmit": true,
+    "types": ["node"],
+    "verbatimModuleSyntax": true
+  },
+  "include": ["src", "test", "*.config.ts"]
+}

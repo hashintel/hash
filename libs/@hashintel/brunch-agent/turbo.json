@@ -9,6 +9,14 @@
       "dependsOn": ["^build"],
       "passThroughEnv": ["PORT"]
     },
+    // The sources import the package's root entry by name, which resolves to
+    // the declarations its own build emits.
+    "lint:tsc": {
+      "dependsOn": ["$TURBO_EXTENDS$", "build"]
+    },
+    "lint:eslint": {
+      "dependsOn": ["$TURBO_EXTENDS$", "build"]
+    },
     "test:unit": {
       "dependsOn": ["^build"]
     }

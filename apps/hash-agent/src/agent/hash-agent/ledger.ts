@@ -1,0 +1,444 @@
+/**
+ * The HASH agent's Ledger tools, over the conversation's native history: `ledger_commit` records one batch and
+ * `ledger_query` renders the committed Ledger. Pi's stored result of a `ledger_commit` call is the Ledger's only
+ * record: a non-error result whose details hold the validated input the call ran with and its typed receipt. Nothing
+ * else stores a Ledger, its fold or its map; each call folds again, over the shared history shape the Brunch library
+ * reads, rebuilt from the conversation's placed sends and those stored results.
+ */
+import {
+  type ConversationId,
+  defineTool,
+  type EntryId,
+  type EntryRecord,
+  type JsonObject,
+  type SubmissionRecord,
+  type TaskId,
+} from "@earendil-works/pi-durable";
+import { toJsonSchema } from "@valibot/to-json-schema";
+import * as v from "valibot";
+
+import {
+  brunchSignals,
+  brunchTools,
+  commitToolDescription,
+  compileToolDescription,
+  droppedAddressKinds,
+  droppedKindsNote,
+  foldCommits,
+  hashEvidencedDescription,
+  type LedgerAppend,
+  ledgerAppendOutputSchema,
+  ledgerAppendSchemaWith,
+  type LedgerComment,
+  ledgerCommentsMessage,
+  type LedgerHistory,
+  type LedgerHistoryMessage,
+  originSchemaWith,
+  prepareAppend,
+  projectLedger,
+  renderLedgerMarkdown,
+  safeParseLedgerAppend,
+} from "@hashintel/brunch-agent";
+
+import {
+  type ConversationSnapshot,
+  conversationSnapshotReaderOf,
+} from "../../shared/conversation-reads.ts";
+import {
+  submitRequestId,
+  userInputEntryKind,
+} from "../../shared/send-identity.ts";
+import {
+  readCommitDetails,
+  recordedCommitMessageOf,
+  toolCallBlockOf,
+  toolCallIdOf,
+  visibleReplyOf,
+} from "../../shared/stored-transcript.ts";
+import { isWellFormedText } from "../../shared/well-formed-text.ts";
+
+import type { JsonValue } from "@earendil-works/chord/json";
+
+/** HASH's Ledger batch schema: Brunch's, with origin's `evidenced` covering the records the agent reads from HASH. */
+const hashLedgerAppendSchema = ledgerAppendSchemaWith({
+  origin: originSchemaWith({ evidencedDescription: hashEvidencedDescription }),
+});
+
+/** What the Ledger is folded from, in entry order. */
+export type LedgerFacts = {
+  readonly users: readonly {
+    readonly entryId: EntryId;
+    readonly submissionId: number;
+    readonly text: string;
+    readonly comments?: readonly LedgerComment[];
+  }[];
+  readonly results: readonly {
+    readonly taskId: TaskId;
+    readonly assistantId: EntryId;
+    readonly input: JsonObject;
+    readonly output: JsonObject;
+  }[];
+};
+
+/** The reads the facts take from one fixed-query `ConversationSnapshot`. */
+export type LedgerSnapshotReads = Pick<
+  ConversationSnapshot,
+  "inputSubmissions" | "ledgerEntries"
+>;
+
+const isObject = (value: unknown): value is JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const ledgerFactsFrom = (
+  entries: readonly {
+    readonly entry: EntryRecord;
+    readonly assistantId?: EntryId;
+  }[],
+  submissions: readonly SubmissionRecord[],
+): LedgerFacts => {
+  const submissionByEntry = new Map<EntryId, SubmissionRecord>();
+  for (const submission of submissions) {
+    if (submission.entry !== undefined) {
+      submissionByEntry.set(submission.entry, submission);
+    }
+  }
+  const users: LedgerFacts["users"][number][] = [];
+  const results: LedgerFacts["results"][number][] = [];
+  for (const { entry, assistantId } of entries) {
+    if (entry.kind === userInputEntryKind) {
+      const where = `User entry ${entry.id}`;
+      const key = isObject(entry.data)
+        ? entry.data.clientDeliveryKey
+        : undefined;
+      const message: unknown = entry.model?.[0];
+      if (
+        typeof key !== "string" ||
+        !isObject(message) ||
+        typeof message.content !== "string"
+      ) {
+        throw new Error(`${where} holds no send.`);
+      }
+      const submission = submissionByEntry.get(entry.id);
+      if (
+        submission === undefined ||
+        submission.requestId !== submitRequestId(key)
+      ) {
+        throw new Error(`${where} is no submission's placed send.`);
+      }
+      const comments =
+        isObject(entry.data) && Array.isArray(entry.data.comments)
+          ? (entry.data.comments as unknown as readonly LedgerComment[])
+          : undefined;
+      users.push({
+        entryId: entry.id,
+        submissionId: submission.id,
+        text: message.content,
+        ...(comments === undefined ? {} : { comments }),
+      });
+    } else {
+      const message = recordedCommitMessageOf(entry);
+      if (
+        message !== undefined &&
+        entry.byTaskId !== undefined &&
+        assistantId !== undefined
+      ) {
+        results.push({
+          taskId: entry.byTaskId,
+          assistantId,
+          ...readCommitDetails(message.details, `Ledger result ${entry.id}`),
+        });
+      }
+    }
+  }
+  return { users, results };
+};
+
+/**
+ * The Ledger's facts as `reads` holds them for `conversationId`, in two queries whatever its length: every placed send
+ * joined to its native stored `submission.entry`, and every non-error `ledger_commit` result with the ID of its issuing
+ * assistant entry.
+ */
+export const readLedgerFacts = async (
+  reads: LedgerSnapshotReads,
+  conversationId: ConversationId,
+): Promise<LedgerFacts> => {
+  const entries = await reads.ledgerEntries(conversationId);
+  const submissions = await reads.inputSubmissions(conversationId);
+  return ledgerFactsFrom(entries, submissions);
+};
+
+/**
+ * The shared history shape the Brunch library folds, from `facts`: a user message per placed send (`send:<submission>`,
+ * the public row's anchor), then one assistant message per issuing assistant entry holding its recorded results in call
+ * order, the call running now (`own`) last as still running.
+ */
+export const ledgerHistoryOf = (
+  facts: LedgerFacts,
+  {
+    own,
+  }: {
+    readonly own?: {
+      readonly taskId: TaskId;
+      readonly assistantId: EntryId;
+      readonly input: JsonObject;
+    };
+  } = {},
+): LedgerHistory => {
+  const byAssistant = new Map<EntryId, { taskId: number; part: unknown }[]>();
+  const add = (assistantId: EntryId, taskId: number, part: unknown) => {
+    const parts = byAssistant.get(assistantId);
+    if (parts === undefined) {
+      byAssistant.set(assistantId, [{ taskId, part }]);
+    } else {
+      parts.push({ taskId, part });
+    }
+  };
+  for (const result of facts.results) {
+    if (result.taskId !== own?.taskId) {
+      add(result.assistantId, result.taskId, {
+        type: "dynamic-tool",
+        toolName: brunchTools.ledgerCommit,
+        toolCallId: toolCallIdOf(result.taskId),
+        state: "output-available",
+        input: result.input,
+        output: result.output,
+      });
+    }
+  }
+  if (own !== undefined) {
+    add(own.assistantId, own.taskId, {
+      type: "dynamic-tool",
+      toolName: brunchTools.ledgerCommit,
+      toolCallId: toolCallIdOf(own.taskId),
+      state: "input-available",
+      input: own.input,
+    });
+  }
+  const messages: { entryId: EntryId; message: LedgerHistoryMessage }[] = [
+    ...facts.users.map(({ entryId, submissionId, text, comments }) => ({
+      entryId,
+      message:
+        comments === undefined
+          ? {
+              id: `send:${submissionId}`,
+              role: "user" as const,
+              parts: [{ type: "text", text }],
+            }
+          : {
+              id: `send:${submissionId}`,
+              role: "system" as const,
+              signal: { tagName: brunchSignals.ledgerComments },
+              parts: [
+                { type: "text", text: ledgerCommentsMessage(comments).body },
+              ],
+            },
+    })),
+    ...[...byAssistant].map(([entryId, parts]) => ({
+      entryId,
+      message: {
+        id: `assistant:${entryId}`,
+        role: "assistant" as const,
+        parts: parts
+          .toSorted((left, right) => left.taskId - right.taskId)
+          .map(({ part }) => part),
+      },
+    })),
+  ];
+  return {
+    messages: messages
+      .toSorted((left, right) => left.entryId - right.entryId)
+      .map(({ message }) => message),
+  };
+};
+
+/** Enforce well-formed non-NUL strings and max byte size on a plain tool's arguments. */
+export const preparePlainToolArguments = (args: unknown): JsonObject => {
+  assertWellFormedToolArguments(args);
+  assertToolArgumentsSize(args);
+  return args as JsonObject;
+};
+
+/** Maximum JSON-encoded UTF-8 bytes for normalized public tool arguments. */
+const maxToolArgumentsBytes = 65_536;
+
+/** Rejects normalized public tool arguments exceeding `maxToolArgumentsBytes` JSON-encoded UTF-8 bytes. */
+const assertToolArgumentsSize = (value: unknown): void => {
+  if (
+    value !== undefined &&
+    Buffer.byteLength(JSON.stringify(value), "utf8") > maxToolArgumentsBytes
+  ) {
+    throw new Error(
+      `Tool arguments exceed ${maxToolArgumentsBytes} JSON-encoded UTF-8 bytes.`,
+    );
+  }
+};
+
+/** Rejects raw tool arguments with NUL or unpaired-surrogate strings or field names. */
+const assertWellFormedToolArguments = (
+  value: unknown,
+  path: readonly string[] = [],
+): void => {
+  if (typeof value === "string") {
+    if (!isWellFormedText(value)) {
+      const at = path.length === 0 ? "" : ` at ${path.join(".")}`;
+      throw new Error(`Expected well-formed text without NUL${at}.`);
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      assertWellFormedToolArguments(value[i], [...path, String(i)]);
+    }
+    return;
+  }
+  if (typeof value === "object" && value !== null) {
+    for (const [key, entry] of Object.entries(value)) {
+      if (!isWellFormedText(key)) {
+        const at = path.length === 0 ? "" : ` at ${path.join(".")}`;
+        throw new Error(`Expected well-formed field name without NUL${at}.`);
+      }
+      assertWellFormedToolArguments(entry, [...path, key]);
+    }
+  }
+};
+
+/**
+ * A call's arguments as the Ledger takes them: well-formed string/key validation, shared legacy address-kind normalization
+ * and schema validation, and a single byte-size check on the normalized public arguments.
+ */
+export const prepareLedgerAppend = (args: unknown): LedgerAppend => {
+  assertWellFormedToolArguments(args);
+  const parsed = safeParseLedgerAppend(args, hashLedgerAppendSchema);
+  if (parsed.success) {
+    assertToolArgumentsSize(parsed.output);
+    return parsed.output;
+  }
+  throw new Error(
+    parsed.issues
+      .map(({ message, path }) =>
+        path === undefined || path.length === 0
+          ? message
+          : `${message} at ${path.map(({ key }) => String(key)).join(".")}`,
+      )
+      .join("; "),
+  );
+};
+
+/** The batch schema as the model is shown it. */
+const { $schema: _schema, ...ledgerCommitInputJsonSchema } = toJsonSchema(
+  hashLedgerAppendSchema,
+  { errorMode: "ignore" },
+);
+
+const text = (value: string) => [{ type: "text" as const, text: value }];
+
+/**
+ * `ledger_commit`: records one batch, or refuses it, after every commit before it. Its result is the Ledger's record:
+ * details hold the input it ran with and its receipt, whose `commitId` is the call's public ID. Sequential, because
+ * its place among its batch's calls decides the IDs it assigns; replay-safe, because it only reads and its result is
+ * stored with it. It ends the round, when every call of the round does, if it recorded with `endTurn` and its exchange
+ * has replied.
+ */
+export const ledgerCommit = defineTool({
+  name: brunchTools.ledgerCommit,
+  description: commitToolDescription,
+  parameters: ledgerCommitInputJsonSchema as JsonObject,
+  callers: ["model"],
+  replay: "safe",
+  executionMode: "sequential",
+  prepareArguments: (args: unknown) =>
+    prepareLedgerAppend(args) as unknown as JsonObject,
+  execute: async (args: JsonObject, api, context) => {
+    const append = args as unknown as LedgerAppend;
+    const { facts, assistantId, exchange } = await conversationSnapshotReaderOf(
+      context,
+    ).readSnapshot(async (snapshot) => {
+      const task = (await snapshot.tasks([api.taskId])).get(api.taskId);
+      const input: unknown = task?.input;
+      if (
+        !isObject(input) ||
+        input.kind !== "model" ||
+        typeof input.assistant !== "number"
+      ) {
+        throw new Error(
+          `Ledger commit ${api.taskId} was not issued by the model.`,
+        );
+      }
+      const assistant = input.assistant as EntryId;
+      const facts = await readLedgerFacts(snapshot, api.conversationId);
+      const exchanges = await snapshot.exchangeAssistants(api.conversationId, [
+        assistant,
+      ]);
+      return {
+        facts,
+        assistantId: assistant,
+        exchange: exchanges.get(assistant) ?? [],
+      };
+    }, context);
+    const prepared = prepareAppend({
+      history: ledgerHistoryOf(facts, {
+        own: { taskId: api.taskId, assistantId, input: args },
+      }),
+      toolCallId: toolCallIdOf(api.taskId),
+      entries: append.entries,
+    });
+    const issuing = exchange.find(({ id }) => id === assistantId);
+    const dropped = droppedAddressKinds(
+      toolCallBlockOf(issuing, api.callId)?.arguments,
+    );
+    const output =
+      prepared.status === "recorded" && dropped > 0
+        ? {
+            ...prepared,
+            notes: [...(prepared.notes ?? []), droppedKindsNote(dropped)],
+          }
+        : prepared;
+    if (!v.is(ledgerAppendOutputSchema, output)) {
+      throw new Error(
+        "The commit's receipt does not match the receipt schema, so nothing was recorded.",
+      );
+    }
+    return {
+      output: text(JSON.stringify(output)),
+      details: { input: args, output: output as unknown as JsonValue },
+      control: {
+        terminate:
+          append.endTurn === true &&
+          output.status === "recorded" &&
+          exchange.some((entry) => visibleReplyOf(entry) !== undefined),
+      },
+    };
+  },
+});
+
+/** `ledger_query`: the committed Ledger, as it stands after every recorded commit before it, as its Markdown map. */
+export const ledgerQuery = defineTool({
+  name: brunchTools.ledgerQuery,
+  description: compileToolDescription,
+  parameters: {
+    type: "object",
+    properties: {},
+    additionalProperties: false,
+  } as const,
+  callers: ["model"],
+  replay: "safe",
+  executionMode: "sequential",
+  prepareArguments: preparePlainToolArguments,
+  execute: async (_args, api, context) => {
+    const facts = await conversationSnapshotReaderOf(context).readSnapshot(
+      (snapshot) => readLedgerFacts(snapshot, api.conversationId),
+      context,
+    );
+    const { state, revision, rejected } = foldCommits(ledgerHistoryOf(facts));
+    return {
+      output: text(
+        JSON.stringify({
+          revision,
+          rejected: [...rejected],
+          map: renderLedgerMarkdown(projectLedger(state)),
+        }),
+      ),
+      details: {},
+    };
+  },
+});

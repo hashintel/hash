@@ -7,12 +7,16 @@
 
 export {
   droppedAddressKinds,
+  droppedKindsNote,
   ledgerAppendSchemaWith,
   ledgerAppendSchema,
   readRecordedLedgerAppend,
+  safeParseLedgerAppend,
   type LedgerAppend,
+  type LedgerAppendIssue,
 } from "./ledger/append";
 export {
+  ledgerCommentSchema,
   ledgerCommentsMessage,
   ledgerCommentsVersionLoad,
   parseLedgerComments,

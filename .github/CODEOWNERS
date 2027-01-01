@@ -38,6 +38,7 @@
 
 # Brunch agent
 /apps/brunch-agent/ @hashintel/brunch
+/apps/hash-agent/ @hashintel/brunch
 /libs/@hashintel/brunch-agent/ @hashintel/brunch
 
 # Core backend logic
