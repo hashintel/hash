@@ -20,6 +20,6 @@ pub use self::{
         Failure, FinishedStage, Input, RunError, RunId, RunRecord, Stage, StartInput, complete,
         start,
     },
-    stage::{StageError, WorkError, collect, run_stage},
+    stage::{StageError, WorkError, capture, collect, run_stage},
     storage::{Integration, Storage, StorageError},
 };

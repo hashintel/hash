@@ -1,3 +1,4 @@
+mod capture;
 mod collect;
 pub(crate) mod command;
 #[cfg(test)]
@@ -9,7 +10,7 @@ use error_stack::Report;
 use object_store::UpdateVersion;
 use time::OffsetDateTime;
 
-pub use self::collect::collect;
+pub use self::{capture::capture, collect::collect};
 use crate::{
     run::{self, Failure, FinishedStage, RunError, RunId, RunRecord, Stage, current},
     storage::Storage,
@@ -39,6 +40,8 @@ pub enum WorkError {
     Storage,
     #[display("a local file could not be read or written")]
     LocalFile,
+    #[display("the lake could not be read or changed")]
+    Lake,
     #[display("the command could not be started")]
     Start,
     #[display("the command ended with {status}")]

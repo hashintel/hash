@@ -1,3 +1,4 @@
+use duckdb::Connection;
 use pretty_assertions::assert_eq;
 use type_system::{knowledge::entity::id::EntityUuid, principal::actor_group::WebId};
 use uuid::Uuid;
@@ -22,6 +23,7 @@ resources:
       due_date: { data_type: date }
       updated_at: { data_type: timestamp }
       extra: { data_type: json }
+      deleted: { data_type: bool, hard_delete: true }
   - name: issue_labels
     primary_key: [issue_id, label_id]
     columns:
@@ -30,8 +32,8 @@ resources:
   - name: issue_ids
 ";
 
-/// Opens the lake as [`Lake::open`] does, with `MinIO` on `port` in place of the environment.
-async fn open(port: u16, storage: &Storage) -> Lake {
+/// Starts `DuckDB` as [`Lake::open`] does, with `MinIO` on `port` in place of the environment.
+pub(crate) fn connected(port: u16) -> Connection {
     let connection = connect().expect("should start DuckDB");
     connection
         .execute_batch(&format!(
@@ -41,7 +43,11 @@ async fn open(port: u16, storage: &Storage) -> Lake {
              SET s3_secret_access_key = 'minioadmin';"
         ))
         .expect("should give DuckDB the access to MinIO");
-    let mut lake = Lake::open_with(connection, storage)
+    connection
+}
+
+async fn open(port: u16, storage: &Storage) -> Lake {
+    let mut lake = Lake::open_with(connected(port), storage)
         .await
         .expect("should open the lake");
     let source = SourceFile::parse(SOURCE).expect("should be a source file");
@@ -50,7 +56,7 @@ async fn open(port: u16, storage: &Storage) -> Lake {
     lake
 }
 
-fn integration(port: u16) -> Storage {
+pub(crate) fn integration(port: u16) -> Storage {
     let web = WebId::new(Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0001));
     let integration = Integration::new(web, "linear", EntityUuid::new(Uuid::now_v7()))
         .expect("should be an integration");
@@ -65,7 +71,7 @@ fn run(lake: &Lake, statements: &str) {
 }
 
 /// The first column of each row that `query` returns.
-fn read(lake: &Lake, query: &str) -> Vec<String> {
+pub(crate) fn read(lake: &Lake, query: &str) -> Vec<String> {
     lake.connection
         .prepare(query)
         .expect("should be a query")
@@ -85,8 +91,8 @@ async fn each_integration_keeps_its_own_lake() {
         run(
             lake,
             &format!(
-                "INSERT INTO lake.history.issues (id, title, _run, _operation)
-                 VALUES ('{title}', '{title}', {number}, 'create')"
+                "INSERT INTO lake.history.issues (id, title, _run, _index, _operation)
+                 VALUES ('{title}', '{title}', {number}, 0, 'create')"
             ),
         );
     };
@@ -131,6 +137,7 @@ async fn tables_and_their_latest_rows() {
             "updated_at TIMESTAMP WITH TIME ZONE",
             "extra JSON",
             "_run INTEGER required",
+            "_index INTEGER required",
             "_operation VARCHAR required",
             "_hash VARCHAR",
         ]
@@ -138,12 +145,14 @@ async fn tables_and_their_latest_rows() {
 
     run(
         &lake,
-        "INSERT INTO lake.history.issues (id, title, _run, _operation) VALUES
-             ('ABC-1', 'Old', 1, 'create'), ('ABC-2', 'Two', 1, 'create'),
-             ('ABC-1', 'New', 2, 'update'), ('ABC-2', NULL, 10, 'delete');
-         INSERT INTO lake.history.issue_labels (issue_id, label_id, _run, _operation) VALUES
-             ('ABC-1', 'bug', 1, 'create'), ('ABC-1', 'urgent', 1, 'create'),
-             ('ABC-1', 'bug', 2, 'delete');",
+        "INSERT INTO lake.history.issues (id, title, _run, _index, _operation) VALUES
+             ('ABC-1', 'Old', 1, 1, 'update'), ('ABC-1', 'Older', 1, 0, 'create'),
+             ('ABC-2', 'Two', 1, 0, 'create'),
+             ('ABC-1', 'New', 2, 0, 'update'), ('ABC-2', NULL, 10, 0, 'delete');
+         INSERT INTO lake.history.issue_labels
+             (issue_id, label_id, _run, _index, _operation) VALUES
+             ('ABC-1', 'bug', 1, 0, 'create'), ('ABC-1', 'urgent', 1, 0, 'create'),
+             ('ABC-1', 'bug', 1, 1, 'delete');",
     );
 
     assert_eq!(read(&lake, TITLES), ["New"]);
@@ -154,15 +163,15 @@ async fn tables_and_their_latest_rows() {
     assert_eq!(
         read(
             &lake,
-            "SELECT title FROM lake.history.issues WHERE _run = 1 ORDER BY id"
+            "SELECT title FROM lake.history.issues WHERE _run = 1 ORDER BY id, _index"
         ),
-        ["Old", "Two"]
+        ["Older", "Old", "Two"]
     );
 
     run(
         &lake,
-        "INSERT INTO lake.history.issues (id, title, _run, _operation)
-         VALUES ('ABC-2', 'Back', 11, 'create')",
+        "INSERT INTO lake.history.issues (id, title, _run, _index, _operation)
+         VALUES ('ABC-2', 'Back', 11, 0, 'create')",
     );
     assert_eq!(read(&lake, TITLES), ["New", "Back"]);
 }

@@ -80,6 +80,27 @@ Four rules for a stage follow from this:
 
 The reason must not hold a credential.
 
+## Capture
+
+`capture` reads the Parquet files that the run collected, `runs/{run}/collect/{table}/`, and adds a version to `history` for each change of a row. It is given the source file of the version that the run collected with.
+
+Each row is compared with the one that arrived before it with the same key, and the first one of a run with the version that the lake holds:
+
+| The row before it                              | Added as                                           |
+| ---------------------------------------------- | -------------------------------------------------- |
+| There is none, or it is a deletion             | `create`                                           |
+| Has another hash                               | `update`                                           |
+| Has the same hash                              | nothing                                            |
+| Any, and the vendor reports the row as deleted | `delete`, unless there is none or it is a deletion |
+
+- **Rows are told apart by the `primary_key` of the source file.**
+- **A run adds a version for every state of a row that it collected,** and `_index` numbers them from 0, per key and run. A row that changed once in a run has only the index 0. The order is the one in which the rows arrived: dlt names a file after the time of its load, and keeps the order of the rows within it. This holds as long as dlt writes one file per table and load, as it does without a limit on the size of a file and with one worker. An edit that the vendor did not return, such as one of two between two runs, is not in `history`.
+- **The hash covers the columns that are not empty,** each with its name, in the order of the names. A new column that is empty leaves the hash of a row as it was. A time is hashed as its count of microseconds, so the time zone of the connection does not change it. The same JSON with its keys in another order gives another hash.
+- **A vendor reports a deleted row with a column of its own,** which the source file marks with `hard_delete`. Capture reads that column from the files. It is not a column of the lake.
+- **All tables are written together, or none.** A table that has versions of the run is not captured again, so a capture that runs again adds nothing.
+
+A row that is missing from a list which was read in full gets no `delete`: nothing reports it.
+
 ## The lake
 
 > [!NOTE]
@@ -90,20 +111,21 @@ Each integration has a DuckLake of its own. For each table of the vendor's sourc
 - **`history.issues`, a table with every version of every row.** A change adds a row, and no row is updated or removed.
 - **`bronze.issues`, a view of the latest version of each row,** without the rows that were deleted.
 
-The table has the columns of the source file, and three more:
+The table has the columns of the source file, without the one that marks a row as deleted, and four more:
 
 | Column       | Holds                                                                         |
 | ------------ | ----------------------------------------------------------------------------- |
 | `_run`       | The number of the run that wrote the version                                  |
+| `_index`     | The place of the version among those of its row in the run, from 0            |
 | `_operation` | `create`, `update` or `delete`                                                |
 | `_hash`      | A hash of the row's values, to tell whether a row changed. `NULL` in a delete |
 
-The source file's `primary_key` tells rows apart. It can be one column, such as `id`, or several that count together, such as `issue_id` and `label_id`. A run writes at most one version of a row. DuckLake does not enforce keys, so whoever writes has to keep to that. The rows as they were after a run are the latest ones up to its number:
+The source file's `primary_key` tells rows apart. It can be one column, such as `id`, or several that count together, such as `issue_id` and `label_id`. Together with `_run` and `_index` it names one version. DuckLake does not enforce keys, so whoever writes has to keep to that. The rows as they were after a run are the latest ones up to its number:
 
 ```sql
 SELECT * FROM (
     SELECT * FROM history.issues WHERE _run <= 12
-    QUALIFY row_number() OVER (PARTITION BY id ORDER BY _run DESC) = 1
+    QUALIFY row_number() OVER (PARTITION BY id ORDER BY _run DESC, _index DESC) = 1
 ) WHERE _operation <> 'delete'
 ```
 

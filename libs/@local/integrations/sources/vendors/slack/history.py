@@ -37,6 +37,35 @@ READ_AGAIN = 30 * 24 * 60 * 60
 CLOCK_DIFFERENCE = 60
 
 
+# The kinds of block that hold no written text, and the kinds of object that hold a piece of it.
+WITHOUT_TEXT = {"image", "actions", "divider"}
+TEXT = {"mrkdwn", "plain_text"}
+
+
+def text_of(blocks: Json) -> str:
+    """Return the written text of a message's blocks, a line for each piece.
+
+    An app can post a message as blocks alone, and Slack then gives it an empty `text`. Pictures
+    and buttons are left out. The block of a typed message is not read: such a message has its
+    `text`.
+    """
+    lines: list[str] = []
+
+    def read(part: Json) -> None:
+        if isinstance(part, list):
+            for item in part:
+                read(item)
+        elif isinstance(part, dict) and part.get("type") not in WITHOUT_TEXT:
+            if part.get("type") in TEXT:
+                lines.append(str(part.get("text", "")).strip())
+            for key, value in part.items():
+                if key != "accessory":
+                    read(value)
+
+    read(blocks)
+    return "\n".join(line for line in lines if line)
+
+
 def refused(response: Response, *_arguments: object, **_options: object) -> None:
     """Fail when Slack refuses a request, which it says in an answer with the status 200."""
     response.raise_for_status()
@@ -88,6 +117,8 @@ def messages(client: Mapping[str, Json]) -> Callable[[dict[str, Json]], Iterator
             for row in found:
                 if row["ts"] not in times:
                     times.add(row["ts"])
+                    if not row.get("text"):
+                        row["text"] = text_of(row.get("blocks"))
                     yield row
         positions[channel["id"]] = began
 

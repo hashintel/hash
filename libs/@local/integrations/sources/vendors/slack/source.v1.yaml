@@ -3,7 +3,7 @@ name: slack
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:a459be9bf95b2d60fda171b421b31136434294c744d2197cb7297934a857ceca
+  vendor.yaml: sha256:030144dc462c4fa43aa98044871bac555394e868831b88df69722131b0fae04f
   description.json: sha256:9b618f9551578b84a1838a0269c1a2a6c1a4ef7749a3c06f0f5a0bdaee3c0e54
   inventory.json: sha256:f63b1b43a44e531853035db26500615ac5387575602674895750bf9e9048284a
 client:
@@ -323,9 +323,6 @@ resources:
       attachments:
         data_type: json
         x-origin: message.attachments
-      blocks:
-        data_type: json
-        x-origin: message.blocks
       bot_id:
         data_type: text
         x-origin: message.bot_id
@@ -374,21 +371,12 @@ resources:
       purpose:
         data_type: text
         x-origin: message.purpose
-      reactions:
-        data_type: json
-        x-origin: message.reactions
       reply_count:
         data_type: bigint
         x-origin: message.reply_count
-      reply_users:
-        data_type: json
-        x-origin: message.reply_users
       reply_users_count:
         data_type: bigint
         x-origin: message.reply_users_count
-      root:
-        data_type: json
-        x-origin: message.root
       subscribed:
         data_type: bool
         x-origin: message.subscribed

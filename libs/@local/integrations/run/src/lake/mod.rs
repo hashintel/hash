@@ -3,8 +3,9 @@
 
 mod source_file;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
+use alloc::collections::BTreeSet;
 use std::path::Path;
 
 use duckdb::Connection;
@@ -70,7 +71,7 @@ impl Lake {
     }
 
     /// Opens the lake with a `connection` that can reach the bucket of `storage`.
-    async fn open_with(
+    pub(crate) async fn open_with(
         connection: Connection,
         storage: &Storage,
     ) -> Result<Self, Report<LakeError>> {
@@ -99,7 +100,8 @@ impl Lake {
     /// Creates what the lake does not have yet for each table of `source`: the table in `history`
     /// that holds every version of its rows, and the view in `bronze` of the latest ones.
     ///
-    /// A table that exists is left as it is, also if its columns differ.
+    /// A table that exists is left as it is, also if its columns differ. The column that marks a
+    /// row as deleted is not a column of the lake: capture turns it into the operation.
     ///
     /// # Errors
     ///
@@ -111,6 +113,40 @@ impl Lake {
             .connection
             .transaction()
             .change_context(LakeError::Database)?;
+        transaction
+            .execute_batch(&statements)
+            .change_context(LakeError::Database)?;
+        transaction.commit().change_context(LakeError::Database)
+    }
+
+    /// Adds the rows in the files below `collected` that changed to `history`, as the versions of
+    /// the run with `number`. All tables are written, or none.
+    ///
+    /// `collected` is the address of a folder with a folder of Parquet files per table, as dlt
+    /// leaves it. A table without files is left as it is. Doing this again for the same run adds
+    /// nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LakeError::Database`] if a file cannot be read, lacks a column of `source` or
+    /// holds a value that does not fit its column.
+    pub(crate) fn capture(
+        &mut self,
+        source: &SourceFile,
+        collected: &str,
+        number: u32,
+    ) -> Result<(), Report<LakeError>> {
+        let transaction = self
+            .connection
+            .transaction()
+            .change_context(LakeError::Database)?;
+        let with_files =
+            tables_with_files(&transaction, collected).change_context(LakeError::Database)?;
+        let statements: String = source
+            .stored_tables()
+            .filter(|table| with_files.contains(&table.name))
+            .map(|table| capture_table(table, collected, number))
+            .collect();
         transaction
             .execute_batch(&statements)
             .change_context(LakeError::Database)?;
@@ -178,9 +214,8 @@ fn attach(connection: &Connection, catalog: &Path, uri: &str) -> Result<(), duck
 fn create_table(table: &Table) -> String {
     let name = quoted(&table.name, '"');
     let columns: Vec<_> = table
-        .columns
-        .iter()
-        .map(|(column, Column { data_type })| {
+        .kept()
+        .map(|(column, Column { data_type, .. })| {
             let required = if table.key().contains(column) {
                 " NOT NULL"
             } else {
@@ -199,17 +234,102 @@ fn create_table(table: &Table) -> String {
         "CREATE TABLE IF NOT EXISTS lake.history.{name} (
              {},
              _run INTEGER NOT NULL,
+             _index INTEGER NOT NULL,
              _operation VARCHAR NOT NULL,
              _hash VARCHAR
          );
          CREATE VIEW IF NOT EXISTS lake.bronze.{name} AS
              SELECT * EXCLUDE (_operation) FROM (
                  SELECT * FROM lake.history.{name}
-                 QUALIFY row_number() OVER (PARTITION BY {key} ORDER BY _run DESC) = 1
+                 QUALIFY row_number() OVER (PARTITION BY {key} ORDER BY _run DESC, _index DESC) = 1
              ) WHERE _operation <> 'delete';
         ",
         columns.join(", "),
     )
+}
+
+/// The names of the tables that have a folder with Parquet files below `collected`.
+fn tables_with_files(
+    connection: &Connection,
+    collected: &str,
+) -> Result<BTreeSet<String>, duckdb::Error> {
+    connection
+        .prepare("SELECT DISTINCT parse_path(file)[-2] FROM glob(?)")?
+        .query_map([format!("{collected}/*/*.parquet")], |row| row.get(0))?
+        .collect()
+}
+
+/// The statement that adds the rows of `table` that changed, as the versions of run `number`.
+///
+/// 1. `incoming`: the rows of the run's files, or none if the lake has versions of the run already.
+/// 2. `hashed`: the hash of the columns that are not empty, each with its name, in the order of the
+///    names. A row that the vendor reports as deleted gets none.
+/// 3. `compared`: next to each row, the hash of the row with the same key that arrived before it.
+///    For the first one it is the hash of the version in the lake, which is empty if the key is not
+///    held or is held as deleted. dlt names a file after the time of its load.
+/// 4. The result: the rows with another hash than before, numbered from 0 per key in the order in
+///    which they arrived. A row without a hash is a `delete`, one without a hash before it a
+///    `create`, and any other an `update`.
+fn capture_table(table: &Table, collected: &str, number: u32) -> String {
+    let name = quoted(&table.name, '"');
+    let files = quoted(&format!("{collected}/{}/*.parquet", table.name), '\'');
+    let key = names(table.key());
+    let columns = names(table.kept().map(|(column, _)| column));
+    let typed = list(table.kept().map(|(column, Column { data_type, .. })| {
+        let column = quoted(column, '"');
+        format!("CAST({column} AS {}) AS {column}", data_type.sql())
+    }));
+    // Sorted by name, so that the hash does not depend on the order in which a source file lists
+    // its columns.
+    let mut sorted: Vec<_> = table.kept().collect();
+    sorted.sort_unstable_by_key(|&(column, _)| column);
+    let content = list(
+        sorted
+            .into_iter()
+            .map(|(column, Column { data_type, .. })| {
+                let value = data_type.hashed(&quoted(column, '"'));
+                format!("{} || {value}", quoted(&format!("{column}="), '\''))
+            }),
+    );
+    let deleted = table.deleted().map_or_else(
+        || "false".to_owned(),
+        |column| format!("coalesce({}, false)", quoted(column, '"')),
+    );
+    format!(
+        "INSERT INTO lake.history.{name} ({columns}, _run, _index, _operation, _hash)
+         WITH incoming AS (
+             SELECT {typed}, {deleted} AS _deleted, _file, file_row_number AS _row
+             FROM read_parquet({files}, filename = '_file', file_row_number = true)
+             WHERE NOT EXISTS (FROM lake.history.{name} WHERE _run = {number})
+         ), hashed AS (
+             SELECT *, CASE WHEN NOT _deleted THEN md5(concat_ws(chr(31), {content})) END AS _hash
+             FROM incoming
+         ), compared AS (
+             SELECT hashed.*, lag(hashed._hash, 1, held._hash) OVER (
+                 PARTITION BY {key} ORDER BY _file, _row
+             ) AS _previous
+             FROM hashed LEFT JOIN lake.bronze.{name} AS held USING ({key})
+         )
+         SELECT {columns}, {number},
+             row_number() OVER (PARTITION BY {key} ORDER BY _file, _row) - 1,
+             CASE WHEN _hash IS NULL THEN 'delete'
+                  WHEN _previous IS NULL THEN 'create'
+                  ELSE 'update' END,
+             _hash
+         FROM compared
+         WHERE _hash IS DISTINCT FROM _previous;
+        "
+    )
+}
+
+/// `columns` as SQL names with commas between them.
+fn names<'name>(columns: impl IntoIterator<Item = &'name String>) -> String {
+    list(columns.into_iter().map(|column| quoted(column, '"')))
+}
+
+/// `parts` with commas between them.
+fn list(parts: impl Iterator<Item = String>) -> String {
+    parts.collect::<Vec<_>>().join(", ")
 }
 
 /// `text` as an SQL string (`'`) or name (`"`).
