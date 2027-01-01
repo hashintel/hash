@@ -10,3 +10,5 @@ linear:
 gmail:
   secret_from: GMAIL_TOKEN
   values: { userId: me }
+notion:
+  secret_from: NOTION_TOKEN

@@ -1,0 +1,30 @@
+case: A page whose last edit is older than the cursor is not read, whether or not a collection has read it before.
+
+clock: 1797264162
+select: [pages, pages/blocks]
+
+# The last collection ended in the middle of 2026. Nothing in the state says which pages it
+# read.
+state:
+  fetched_pages:
+    incremental:
+      last_edited_time:
+        initial_value: "1970-01-01T00:00:00.000Z"
+        last_value: "2026-06-01T00:00:00.000Z"
+        unique_hashes: []
+
+# Four of the 6 pages were last edited before that, and none of them is read. This is what
+# happens to a page that is shared with the connection later: it keeps its old edit time.
+expect:
+  rows:
+    pages: 2
+  lacks:
+    pages:
+      - { id: 302689d2-84a6-8017-beb9-f53057ab87fd }
+      - { id: 239689d2-84a6-80f9-9d96-e9a00930b70c }
+      - { id: 237689d2-84a6-8027-839b-c682f153cbba }
+      - { id: 21f689d2-84a6-8021-8c6e-d29f757d408b }
+    blocks:
+      - { page_id: 302689d2-84a6-8017-beb9-f53057ab87fd }
+      - { page_id: 237689d2-84a6-8027-839b-c682f153cbba }
+      - { page_id: 21f689d2-84a6-8021-8c6e-d29f757d408b }

@@ -1,0 +1,128 @@
+case: The first collection reads every page that search lists, with its blocks at every depth.
+
+clock: 1797264162
+select: [pages, pages/blocks]
+
+# Search lists 6 pages, in 2 answers. Their blocks:
+#
+#   21f689d2-…-c1d5594fd2e8    2  a block that stands for a page of its own, and a paragraph
+#   1a8689d2-…-015331052e7f    0  Notion manages the page
+#   302689d2-…-f53057ab87fd  118  111 of the page in 2 answers, and 4 and 3 below two of them
+#   239689d2-…-e9a00930b70c    0  a page without blocks
+#   237689d2-…-c682f153cbba   10  2 of the page, 3 below a heading, and 1, 2 and 2 below those
+#   21f689d2-…-d29f757d408b    9  the page that the first one holds a block for
+#
+# A list of blocks is asked for once per page and once per block that has children: 6 pages, of
+# which one takes 2 answers, and 2 and 4 blocks. Nothing is asked below the block that stands
+# for a page: its blocks are read once, as the blocks of that page.
+expect:
+  requests:
+    /v1/search: 2
+    /v1/blocks/21f689d2-84a6-801c-a30b-c1d5594fd2e8/children: 1
+    /v1/blocks/1a8689d2-84a6-8302-bf77-015331052e7f/children: 1
+    /v1/blocks/302689d2-84a6-8017-beb9-f53057ab87fd/children: 2
+    /v1/blocks/302689d2-84a6-8056-bc2c-f184d8c9a258/children: 1
+    /v1/blocks/302689d2-84a6-80e7-beca-db2f889dd3ac/children: 1
+    /v1/blocks/239689d2-84a6-80f9-9d96-e9a00930b70c/children: 1
+    /v1/blocks/237689d2-84a6-8027-839b-c682f153cbba/children: 1
+    /v1/blocks/237689d2-84a6-80ff-bc6a-cdd9c8557c15/children: 1
+    /v1/blocks/237689d2-84a6-8087-9e1d-fc61372b9916/children: 1
+    /v1/blocks/237689d2-84a6-80ab-92cb-d473926e33d3/children: 1
+    /v1/blocks/237689d2-84a6-800d-bff7-d1ed40d83fba/children: 1
+    /v1/blocks/21f689d2-84a6-8021-8c6e-d29f757d408b/children: 1
+  rows:
+    pages: 6
+    blocks: 139
+  # The cursor is at the newest edit of a page. dlt also keeps where the collection started.
+  state:
+    fetched_pages:
+      incremental:
+        last_edited_time:
+          initial_value: "1970-01-01T00:00:00.000Z"
+          start_value: "1970-01-01T00:00:00.000Z"
+          last_value: "2026-12-10T15:47:00.000Z"
+  holds:
+    # The 10 blocks of the page 237689d2-…-c682f153cbba, each with its place: its position among
+    # the blocks of its parent, and its depth below the page. The first four also with the block
+    # before them among the blocks of their parent, and with their text in one piece: the first
+    # stands for a database and holds no text, the second is a heading and the other two are
+    # list items, each with one piece of text.
+    blocks:
+      - {
+          id: 237689d2-84a6-804f-9ff5-f42aa1a4f6fb,
+          position: 0,
+          depth: 1,
+          parent_block_id: null,
+          previous_block_id: null,
+          text: null,
+          page_id: 237689d2-84a6-8027-839b-c682f153cbba,
+        }
+      - {
+          id: 237689d2-84a6-80ff-bc6a-cdd9c8557c15,
+          position: 1,
+          depth: 1,
+          parent_block_id: null,
+          previous_block_id: 237689d2-84a6-804f-9ff5-f42aa1a4f6fb,
+          text: text,
+          page_id: 237689d2-84a6-8027-839b-c682f153cbba,
+        }
+      - {
+          id: 237689d2-84a6-8087-9e1d-fc61372b9916,
+          position: 0,
+          depth: 2,
+          parent_block_id: 237689d2-84a6-80ff-bc6a-cdd9c8557c15,
+          previous_block_id: null,
+          text: text,
+          page_id: 237689d2-84a6-8027-839b-c682f153cbba,
+        }
+      - {
+          id: 237689d2-84a6-80ab-92cb-d473926e33d3,
+          position: 1,
+          depth: 2,
+          parent_block_id: 237689d2-84a6-80ff-bc6a-cdd9c8557c15,
+          previous_block_id: 237689d2-84a6-8087-9e1d-fc61372b9916,
+          text: text,
+          page_id: 237689d2-84a6-8027-839b-c682f153cbba,
+        }
+      - {
+          id: 237689d2-84a6-800d-bff7-d1ed40d83fba,
+          position: 2,
+          depth: 2,
+          parent_block_id: 237689d2-84a6-80ff-bc6a-cdd9c8557c15,
+          page_id: 237689d2-84a6-8027-839b-c682f153cbba,
+        }
+      - {
+          id: 237689d2-84a6-80be-864d-ff039ad21cae,
+          position: 0,
+          depth: 3,
+          parent_block_id: 237689d2-84a6-8087-9e1d-fc61372b9916,
+          page_id: 237689d2-84a6-8027-839b-c682f153cbba,
+        }
+      - {
+          id: 237689d2-84a6-800d-a3b3-f095eab74523,
+          position: 0,
+          depth: 3,
+          parent_block_id: 237689d2-84a6-80ab-92cb-d473926e33d3,
+          page_id: 237689d2-84a6-8027-839b-c682f153cbba,
+        }
+      - {
+          id: 237689d2-84a6-80ae-9a2a-d75b0eec5561,
+          position: 1,
+          depth: 3,
+          parent_block_id: 237689d2-84a6-80ab-92cb-d473926e33d3,
+          page_id: 237689d2-84a6-8027-839b-c682f153cbba,
+        }
+      - {
+          id: 237689d2-84a6-80f2-98be-d47e9356762a,
+          position: 0,
+          depth: 3,
+          parent_block_id: 237689d2-84a6-800d-bff7-d1ed40d83fba,
+          page_id: 237689d2-84a6-8027-839b-c682f153cbba,
+        }
+      - {
+          id: 237689d2-84a6-8098-b78f-d16ff1e950d2,
+          position: 1,
+          depth: 3,
+          parent_block_id: 237689d2-84a6-800d-bff7-d1ed40d83fba,
+          page_id: 237689d2-84a6-8027-839b-c682f153cbba,
+        }
