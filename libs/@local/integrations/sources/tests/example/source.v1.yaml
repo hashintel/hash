@@ -3,7 +3,7 @@ name: example
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:bbf434680e3adbf0ab993492044eb472c778b9b0428f47f481a56be6c516f643
+  vendor.yaml: sha256:23d6ae469852038dfcbdb333979078f910679469b24ebf25b4795ce30417bfed
   description.json: sha256:416d16f0fe859497ddfae380c46a4a34aa8a80ab445c8a8a974d42920776fa10
   inventory.json: sha256:94d58477a1c5d1cc531c9b548c63eda188f24fce7dfe54bf3108ee5d809b5ea6
 client:
@@ -356,6 +356,35 @@ resources:
         columns:
           - branch_id
         referenced_table: branches
+        referenced_columns:
+          - id
+  - name: book_keywords
+    primary_key:
+      - book_id
+      - keyword
+    x-python: desk.keywords
+    x-parent-table: books
+    include_from_parent:
+      - id
+    columns:
+      book_id:
+        data_type: bigint
+        nullable: false
+        x-origin: book.id
+        x-parent: id
+      keyword:
+        data_type: text
+        nullable: false
+        x-python: true
+      position:
+        data_type: bigint
+        nullable: false
+        x-python: true
+    x-references:
+      - label: book
+        columns:
+          - book_id
+        referenced_table: books
         referenced_columns:
           - id
   - name: branch_authors

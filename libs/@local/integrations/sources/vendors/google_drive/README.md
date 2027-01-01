@@ -6,7 +6,7 @@ Every table with its columns, and a diagram of how the tables refer to each othe
 
 ## Tables
 
-This describes `source.v1.yaml`: 5 tables, 89 columns and 9 references.
+This describes `source.v1.yaml`: 5 tables, 91 columns and 11 references.
 
 | Table          | Read from                                              | Key                    | Refers to            |
 | -------------- | ------------------------------------------------------ | ---------------------- | -------------------- |
@@ -58,7 +58,8 @@ Users and access:
 Collecting:
 
 - **The link rows of a removed file stay,** in `file_parents` and `file_owners`. Only `files` gets a delete row.
-- **A file that is moved keeps the row of its old folder** in `file_parents`, and a former owner keeps the row in `file_owners`. The change log gives a file as it is now, and not what left it.
+- **A file that is moved keeps the row of its old folder** in `file_parents`, and a former owner keeps the row in `file_owners`. The change log gives a file as it is now, and not what left it. The columns `parent_id` and `owner_id` of `files` hold the current folder and owner only.
+- **`parent_id` can name a folder that has no row,** because the account does not see every folder.
 - **A delete row needs a row to delete.** Into a table that is still empty, the row that marks a deletion is written as a row itself.
 - **The files of shared drives are not read,** neither by the list nor by the change log. Both are read as the account's own: "My Drive" and "Shared with me".
 - **A later collection holds the entries of the change log in memory** until the log ends, each with its file. Of several entries for one file, the last one counts.

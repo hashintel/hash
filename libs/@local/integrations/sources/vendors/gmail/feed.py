@@ -1,4 +1,4 @@
-"""The messages of a mailbox that are new, changed or deleted since the last collection.
+"""The changed messages of a mailbox, and the people that the headers of a message name.
 
 Gmail keeps a list of the changes of a mailbox, its history, which is read from a position. The
 first collection reads the id of every message and remembers the position the mailbox was at.
@@ -6,11 +6,17 @@ Each later collection reads the history from the remembered position. Gmail keep
 for a limited time: when the position is older, it answers with 404, and every id is read again.
 The ids say which messages exist and not which are gone, so a collection that reads them again
 warns that what was deleted since the position stays.
+
+Gmail has no list of the people who write to each other. It gives the sender and the recipients
+of a message as the text of its headers, from which the last functions read the addresses.
 """
 
-from collections.abc import Iterator, Mapping
+import re
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from email.header import decode_header, make_header
+from email.utils import getaddresses
 from typing import Any
 
 import dlt
@@ -22,8 +28,12 @@ from dlt.sources.rest_api.config_setup import create_auth
 
 type Json = Any
 
+type RowsOf = Callable[[dict[str, Json]], Iterator[dict[str, Json]]]
+
 NOT_FOUND = 404
 PAGE = 500
+# What an address looks like. The parser also returns the pieces of a header that it cannot read.
+ADDRESS = re.compile(r"""[^\s@<>"(),:;]+@[\w.-]+""")
 
 
 @dataclass(frozen=True)
@@ -144,3 +154,70 @@ def changed_messages(
         state["position"] = position
 
     return messages
+
+
+def decoded(name: str) -> str:
+    """Return a name as a person reads it. One that cannot be decoded stays as it was sent."""
+    try:
+        return str(make_header(decode_header(name)))
+    except LookupError, ValueError:
+        return name
+
+
+def named_in(message: dict[str, Json], header: str) -> dict[str, str | None]:
+    """Return the addresses that a header of the message names, each with its name if it has one.
+
+    An address is written in lower case, so that one mailbox is one contact. What is no address
+    is left out, such as `undisclosed-recipients:;`.
+    """
+    found: dict[str, str | None] = {}
+    for held in message.get("payload", {}).get("headers", []):
+        if held["name"].lower() != header:
+            continue
+        # The strict parser gives nothing for a header with one address that it cannot read.
+        for name, address in getaddresses([held["value"]], strict=False):
+            if ADDRESS.fullmatch(address):
+                key = address.lower()
+                found[key] = found.get(key) or decoded(name) or None
+    return found
+
+
+def contacts(_client: Mapping[str, Json]) -> RowsOf:
+    """Return the function that yields everyone a message names whom no message before it named."""
+    seen: set[str] = set()
+
+    def of_message(message: dict[str, Json]) -> Iterator[dict[str, Json]]:
+        people: dict[str, str | None] = {}
+        for header in ("from", "to", "cc"):
+            for address, name in named_in(message, header).items():
+                people[address] = people.get(address) or name
+        for address, name in people.items():
+            if address not in seen:
+                seen.add(address)
+                yield {"address": address, "name": name}
+
+    return of_message
+
+
+def addresses_in(header: str) -> RowsOf:
+    """Return the function that yields a row for every address that a header of a message names."""
+
+    def of_message(message: dict[str, Json]) -> Iterator[dict[str, Json]]:
+        yield from ({"address": address} for address in named_in(message, header))
+
+    return of_message
+
+
+def senders(_client: Mapping[str, Json]) -> RowsOf:
+    """Return the function that yields who a message is from."""
+    return addresses_in("from")
+
+
+def recipients(_client: Mapping[str, Json]) -> RowsOf:
+    """Return the function that yields who a message is to."""
+    return addresses_in("to")
+
+
+def copied(_client: Mapping[str, Json]) -> RowsOf:
+    """Return the function that yields who a message is copied to."""
+    return addresses_in("cc")

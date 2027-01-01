@@ -222,6 +222,10 @@
   settings: { tables: { shelves: { parent: null, from_parent: null } } }
   message: "'parent' is a required property"
 
+- case: a Python function that yields rows without a type and without a parent
+  settings: { tables: { book_keywords: { parent: null, from_parent: null } } }
+  message: "'parent' is a required property"
+
 - case: deletes without a column to mark them
   settings: { changes: { delete_marker: null } }
   message: "loans: `deletes` needs `changes.delete_marker` to name a column"

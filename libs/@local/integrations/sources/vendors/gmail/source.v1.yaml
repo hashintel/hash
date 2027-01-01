@@ -3,7 +3,7 @@ name: gmail
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:f8b8198dd9f9a903995621e49cfc18233dddaef61ec46a2db8328a8a13fa9110
+  vendor.yaml: sha256:7290847eb5916dff270fc495969c7a81547d59922c932dc313a63783eb486764
   description.json: sha256:4eac690c5c7852da2ec81d163cdc60325795699295825c16f70d6f65e4be2893
   inventory.json: sha256:ad6d6f997bed51368b121cd09abf57d879fcf21c4c10ed7217919f665140dbd2
 client:
@@ -175,3 +175,108 @@ resources:
         referenced_columns:
           - id
     x-deletes: message_ids
+  - name: contacts
+    primary_key: address
+    x-python: feed.contacts
+    x-parent-table: messages
+    columns:
+      address:
+        data_type: text
+        nullable: false
+        x-python: true
+      name:
+        data_type: text
+        x-python: true
+  - name: message_senders
+    primary_key:
+      - message_id
+      - address
+    x-python: feed.senders
+    x-parent-table: messages
+    include_from_parent:
+      - id
+    columns:
+      message_id:
+        data_type: text
+        nullable: false
+        x-origin: Message.id
+        x-parent: id
+      address:
+        data_type: text
+        nullable: false
+        x-python: true
+    x-references:
+      - label: message
+        columns:
+          - message_id
+        referenced_table: messages
+        referenced_columns:
+          - id
+      - label: contact
+        columns:
+          - address
+        referenced_table: contacts
+        referenced_columns:
+          - address
+  - name: message_recipients
+    primary_key:
+      - message_id
+      - address
+    x-python: feed.recipients
+    x-parent-table: messages
+    include_from_parent:
+      - id
+    columns:
+      message_id:
+        data_type: text
+        nullable: false
+        x-origin: Message.id
+        x-parent: id
+      address:
+        data_type: text
+        nullable: false
+        x-python: true
+    x-references:
+      - label: message
+        columns:
+          - message_id
+        referenced_table: messages
+        referenced_columns:
+          - id
+      - label: contact
+        columns:
+          - address
+        referenced_table: contacts
+        referenced_columns:
+          - address
+  - name: message_copies
+    primary_key:
+      - message_id
+      - address
+    x-python: feed.copied
+    x-parent-table: messages
+    include_from_parent:
+      - id
+    columns:
+      message_id:
+        data_type: text
+        nullable: false
+        x-origin: Message.id
+        x-parent: id
+      address:
+        data_type: text
+        nullable: false
+        x-python: true
+    x-references:
+      - label: message
+        columns:
+          - message_id
+        referenced_table: messages
+        referenced_columns:
+          - id
+      - label: contact
+        columns:
+          - address
+        referenced_table: contacts
+        referenced_columns:
+          - address
