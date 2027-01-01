@@ -1,8 +1,10 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { useEditorActions } from "../../../../../react/state/editor-context";
+import { createObjectViewRegistry } from "../../../../object-views/object-view-registry";
+import { ObjectViewsContext } from "../../../../object-views/use-object-view";
 import { renderPlugins } from "../../../../plugins/plugins-test-harness";
 import { nextFrame } from "../../../../shared/readings.test-helpers";
 import { LeftSideBar } from "./panel";
@@ -17,6 +19,8 @@ vi.hoisted(() => {
   })) as unknown as typeof matchMedia;
 });
 
+// The editor saves which panels are open.
+beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 /** Closes and opens the sidebar of the editor it is rendered in, and opens its search. */
@@ -75,4 +79,35 @@ it("finds the text searched for and the collapsed groups again after it was clos
   expect(
     screen.getByPlaceholderText<HTMLInputElement>("Find anything…").value,
   ).toBe("stock");
+});
+
+it("shows no object of the net while the search hides its rows", () => {
+  const registry = createObjectViewRegistry();
+  const { instance } = renderPlugins(
+    [],
+    <ObjectViewsContext value={registry}>
+      <SidebarControls />
+      <LeftSideBar />
+    </ObjectViewsContext>,
+  );
+  act(() => {
+    instance.mutations.addParameter({
+      id: "rate",
+      name: "rate",
+      type: "real",
+      defaultValue: "1",
+    });
+  });
+  const parameter = {
+    type: "parameter",
+    id: instance.definition.get().parameters[0]?.id ?? "",
+  } as const;
+  const row = screen.getByRole("option", { name: /rate/u });
+  expect(registry.elementsOf(parameter)).toEqual([row]);
+
+  press("Search");
+  expect(registry.elementsOf(parameter)).toEqual([]);
+
+  press("Leave the search");
+  expect(registry.elementsOf(parameter)).toEqual([row]);
 });
