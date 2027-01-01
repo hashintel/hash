@@ -229,6 +229,10 @@ describe("plugin tours", () => {
         'Step 1 of the tour must have an array of "items", empty for a step about the whole net.',
       ],
       [
+        { title: "T", steps: [{ text: "a", items: [], gesture: "wave" }] },
+        'Step 1 of the tour must have a "gesture" that is one of point, surround, trace, or none.',
+      ],
+      [
         {
           title: "T",
           steps: [

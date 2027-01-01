@@ -1,5 +1,6 @@
 import { isUntypedParams } from "../window-params";
 
+import type { TourGesture } from "../../tour/tour-player";
 import type { SelectionItem } from "@hashintel/petrinaut-core";
 
 const itemTypes: Readonly<Record<SelectionItem["type"], true>> = {
@@ -14,6 +15,12 @@ const itemTypes: Readonly<Record<SelectionItem["type"], true>> = {
   metric: true,
   constraint: true,
   visualizer: true,
+};
+
+const gestures: Readonly<Record<TourGesture, true>> = {
+  point: true,
+  surround: true,
+  trace: true,
 };
 
 const itemProblem = (item: unknown): string | null => {
@@ -36,6 +43,12 @@ const stepProblem = (step: unknown): string | null => {
   }
   if (!Array.isArray(step.items)) {
     return 'must have an array of "items", empty for a step about the whole net';
+  }
+  if (
+    step.gesture !== undefined &&
+    (typeof step.gesture !== "string" || !Object.hasOwn(gestures, step.gesture))
+  ) {
+    return `must have a "gesture" that is one of ${Object.keys(gestures).join(", ")}, or none`;
   }
   for (const [index, item] of (step.items as unknown[]).entries()) {
     const problem = itemProblem(item);
