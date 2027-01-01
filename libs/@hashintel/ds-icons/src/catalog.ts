@@ -176,6 +176,13 @@ const categories = {
     "statusDuplicate",
     "statusTriage",
   ],
+  Priority: [
+    "priorityNone",
+    "priorityUrgent",
+    "priorityHigh",
+    "priorityMedium",
+    "priorityLow",
+  ],
   Nature: [
     "waterSplash",
     "cloudRain",
@@ -868,6 +875,11 @@ for (const group of [
 }
 
 const labels: Partial<Record<HashIconName, string>> = {
+  priorityNone: "No priority",
+  priorityUrgent: "Urgent priority",
+  priorityHigh: "High priority",
+  priorityMedium: "Medium priority",
+  priorityLow: "Low priority",
   ...mapStatusProgress((percent) =>
     percent === 0 ? "Status todo (0%)" : `Status progress ${percent}%`,
   ),

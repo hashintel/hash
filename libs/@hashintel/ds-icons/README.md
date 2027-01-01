@@ -205,6 +205,21 @@ Canceled and Can’t reproduce.
 | `StatusDuplicateIcon`        | `statusDuplicate` with `variant="filled"`   |
 | `StatusTriageIcon`           | `statusTriage` with `variant="filled"`      |
 
+### Priority
+
+Low, medium and high priority show one, two and three bars at full opacity.
+The remaining bars use 40% opacity. The urgent icon defaults to a filled
+square with a transparent exclamation mark. Give each standalone icon an
+accessible label.
+
+| Priority    | Component            | Artwork for `HashIcon` and `StaticHashIcon` |
+| ----------- | -------------------- | ------------------------------------------- |
+| No priority | `PriorityNoneIcon`   | `priorityNone` (three dashes)               |
+| Urgent      | `PriorityUrgentIcon` | `priorityUrgent` with `variant="filled"`    |
+| High        | `PriorityHighIcon`   | `priorityHigh`                              |
+| Medium      | `PriorityMediumIcon` | `priorityMedium`                            |
+| Low         | `PriorityLowIcon`    | `priorityLow`                               |
+
 ### Sort-by icons
 
 The Editing category includes these paired sort indicators. Each pair reverses

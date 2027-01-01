@@ -22,6 +22,7 @@ const symbolsWithCutouts: HashIconName[] = [
   "starOfLife",
   "statusDuplicate",
   "statusTriage",
+  "priorityUrgent",
   "hand",
 ];
 

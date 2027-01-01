@@ -19,6 +19,7 @@ import {
   useIconMotionAllowed,
 } from "./hash-icon/motion";
 import { ParameterGeometry } from "./hash-icon/parameter-geometry";
+import { priorityGeometry } from "./hash-icon/priority-geometry";
 import { SettingsGeometry } from "./hash-icon/settings-geometry";
 import { ShapesGeometry } from "./hash-icon/shapes-geometry";
 import { IconMotionLayer } from "./hash-icon/shared/icon-motion-layer";
@@ -94,6 +95,7 @@ const geometry = {
   ...libraryGeometry,
   ...keycapGeometry,
   ...statusGeometry,
+  ...priorityGeometry,
   mcpServer: <McpServerGeometry />,
   sidebar: null,
   menu: null,
@@ -1056,6 +1058,11 @@ export const StatusReadyToMergeIcon = StatusProgress85Icon;
 export const StatusBuildingIcon = createIcon("circleEllipsis", "filled");
 export const StatusDoneIcon = createIcon("circleCheck", "filled");
 export const StatusCanceledIcon = createIcon("circleClose", "filled");
+export const PriorityNoneIcon = createIcon("priorityNone");
+export const PriorityUrgentIcon = createIcon("priorityUrgent", "filled");
+export const PriorityHighIcon = createIcon("priorityHigh");
+export const PriorityMediumIcon = createIcon("priorityMedium");
+export const PriorityLowIcon = createIcon("priorityLow");
 export const TerminalIcon = createIcon("terminal");
 export const TestTubeIcon = createIcon("testTube");
 export const TestTubeCheckIcon = createIcon("testTubeCheck");
@@ -1830,6 +1837,11 @@ export const hashIconPack = {
   statusBuilding: StatusBuildingIcon,
   statusDone: StatusDoneIcon,
   statusCanceled: StatusCanceledIcon,
+  priorityNone: PriorityNoneIcon,
+  priorityUrgent: PriorityUrgentIcon,
+  priorityHigh: PriorityHighIcon,
+  priorityMedium: PriorityMediumIcon,
+  priorityLow: PriorityLowIcon,
   terminal: TerminalIcon,
   text: TextIcon,
   user: UserIcon,

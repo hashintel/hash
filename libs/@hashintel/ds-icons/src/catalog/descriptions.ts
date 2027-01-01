@@ -12,6 +12,11 @@ export const descriptions = {
   ),
   statusDuplicate: "Two parallel strokes mark a duplicate item.",
   statusTriage: "Opposing arrows mark an item awaiting triage.",
+  priorityNone: "Three dashes mark an item with no priority.",
+  priorityUrgent: "An exclamation mark in a square indicates an urgent item.",
+  priorityHigh: "Three ascending bars at full opacity indicate high priority.",
+  priorityMedium: "Two solid bars and one dimmed bar indicate medium priority.",
+  priorityLow: "One solid bar and two dimmed bars indicate low priority.",
   monitoringInstrument:
     "A screen, controls, and antenna represent a field monitoring instrument.",
   sensor:

@@ -14,6 +14,13 @@ export const relatedGroups = [
   ["statusNextUp", "statusProgress5"],
   ["statusProgress100", "circleCheck"],
   statusProgressSteps.map((percent) => `statusProgress${percent}` as const),
+  [
+    "priorityNone",
+    "priorityUrgent",
+    "priorityHigh",
+    "priorityMedium",
+    "priorityLow",
+  ],
   ["monitoringInstrument", "sensor", "router"],
   ["sensor", "signalStrength"],
   [
