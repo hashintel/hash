@@ -178,9 +178,12 @@ properties:
     additionalProperties: { $ref: "#/$defs/table" }
 
   skip:
-    description: Tables that are defined under `tables` and are not collected.
+    description: >-
+      Tables that are defined under `tables` and are not collected. A single column of a table
+      that is collected is named as `table.column`.
     type: array
     items: { type: string }
+    examples: [[publishers, members.email]]
 
   references:
     description: >-

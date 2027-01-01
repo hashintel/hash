@@ -229,6 +229,8 @@ components:
             type: object
             properties: { name: { type: string }, value: { type: string } }
         changed_at: { type: string, format: date-time }
+        # A value that is not to be stored.
+        door_code: { type: string }
     shelf:
       type: object
       required: [id, label]

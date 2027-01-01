@@ -208,9 +208,10 @@ def filled_from(table: dict) -> list[str]:
 def collected(settings: dict) -> dict[str, dict]:
     """Return the tables of `vendor.yaml` that it does not list under `skip`.
 
-    A table that is filled from a skipped table has to be skipped with it.
+    A table that is filled from a skipped table has to be skipped with it. A name such as
+    `members.email` there is a column, which `skip_columns` removes.
     """
-    skipped = set(settings.get("skip") or [])
+    skipped = {name for name in settings.get("skip") or [] if "." not in name}
     unknown = skipped - settings["tables"].keys()
     if unknown:
         raise RefusedError(f"`skip` names tables that `tables` does not define: {sorted(unknown)}")
@@ -249,6 +250,14 @@ def add_declared_references(settings: dict, tables: dict[str, dict]) -> int:
             key: value for key, value in declared.items() if key != "table"
         })
     return without_table
+
+
+def skip_columns(settings: dict, tables: dict[str, dict]) -> None:
+    """Remove the columns that `skip` names as `table.column`."""
+    for name in settings.get("skip") or []:
+        table, dot, column = name.partition(".")
+        if dot and tables.get(table, {}).get("columns", {}).pop(column, None) is None:
+            raise RefusedError(f"`skip` names {name}, which is not collected")
 
 
 def reference(label: str, column: str, table: str, referenced: str) -> dict:
@@ -546,6 +555,7 @@ def build(
             tables[name]["columns"][marker] = {"data_type": "bool", "hard_delete": True}
 
     without_table = add_declared_references(settings, tables)
+    skip_columns(settings, tables)
     resources = []
     for name in configured:
         table = tables[name]
