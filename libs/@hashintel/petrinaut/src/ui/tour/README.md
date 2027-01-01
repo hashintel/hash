@@ -61,7 +61,8 @@ id of another plugin. `plugins/plugin-tours.ts` builds it.
   unless the person has moved it since the last step. `use-tour-camera.test.tsx`
   holds this.
 - **So does the view.** The end of a tour goes back to the mode, view and open
-  visualizer it began in, unless the person has left the canvas, and to the net
+  visualizer it began in, unless the person has left the canvas, for another
+  view or for a visualizer, and to the net
   it found open, unless they have opened another since the last step. A tour
   that replaces another goes back to where the first one began.
 - **A step renders no node.** The camera subscribes to `running` outside React,
@@ -92,4 +93,5 @@ id of another plugin. `plugins/plugin-tours.ts` builds it.
   row in the entity list is highlighted, the camera stays, and the card is
   docked at the bottom.
 - The canvas is hidden or unmounted outside the canvas view. The tour keeps its
-  step meanwhile, and shows again with the canvas.
+  step meanwhile, and shows again with the canvas. One that ends meanwhile
+  leaves the net and the camera where they are.

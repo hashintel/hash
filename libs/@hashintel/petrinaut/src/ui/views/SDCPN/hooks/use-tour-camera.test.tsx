@@ -2,7 +2,14 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { motionValue } from "motion";
-import { type ReactNode, use, useState } from "react";
+import {
+  Activity,
+  createContext,
+  type ReactNode,
+  use,
+  useLayoutEffect,
+  useState,
+} from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ActiveNetContext } from "../../../../react/document/active-net-context";
@@ -16,7 +23,7 @@ import { useTourCamera } from "./use-tour-camera";
 
 import type { CanvasController, CanvasViewport } from "../canvas-renderer";
 import type { CanvasScene } from "../canvas-scene";
-import type { Rect } from "@hashintel/petrinaut-core";
+import type { Rect, Size } from "@hashintel/petrinaut-core";
 
 const node = (id: string, x: number) => ({
   id,
@@ -39,6 +46,8 @@ const stepAt = (...ids: string[]): TourStep => ({
 
 const origin: CanvasViewport = { x: 0, y: 0, zoom: 1 };
 
+const ContainerSize = createContext<Size>({ width: 0, height: 0 });
+
 const setup = ({
   bottomPanel = 0,
   rightPanel = 0,
@@ -55,8 +64,21 @@ const setup = ({
   const windows = createWindowFrames();
   const right = motionValue(rightPanel);
   const insets = () => ({ left: 200, right: right.get(), bottom: bottomPanel });
+  const page: {
+    resize: (size: Size) => void;
+    show: (isShown: boolean) => void;
+  } = { resize: () => {}, show: () => {} };
   const Editor = ({ children }: { children: ReactNode }) => {
     const [activeComponentId, setActiveComponentId] = useState(componentId);
+    const [containerSize, setContainerSize] = useState({
+      width: 1200,
+      height: 800,
+    });
+    const [isShown, setShown] = useState(true);
+    useLayoutEffect(() => {
+      page.resize = setContainerSize;
+      page.show = setShown;
+    }, []);
 
     return (
       <ActiveNetContext
@@ -67,7 +89,13 @@ const setup = ({
         }}
       >
         <WindowFramesContext value={windows}>
-          <TourPlayerContext value={tours}>{children}</TourPlayerContext>
+          <TourPlayerContext value={tours}>
+            <ContainerSize value={containerSize}>
+              <Activity mode={isShown ? "visible" : "hidden"}>
+                {children}
+              </Activity>
+            </ContainerSize>
+          </TourPlayerContext>
         </WindowFramesContext>
       </ActiveNetContext>
     );
@@ -78,7 +106,7 @@ const setup = ({
       controller,
       scene: activeComponentId === null ? scene : { ...scene, nodes: [] },
       canvas: () => null,
-      containerSize: { width: 1200, height: 800 },
+      containerSize: use(ContainerSize),
       insets,
       minZoom: 0.1,
     });
@@ -87,7 +115,7 @@ const setup = ({
   };
   const { result } = renderHook(useCamera, { wrapper: Editor });
 
-  return { controller, tours, windows, result, right };
+  return { controller, tours, windows, result, right, page };
 };
 
 /** The frame of a window at this place, as far as its box goes. */
@@ -242,6 +270,58 @@ describe("useTourCamera", () => {
     });
 
     expect(at()).toEqual(origin);
+  });
+
+  it("stays for the whole net when all of it shows", () => {
+    const { controller, tours } = setup();
+    const showsAll = { x: 220, y: 40, zoom: 0.3 };
+    controller.setViewport(showsAll);
+    tours.start({ title: "Tour", steps: [stepAt()] });
+
+    expect(controller.getRestViewport()).toEqual(showsAll);
+  });
+
+  it("goes back from a step whose objects showed where the person had moved it", () => {
+    const { controller, tours, at } = start(stepAt("far"), stepAt("near"));
+    controller.setViewport({ x: -50, y: 10, zoom: 1 });
+    tours.goTo(1);
+    expect(at()).toEqual({ x: -50, y: 10, zoom: 1 });
+    tours.end();
+
+    expect(at()).toEqual(origin);
+  });
+
+  it("keeps the objects in view when the editor gets smaller, and goes back all the same", () => {
+    const { controller, tours, page } = setup();
+    tours.start({ title: "Tour", steps: [stepAt("near")] });
+    expect(controller.getRestViewport()).toEqual(origin);
+
+    act(() => page.resize({ width: 700, height: 800 }));
+    // Out from under the viewport controls at the right edge.
+    expect(controller.getRestViewport().x).toBeLessThan(0);
+    tours.end();
+    expect(controller.getRestViewport()).toEqual(origin);
+  });
+
+  it("stays where the person moved it when the editor gets smaller", () => {
+    const { controller, tours, page } = setup();
+    tours.start({ title: "Tour", steps: [stepAt("near")] });
+    const moved = { x: 100, y: 10, zoom: 0.8 };
+    controller.setViewport(moved);
+
+    act(() => page.resize({ width: 700, height: 800 }));
+    expect(controller.getRestViewport()).toEqual(moved);
+  });
+
+  it("stays when the canvas shows again after a tour that ended while it was hidden", () => {
+    const { controller, tours, page } = setup();
+    tours.start({ title: "Tour", steps: [stepAt("far")] });
+    const at = controller.getRestViewport();
+
+    act(() => page.show(false));
+    tours.end();
+    act(() => page.show(true));
+    expect(controller.getRestViewport()).toEqual(at);
   });
 
   it("stays where the person moved it when the tour ends", () => {

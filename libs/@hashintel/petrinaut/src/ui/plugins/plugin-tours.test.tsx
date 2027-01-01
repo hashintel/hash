@@ -216,6 +216,38 @@ describe("plugin tours", () => {
     expect(isShown("edit definitions")).toBe(true);
   });
 
+  it("refuses a tour its types rule out, as a model can write one, and stays in the view it is in", () => {
+    renderTours();
+    act(() => seen.setGlobalMode?.("simulate"));
+
+    for (const [wrong, message] of [
+      [null, "The tour must be an object."],
+      [{ steps: [] }, 'The tour must have a string "title".'],
+      [{ title: "T" }, 'The tour must have an array of "steps".'],
+      [
+        { title: "T", steps: [{ text: "a" }] },
+        'Step 1 of the tour must have an array of "items", empty for a step about the whole net.',
+      ],
+      [
+        {
+          title: "T",
+          steps: [
+            { text: "a", items: [] },
+            { text: "b", items: [{ type: "place" }] },
+          ],
+        },
+        'Step 2 of the tour has a wrong item: item 1 must have a string "id".',
+      ],
+    ] as const) {
+      expect(start(guide(), wrong as unknown as Tour)).toEqual({
+        applied: false,
+        reason: { kind: "invalid", message },
+      });
+    }
+    expect(guide().running.get()).toBeNull();
+    expect(isShown("simulate canvas")).toBe(true);
+  });
+
   it("goes back from a tour that ends before the canvas has shown", () => {
     renderTours();
     act(() => seen.setGlobalMode?.("simulate"));
@@ -227,6 +259,25 @@ describe("plugin tours", () => {
       );
     });
     expect(isShown("simulate canvas")).toBe(true);
+  });
+
+  it("stays with a visualizer the person opened during the tour", () => {
+    const { instance } = renderTours();
+    act(() => {
+      instance.mutations.addNetVisualizer({ id: "map", name: "Map", code: "" });
+    });
+    const id = instance.definition.get().visualizers?.[0]?.id ?? "";
+    act(() => seen.setGlobalMode?.("simulate"));
+
+    const key = startedKey(guide());
+    act(() =>
+      seen.editor?.reveal({
+        kind: "selection",
+        item: { type: "visualizer", id },
+      }),
+    );
+    end(guide(), key);
+    expect(isShown(`edit ${id}`)).toBe(true);
   });
 
   it("closes the visualizer in the place of the canvas, and opens it again at the end", () => {
@@ -276,6 +327,29 @@ describe("plugin tours", () => {
     expect(guide().running.get()).toMatchObject({ key, mine: true });
     end(guide(), key);
     expect(isShown("No tour")).toBe(true);
+  });
+
+  it("goes by where the person is after a new instance of its document", () => {
+    const { instance, rerender } = renderTours();
+    act(() => seen.setGlobalMode?.("simulate"));
+    const readonly = () =>
+      rerender(
+        both,
+        <View />,
+        createPetrinaut({ document: instance.handle, readonly: true }),
+      );
+
+    const key = startedKey(guide());
+    readonly();
+    act(() => seen.editor?.navigate({ editView: "definitions" }));
+    end(guide(), key);
+    expect(isShown("edit definitions")).toBe(true);
+
+    act(() => seen.setGlobalMode?.("simulate"));
+    const next = startedKey(guide());
+    readonly();
+    end(guide(), next);
+    expect(screen.queryByText(/^simulate/u)).not.toBeNull();
   });
 
   it("ends a tour when another document opens", () => {

@@ -13,6 +13,7 @@ const partsOf = (name: string) =>
     parameters: [{ id: `${name}-parameter` }],
     componentInstances: [{ id: `${name}-instance` }],
     fusions: [{ id: `${name}-fusion` }],
+    visualizers: [{ id: `${name}-visualizer` }],
   }) as unknown as SDCPN;
 
 const definition: SDCPN = {
@@ -43,6 +44,7 @@ describe("netOfStep", () => {
     { type: "type", id: "desk-type" },
     { type: "differentialEquation", id: "desk-equation" },
     { type: "parameter", id: "desk-parameter" },
+    { type: "visualizer", id: "desk-visualizer" },
   ])("finds the component that holds a $type", (item) => {
     expect(net([step(item)])).toBe("desk");
   });

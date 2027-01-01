@@ -7,7 +7,7 @@ import {
 
 import type { RunningTour, TourStep } from "../../../../tour/tour-player";
 
-/** Whether `net` holds the object. A metric is in no net: it belongs to the document. */
+/** Whether `net` holds the object. A metric or a constraint is in no net: it belongs to the document. */
 const holds = (
   net: SDCPN | Component,
   { type, id }: SelectionItem,
@@ -38,9 +38,10 @@ const holds = (
       return isListed(net.differentialEquations);
     case "parameter":
       return isListed(net.parameters);
+    case "visualizer":
+      return isListed(net.visualizers);
     case "metric":
     case "constraint":
-    case "visualizer":
       return false;
   }
 };

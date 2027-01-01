@@ -8,6 +8,9 @@ import type { Rect } from "@hashintel/petrinaut-core";
 /** How much of the way to its place the card goes in a millisecond. */
 const speed = 0.014;
 
+/** The least height of the card, in pixels: its two rows, and a line of text. */
+const minCardHeight = 110;
+
 const boxIn = (origin: DOMRect, element: Element): Rect => {
   const { x, y, width, height } = element.getBoundingClientRect();
 
@@ -16,8 +19,9 @@ const boxIn = (origin: DOMRect, element: Element): Rect => {
 
 /**
  * Keeps the card beside the objects and the guide on them while the camera or
- * a person moves them, until the returned function is called. It writes to the
- * elements once per frame, so no component renders.
+ * a person moves them, until the returned function is called. The card is no
+ * higher than the area it keeps inside. It writes to the elements once per
+ * frame, so no component renders.
  */
 export const followObjects = ({
   layer,
@@ -50,12 +54,17 @@ export const followObjects = ({
 
   const draw = (now: number) => {
     const origin = layer.getBoundingClientRect();
+    const area = clearArea(origin);
+    card.style.setProperty(
+      "max-height",
+      `${Math.max(minCardHeight, area.bottom - area.top)}px`,
+    );
     const boxes = objects().map((element) => boxIn(origin, element));
     const size = { width: card.offsetWidth, height: card.offsetHeight };
     const place = placeCard(
       boxAround(boxes),
       size,
-      clearArea(origin),
+      area,
       at?.side,
     );
     const from = at ?? place;

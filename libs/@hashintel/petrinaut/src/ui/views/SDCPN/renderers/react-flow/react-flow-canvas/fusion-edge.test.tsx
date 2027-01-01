@@ -3,6 +3,8 @@ import { cleanup, render } from "@testing-library/react";
 import { type EdgeProps, Position } from "@xyflow/react";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { createObjectViewRegistry } from "../../../../../object-views/object-view-registry";
+import { ObjectViewsContext } from "../../../../../object-views/use-object-view";
 import { FusionEdge } from "./fusion-edge";
 
 import type { FusionEdgeType } from "./react-flow-types";
@@ -54,4 +56,20 @@ it("leaves the line out of that group, to fade by its stroke", () => {
   expect(line?.closest(".arc-strokes")).toBeNull();
   // An arc's line stops short of its head while it is faded. This one has none.
   expect(container.querySelector(".arc-shaft")).toBeNull();
+});
+
+it("registers each link as a view of its fusion", () => {
+  const registry = createObjectViewRegistry();
+  const { container } = render(
+    <ObjectViewsContext value={registry}>
+      <svg>
+        <FusionEdge {...edgeProps} id="first" />
+        <FusionEdge {...edgeProps} id="second" />
+      </svg>
+    </ObjectViewsContext>,
+  );
+
+  expect(registry.elementsOf({ type: "fusion", id: "fusion" })).toEqual([
+    ...(container.querySelector("svg")?.children ?? []),
+  ]);
 });
