@@ -2,17 +2,9 @@ import { FilledShape } from "../filled-shape";
 
 export const entityPlusGeometry = (
   <g fill="none">
-    <g transform="translate(-1 0) scale(.8)">
-      <FilledShape
-        cutout={
-          <>
-            <path d="m3 7 9 4 9-4m-9 4v10M7.5 5l9 4v5" />
-          </>
-        }
-      >
-        <path d="m3 7 9-4 9 4v10l-9 4-9-4Z" />
-      </FilledShape>
-    </g>
-    <path d="M17 13v9m-4.5-4.5h9" />
+    <FilledShape cutout={<path d="M2.5 6l6 3 6-3m-6 3v7" />}>
+      <path d="M2.5 6 8.5 3l6 3v7l-6 3-6-3Z" />
+    </FilledShape>
+    <path d="M18.5 13.75v8.5M14.25 18h8.5" />
   </g>
 );
