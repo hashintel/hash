@@ -49,6 +49,10 @@ experiment, passes `null` when it shows none.
   what is registered. On a node it is the parent of `.node-surface`.
   `object-views.test.tsx` holds this for every kind of node, compact and
   classic.
+- **A hidden view shows nothing.** An `Activity` detaches the refs below it. A
+  view hidden with CSS alone stays mounted, so what hides it gives it
+  `noObjectViews`, as the sidebar does for the rows behind the search.
+  `LeftSideBar/panel.test.tsx` holds this.
 - **Read the elements in a handler or an effect.** The registry is no store:
   a render that called `elementsOf` would not run again when a view mounts.
 - **A view outside an editor registers nowhere.** The default value of the
