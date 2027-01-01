@@ -220,7 +220,8 @@ leaves the selection and the camera as they are. An object the editor does not
 show is highlighted once it does, and one named by two calls stays highlighted
 until both end. A component ends its highlight by returning the function from
 an effect. What a plugin leaves highlighted ends when the plugin is switched
-off or fails, and when another net opens.
+off or fails, and when another net opens. A call the plugin makes after that
+highlights nothing.
 
 ### `api.tours`
 

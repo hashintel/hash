@@ -1,6 +1,12 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, screen } from "@testing-library/react";
-import { type ReactNode, use, useLayoutEffect, useState } from "react";
+import {
+  type ReactNode,
+  StrictMode,
+  use,
+  useLayoutEffect,
+  useState,
+} from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -444,15 +450,18 @@ describe("plugin editor", () => {
       },
     );
 
-    editorOf().highlight([{ type: "place", id: "p1" }]);
-    expect(
-      screen.getByText("Place").hasAttribute("data-object-highlighted"),
-    ).toBe(true);
+    const editor = editorOf();
+    const isHighlighted = () =>
+      screen.getByText("Place").hasAttribute("data-object-highlighted");
+    editor.highlight([{ type: "place", id: "p1" }]);
+    expect(isHighlighted()).toBe(true);
 
     rerender([], <PlaceView />);
-    expect(
-      screen.getByText("Place").hasAttribute("data-object-highlighted"),
-    ).toBe(false);
+    expect(isHighlighted()).toBe(false);
+
+    // Such as the reply to a request it made while it ran.
+    editor.highlight([{ type: "place", id: "p1" }]);
+    expect(isHighlighted()).toBe(false);
   });
 
   it("starts a document that opens with nothing highlighted", () => {
@@ -652,4 +661,32 @@ describe("plugin editor", () => {
 
     expect(refusals).toEqual(["simulate-mode"]);
   });
+});
+
+it("lets a plugin highlight from an effect of its hook, also when Strict Mode runs it twice", () => {
+  const EffectPlugin = definePetrinautPlugin({
+    id: "test.effect",
+    name: "Effect",
+    access: { editor: "write" },
+  });
+  const useEffectPlugin: PluginHook<typeof EffectPlugin> = ({ editor }) => {
+    useLayoutEffect(
+      () => editor.highlight([{ type: "place", id: "p1" }]),
+      [editor],
+    );
+
+    return {};
+  };
+  const effectPlugin = EffectPlugin(useEffectPlugin);
+  const PlaceView = () => (
+    <p ref={useObjectView({ type: "place", id: "p1" })}>Place</p>
+  );
+  renderPlugins([effectPlugin], <PlaceView />, {
+    Around: ObjectViewsProvider,
+    wrapper: StrictMode,
+  });
+
+  expect(
+    screen.getByText("Place").hasAttribute("data-object-highlighted"),
+  ).toBe(true);
 });

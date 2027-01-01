@@ -3,12 +3,16 @@ import { createContext, type RefCallback, use } from "react";
 import type { ObjectViewRegistry } from "./object-view-registry";
 import type { SelectionItem } from "@hashintel/petrinaut-core";
 
-/** The registry of the editor around a component. Outside one, it keeps nothing. */
-export const ObjectViewsContext = createContext<ObjectViewRegistry>({
+/** A registry that keeps nothing, for views that no reader should find. */
+export const noObjectViews: ObjectViewRegistry = {
   register: () => () => {},
   elementsOf: () => [],
   highlight: () => () => {},
-});
+};
+
+/** The registry of the editor around a component. Outside one, it keeps nothing. */
+export const ObjectViewsContext =
+  createContext<ObjectViewRegistry>(noObjectViews);
 
 /**
  * The `ref` for the element that shows an object of the net, or that shows

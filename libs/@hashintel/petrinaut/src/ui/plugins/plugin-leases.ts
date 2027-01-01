@@ -2,22 +2,30 @@
 export interface PluginLeases {
   /**
    * Wraps a function that turns something on and returns the function that
-   * turns it off. `endAll` also turns off what the wrapped function turned on.
+   * turns it off. While no host holds the leases the wrapper turns nothing on:
+   * a plugin can keep it, and call it after it has stopped.
    */
   readonly leased: <Args extends readonly unknown[]>(
     turnOn: (...args: Args) => () => void,
   ) => (...args: Args) => () => void;
-  /** Turns off everything still on. */
-  readonly endAll: () => void;
+  /**
+   * Lets the wrapped functions turn things on, until the returned function is
+   * called. That turns off everything still on.
+   */
+  readonly hold: () => () => void;
 }
 
 export const createPluginLeases = (): PluginLeases => {
   const open = new Set<() => void>();
+  let isHeld = false;
 
   return {
     leased:
       (turnOn) =>
       (...args) => {
+        if (!isHeld) {
+          return () => {};
+        }
         const turnOff = turnOn(...args);
         const end = () => {
           if (open.delete(end)) {
@@ -28,10 +36,15 @@ export const createPluginLeases = (): PluginLeases => {
 
         return end;
       },
-    endAll: () => {
-      for (const end of open) {
-        end();
-      }
+    hold: () => {
+      isHeld = true;
+
+      return () => {
+        isHeld = false;
+        for (const end of open) {
+          end();
+        }
+      };
     },
   };
 };
