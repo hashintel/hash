@@ -27,6 +27,7 @@ import type {
   CompiledNetShader,
   GpuMetricSpec,
   GpuOdeMethod,
+  ShaderStepping,
 } from "./compile-net-shader";
 import type { GpuNetProfile } from "./eligibility";
 import type { MetricWindow } from "./metric-windows";
@@ -73,6 +74,8 @@ export type GpuBackendRequest = {
    * Euler is rarely the right choice here even though it is what the CPU uses.
    */
   odeMethod?: GpuOdeMethod;
+  /** How a run advances, in place of a step of `dt` per frame. */
+  stepping?: ShaderStepping;
   framesPerDispatch?: number;
   /**
    * Parameters whose value varies per run; the shader reads them from a
@@ -147,6 +150,7 @@ export async function requestGpuExperimentBackend(
     dt,
     metrics,
     odeMethod = "rk4",
+    stepping,
     framesPerDispatch = DEFAULT_GPU_FRAMES_PER_DISPATCH,
     runParameters,
   } = request;
@@ -211,6 +215,7 @@ export async function requestGpuExperimentBackend(
       framesPerDispatch,
       metrics,
       odeMethod,
+      ...(stepping === undefined ? {} : { stepping }),
       extensions,
       ...(runParameters === undefined ? {} : { runParameters }),
     });

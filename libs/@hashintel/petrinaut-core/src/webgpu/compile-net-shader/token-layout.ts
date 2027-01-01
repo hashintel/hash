@@ -41,7 +41,7 @@ export const discreteTypesByPlaceId = (
   return byPlace;
 };
 
-/** Word offsets within one run's state: `counts | firings | rng | status | maxes | tokens`. */
+/** Word offsets within one run's state: `counts | firings | rng | status | maxes | stepping | tokens`. */
 export type StateLayout = {
   countsOffset: number;
   firingsOffset: number;
@@ -51,6 +51,8 @@ export type StateLayout = {
   maxesOffset: number;
   /** Profile indices of derived-capacity typed places, in `maxes` slot order. */
   derivedPlaceIndices: number[];
+  /** First of the words a stepping keeps; the run has none on the grid. */
+  steppingOffset: number;
   /** First word of each place's token slots; equal to the next place's for an uncoloured place. */
   placeTokenOffsets: number[];
   /** Words per token slot, per place; 0 for an uncoloured place. */
@@ -67,6 +69,7 @@ export type StateLayout = {
 export const planStateLayout = (
   profile: GpuNetProfile,
   transitionCount: number,
+  { steppingWords = 0 }: { steppingWords?: number } = {},
 ): StateLayout => {
   const placeCount = profile.places.length;
   const countsOffset = 0;
@@ -77,7 +80,8 @@ export const planStateLayout = (
     place.capacitySource === "derived" && place.colored ? [index] : [],
   );
   const maxesOffset = statusOffset + 1;
-  const tokensOffset = maxesOffset + derivedPlaceIndices.length;
+  const steppingOffset = maxesOffset + derivedPlaceIndices.length;
+  const tokensOffset = steppingOffset + steppingWords;
 
   let tokenWords = 0;
   const placeTokenOffsets: number[] = [];
@@ -96,6 +100,7 @@ export const planStateLayout = (
     statusOffset,
     maxesOffset,
     derivedPlaceIndices,
+    steppingOffset,
     placeTokenOffsets,
     placeTokenStrides,
     stateWordsPerRun: tokensOffset + tokenWords,

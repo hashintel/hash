@@ -241,6 +241,7 @@ describe("gpuBackendSetupKey", () => {
     metricIds: ["m"],
     dt: 0.5,
     odeMethod: "rk4",
+    stepping: "fixed",
     initialMarking: { p: 10 },
   };
 

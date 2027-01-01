@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createJsAdaptiveSimulator,
   createJsFixedStepSimulator,
+  createWebGpuAdaptiveSimulator,
   createWebGpuFixedStepSimulator,
   FIXED_STEP_SIMULATOR_ID,
   type SimulatorRegistration,
@@ -18,6 +19,7 @@ import {
 } from "./experiment-simulator-draft";
 
 import type { SimulatorsContextValue } from "../../../../../../../../react/simulators/context";
+import type { GpuAvailability } from "./use-gpu-availability";
 
 const neverStarted = () => {
   throw new Error("Nothing starts here");
@@ -44,15 +46,34 @@ const simulators: SimulatorsContextValue = {
 };
 const none: SimulatorRefusals = new Map();
 
+/** What the hook returns for a verdict: available when nothing refuses or waits. */
+const gpuVerdict = ({
+  reason = null,
+  adaptiveReason = null,
+  pending = false,
+}: Partial<Omit<GpuAvailability, "available">>): GpuAvailability => ({
+  available: !pending && reason === null,
+  reason,
+  adaptiveReason,
+  pending,
+});
+
 describe("simulatorRefusalsFor", () => {
   const supportedGpu = { ...webGpu, isAvailable: () => true };
 
+  const gpuAdaptive = {
+    ...(createWebGpuAdaptiveSimulator({
+      loadBackend: neverStarted,
+    }) as SimulatorRegistration),
+    isAvailable: () => true,
+  };
+
   it("refuses the GPU simulator on the verdict of the net's analysis", () => {
-    const refusals = simulatorRefusalsFor([fixedStep, supportedGpu], {
-      available: false,
-      reason: "Coloured places",
-      pending: false,
-    });
+    const refusals = simulatorRefusalsFor(
+      [fixedStep, supportedGpu],
+      gpuVerdict({ reason: "Coloured places" }),
+      null,
+    );
     expect(refusals.get(fixedStep.id)).toBeNull();
     expect(refusals.get(webGpu.id)).toEqual({
       reason: "Coloured places",
@@ -61,24 +82,90 @@ describe("simulatorRefusalsFor", () => {
   });
 
   it("says so while the analysis has no verdict yet", () => {
-    const refusals = simulatorRefusalsFor([supportedGpu], {
-      available: false,
-      reason: null,
-      pending: true,
-    });
+    const refusals = simulatorRefusalsFor(
+      [supportedGpu],
+      gpuVerdict({ pending: true }),
+      null,
+    );
     expect(refusals.get(webGpu.id)).toEqual({
       reason: "Checking whether the net can run on the GPU",
       pending: true,
     });
   });
 
+  it("keeps a refusal standing while the analysis runs again", () => {
+    const refusals = simulatorRefusalsFor(
+      [supportedGpu, gpuAdaptive],
+      gpuVerdict({ reason: "Coloured places", pending: true }),
+      null,
+    );
+    const standing = { reason: "Coloured places", pending: false };
+    expect(refusals.get(webGpu.id)).toEqual(standing);
+    expect(refusals.get(gpuAdaptive.id)).toEqual(standing);
+  });
+
   it("refuses a simulator the browser does not support, whatever the net", () => {
     const refusals = simulatorRefusalsFor(
       [{ ...webGpu, isAvailable: () => false }],
-      { available: true, reason: null, pending: false },
+      gpuVerdict({}),
+      null,
     );
     expect(refusals.get(webGpu.id)).toEqual({
       reason: "Not supported by this browser",
+      pending: false,
+    });
+  });
+
+  it("refuses WebGPU adaptive on a net it does not take, and only it", () => {
+    const refusals = simulatorRefusalsFor(
+      [supportedGpu, gpuAdaptive],
+      gpuVerdict({}),
+      "Typed tokens are not supported yet",
+    );
+    expect(refusals.get(webGpu.id)).toBeNull();
+    expect(refusals.get(gpuAdaptive.id)).toEqual({
+      reason: "Typed tokens are not supported yet",
+      pending: false,
+    });
+  });
+
+  it("holds WebGPU adaptive to the analysis of the net as well", () => {
+    const refusals = simulatorRefusalsFor(
+      [gpuAdaptive],
+      gpuVerdict({ reason: 'Metric "m" did not compile.' }),
+      null,
+    );
+    expect(refusals.get(gpuAdaptive.id)).toEqual({
+      reason: 'Metric "m" did not compile.',
+      pending: false,
+    });
+  });
+
+  it("refuses WebGPU adaptive on what its own compilation of the net refuses, and only it", () => {
+    const refusals = simulatorRefusalsFor(
+      [supportedGpu, gpuAdaptive],
+      gpuVerdict({ adaptiveReason: "A rate draws a random number" }),
+      null,
+    );
+    expect(refusals.get(webGpu.id)).toBeNull();
+    expect(refusals.get(gpuAdaptive.id)).toEqual({
+      reason: "A rate draws a random number",
+      pending: false,
+    });
+  });
+
+  it("keeps that refusal standing while the analysis runs again", () => {
+    const refusals = simulatorRefusalsFor(
+      [supportedGpu, gpuAdaptive],
+      gpuVerdict({
+        adaptiveReason: "A rate draws a random number",
+        pending: true,
+      }),
+      null,
+    );
+    expect(refusals.get(webGpu.id)?.pending).toBe(true);
+    expect(refusals.get(gpuAdaptive.id)).toEqual({
+      reason: "A rate draws a random number",
       pending: false,
     });
   });
@@ -150,6 +237,59 @@ describe("resolveExperimentSimulator", () => {
     expect(
       resolveExperimentSimulator(draft, simulators, none).registration,
     ).toBe(webGpu);
+  });
+
+  it("keeps the picked simulator while its verdict is worked out, and says the experiment waits on it", () => {
+    const draft = {
+      ...EMPTY_EXPERIMENT_SIMULATOR,
+      simulatorId: "webgpu-fixed-step",
+    };
+    const checking = resolveExperimentSimulator(
+      draft,
+      simulators,
+      new Map([
+        [
+          "webgpu-fixed-step",
+          {
+            reason: "Checking whether the net can run on the GPU",
+            pending: true,
+          },
+        ],
+      ]),
+    );
+    expect(checking.registration).toBe(webGpu);
+    expect(checking.selection?.simulatorId).toBe("webgpu-fixed-step");
+    expect(checking.waitingOn).toBe(
+      "Checking whether the net can run on the GPU",
+    );
+    // Waiting is not an error: the form has nothing to correct.
+    expect(experimentSimulatorError(checking)).toBeNull();
+
+    expect(
+      resolveExperimentSimulator(draft, simulators, none).waitingOn,
+    ).toBeNull();
+  });
+
+  it("waits on nothing once the picked simulator is refused", () => {
+    const refused = resolveExperimentSimulator(
+      { ...EMPTY_EXPERIMENT_SIMULATOR, simulatorId: "webgpu-fixed-step" },
+      simulators,
+      new Map([
+        ["webgpu-fixed-step", { reason: "Coloured places", pending: false }],
+      ]),
+    );
+    expect(refused.registration).toBe(fixedStep);
+    expect(refused.waitingOn).toBeNull();
+  });
+
+  it("does not wait on a pending simulator that was not picked", () => {
+    const resolved = resolveExperimentSimulator(
+      EMPTY_EXPERIMENT_SIMULATOR,
+      simulators,
+      new Map([["webgpu-fixed-step", { reason: "Checking", pending: true }]]),
+    );
+    expect(resolved.registration).toBe(fixedStep);
+    expect(resolved.waitingOn).toBeNull();
   });
 
   it("takes the first simulator that can run when the default cannot", () => {

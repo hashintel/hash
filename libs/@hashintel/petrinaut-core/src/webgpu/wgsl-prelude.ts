@@ -85,7 +85,13 @@ fn accepts_firing(lambda_value: f32, window_seconds: f32, u: f32) -> bool {
 }
 `;
 
-/** Every prelude section, in dependency order. */
-export function wgslPrelude(): string {
-  return [WGSL_RNG, WGSL_DISTRIBUTIONS, WGSL_FIRING].join("\n");
+/**
+ * Every prelude section, in dependency order. A stepping brings its own
+ * `generator` and tests no firing per frame, so it replaces the first and
+ * drops the last.
+ */
+export function wgslPrelude(generator?: string): string {
+  return generator === undefined
+    ? [WGSL_RNG, WGSL_DISTRIBUTIONS, WGSL_FIRING].join("\n")
+    : [generator, WGSL_DISTRIBUTIONS].join("\n");
 }

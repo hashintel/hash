@@ -34,6 +34,7 @@ import type { PetrinautExtensionSettings } from "../extensions/extensions";
 import type { HirArtifacts } from "../hir-runtime";
 import type { MonteCarloMetricSpec } from "../simulation/monte-carlo/metrics/types";
 import type { SDCPN } from "../types/sdcpn";
+import type { ShaderStepping } from "./compile-net-shader/stepping";
 import type { GpuIneligibilityReason } from "./eligibility";
 import type { GpuMetricSpecsResult } from "./gpu-metric-frames";
 
@@ -129,6 +130,11 @@ export type AnalyzeCompilationInput = {
    */
   metricSpecs?: readonly MonteCarloMetricSpec[];
   dt?: number;
+  /**
+   * The stepping of the simulator the report is for. Omit for the simulator
+   * that steps on the grid.
+   */
+  stepping?: ShaderStepping;
 };
 
 export function analyzeCompilation({
@@ -138,6 +144,7 @@ export function analyzeCompilation({
   parameterValues,
   metricSpecs,
   dt = 0.1,
+  stepping,
 }: AnalyzeCompilationInput): CompilationReport {
   // The canonical resolver, so the report inlines the same literals a real run
   // would. Absent values fail emission with `unknown parameter ...`, which reads
@@ -180,6 +187,7 @@ export function analyzeCompilation({
       framesPerDispatch: 64,
       metrics: gpuMetrics.ok ? gpuMetrics.metrics : [],
       odeMethod: "rk4",
+      ...(stepping === undefined ? {} : { stepping }),
     });
     if (compiled.ok) {
       wgsl = compiled.shader.wgsl;

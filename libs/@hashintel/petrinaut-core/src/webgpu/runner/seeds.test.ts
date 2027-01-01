@@ -97,6 +97,21 @@ describe("fillSeedChunk", () => {
     expect([...staging.subarray(4, 8)]).toEqual([9, 8, 7, 6]);
     expect([...staging.subarray(16, 20)]).toEqual([9, 8, 7, 6]);
   });
+
+  it("writes the run's index as its generator key, and starts its draw counter at zero", () => {
+    const staging = new Uint32Array(3 * LAYOUT.stateWordsPerRun);
+    fillSeedChunk(staging, {
+      ...LAYOUT,
+      rngKeyOffset: 5,
+      firstRun: 40,
+      runsInChunk: 3,
+    });
+    for (let run = 0; run < 3; run++) {
+      const base = run * LAYOUT.stateWordsPerRun;
+      expect(staging[base + LAYOUT.rngOffset]).toBe(0);
+      expect(staging[base + 5]).toBe(40 + run);
+    }
+  });
 });
 
 describe("seedRunsPerChunk", () => {

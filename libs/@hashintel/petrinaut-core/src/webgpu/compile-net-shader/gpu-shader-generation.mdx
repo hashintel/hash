@@ -17,6 +17,7 @@ that each planned extension lands mostly in one module:
 | Histograms        | Per-metric f32 window uniforms, workgroup-memory histograms flushed at the top of each frame (frame 0 included), observed min/max as order-preserving u32 keys, escape counters, `window_bin` edge settlement | —                                                                                                                          |
 | Metric sampling   | `metric-sample.ts`: the `state` binder over the layout, expression samples emitted from the metric HIR, `tokens.reduce` as a loop over the live slots                                                         | `.concat` over several places' tokens; transition-firing samples                                                           |
 | Run parameters    | One f32 per (run, per-run parameter) read once into a per-invocation local instead of a literal                                                                                                               | —                                                                                                                          |
+| Stepping          | `stepping.ts`: the seam a simulator plugs its own frame body into, in place of the per-frame firing test                                                                                                      | Typed tokens and dynamics in the event stepping of [core.webgpu-adaptive](layer:core.webgpu-adaptive)                      |
 
 ## What runs today
 
@@ -30,6 +31,19 @@ decision, not a side effect. Metric translatability is pinned per bundled
 example metric in `try-translate-metric.test.ts`, and the compilation report
 carries a `metric` row per model metric.
 
+## Stepping
+
+`compileNetShader` takes an optional `stepping`, a `ShaderStepping` from
+`stepping.ts`. Without one, a frame is one grid step of `dt`. With one, the
+stepping emits the frame body and the generator keeps the rest: the state
+layout, the firing plans, the outputs, the metrics and the summary. The
+generator hands the stepping each transition as an enabling condition, a
+lambda emitter and an effect emitter.
+
+A stepping lives with its simulator, outside this folder. The one that exists
+is the event stepping of the
+[WebGPU adaptive simulator](layer:core.webgpu-adaptive).
+
 ## One batch on the GPU
 
 ![A GPU batch from lease to frames](./gpu-batch-lifecycle.d2)
@@ -38,7 +52,7 @@ The WebGPU experiment backend outlives batches and owns a lease-counted
 backend cache: one device, compiled shader and set of learned calibrations
 per setup key. The key covers what shapes the shader (net identity and
 artifact fingerprint, baked parameter values, metric set, dt, integration
-method, initial marking) and excludes the values of per-run-buffered
+method, stepping, initial marking) and excludes the values of per-run-buffered
 parameters, so range batches across different selections share one backend.
 
 A batch leases the backend, looks up the calibration for its marking, and if
