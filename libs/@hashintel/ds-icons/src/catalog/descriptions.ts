@@ -1,6 +1,17 @@
+import { mapStatusProgress } from "../shared/status-progress";
+
 import type { HashIconName } from "../hash-icon";
 
 export const descriptions = {
+  statusBacklog: "A dashed ring marks an item in the backlog.",
+  statusNextUp: "A thick ring marks the next item to start.",
+  ...mapStatusProgress((percent) =>
+    percent === 0
+      ? "A thin empty ring marks a to-do item at 0% progress."
+      : `A clockwise sector inside a ring shows ${percent}% progress.`,
+  ),
+  statusDuplicate: "Two parallel strokes mark a duplicate item.",
+  statusTriage: "Opposing arrows mark an item awaiting triage.",
   monitoringInstrument:
     "A screen, controls, and antenna represent a field monitoring instrument.",
   sensor:

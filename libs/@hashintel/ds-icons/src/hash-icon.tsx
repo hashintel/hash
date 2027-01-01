@@ -30,6 +30,7 @@ import {
   PauseGeometry,
   PlaybackGeometry,
 } from "./hash-icon/state-geometry";
+import { statusGeometry } from "./hash-icon/status-geometry";
 import { utilityGeometry } from "./hash-icon/utility-geometry";
 
 import type { HashIconBadgeVisibility } from "./hash-icon/add-node-geometry";
@@ -91,6 +92,7 @@ const geometry = {
   ...logicGeometry,
   ...libraryGeometry,
   ...keycapGeometry,
+  ...statusGeometry,
   mcpServer: <McpServerGeometry />,
   sidebar: null,
   menu: null,
@@ -1017,6 +1019,39 @@ export const ErrorIcon = createIcon("error");
 export const WarningIcon = createIcon("warning");
 export const CircleCheckIcon = createIcon("circleCheck");
 export const CircleCloseIcon = createIcon("circleClose");
+export const StatusBacklogIcon = createIcon("statusBacklog");
+export const StatusNextUpIcon = createIcon("statusNextUp");
+export const StatusProgress0Icon = createIcon("statusProgress0");
+export const StatusProgress5Icon = createIcon("statusProgress5");
+export const StatusProgress10Icon = createIcon("statusProgress10");
+export const StatusProgress15Icon = createIcon("statusProgress15");
+export const StatusProgress20Icon = createIcon("statusProgress20");
+export const StatusProgress25Icon = createIcon("statusProgress25");
+export const StatusProgress30Icon = createIcon("statusProgress30");
+export const StatusProgress35Icon = createIcon("statusProgress35");
+export const StatusProgress40Icon = createIcon("statusProgress40");
+export const StatusProgress45Icon = createIcon("statusProgress45");
+export const StatusProgress50Icon = createIcon("statusProgress50");
+export const StatusProgress55Icon = createIcon("statusProgress55");
+export const StatusProgress60Icon = createIcon("statusProgress60");
+export const StatusProgress65Icon = createIcon("statusProgress65");
+export const StatusProgress70Icon = createIcon("statusProgress70");
+export const StatusProgress75Icon = createIcon("statusProgress75");
+export const StatusProgress80Icon = createIcon("statusProgress80");
+export const StatusProgress85Icon = createIcon("statusProgress85");
+export const StatusProgress90Icon = createIcon("statusProgress90");
+export const StatusProgress95Icon = createIcon("statusProgress95");
+export const StatusProgress100Icon = createIcon("statusProgress100");
+export const StatusDuplicateIcon = createIcon("statusDuplicate", "filled");
+export const StatusTriageIcon = createIcon("statusTriage", "filled");
+export const StatusTodoIcon = StatusProgress0Icon;
+export const StatusInProgressIcon = StatusProgress15Icon;
+export const StatusPausedIcon = StatusProgress35Icon;
+export const StatusChangesRequestedIcon = StatusProgress50Icon;
+export const StatusReadyForReviewIcon = StatusProgress65Icon;
+export const StatusReadyToMergeIcon = StatusProgress85Icon;
+export const StatusDoneIcon = createIcon("circleCheck", "filled");
+export const StatusCanceledIcon = createIcon("circleClose", "filled");
 export const TerminalIcon = createIcon("terminal");
 export const TestTubeIcon = createIcon("testTube");
 export const TestTubeCheckIcon = createIcon("testTubeCheck");
@@ -1757,6 +1792,39 @@ export const hashIconPack = {
   warning: WarningIcon,
   circleCheck: CircleCheckIcon,
   circleClose: CircleCloseIcon,
+  statusBacklog: StatusBacklogIcon,
+  statusNextUp: StatusNextUpIcon,
+  statusProgress0: StatusProgress0Icon,
+  statusProgress5: StatusProgress5Icon,
+  statusProgress10: StatusProgress10Icon,
+  statusProgress15: StatusProgress15Icon,
+  statusProgress20: StatusProgress20Icon,
+  statusProgress25: StatusProgress25Icon,
+  statusProgress30: StatusProgress30Icon,
+  statusProgress35: StatusProgress35Icon,
+  statusProgress40: StatusProgress40Icon,
+  statusProgress45: StatusProgress45Icon,
+  statusProgress50: StatusProgress50Icon,
+  statusProgress55: StatusProgress55Icon,
+  statusProgress60: StatusProgress60Icon,
+  statusProgress65: StatusProgress65Icon,
+  statusProgress70: StatusProgress70Icon,
+  statusProgress75: StatusProgress75Icon,
+  statusProgress80: StatusProgress80Icon,
+  statusProgress85: StatusProgress85Icon,
+  statusProgress90: StatusProgress90Icon,
+  statusProgress95: StatusProgress95Icon,
+  statusProgress100: StatusProgress100Icon,
+  statusDuplicate: StatusDuplicateIcon,
+  statusTriage: StatusTriageIcon,
+  statusTodo: StatusTodoIcon,
+  statusInProgress: StatusInProgressIcon,
+  statusPaused: StatusPausedIcon,
+  statusChangesRequested: StatusChangesRequestedIcon,
+  statusReadyForReview: StatusReadyForReviewIcon,
+  statusReadyToMerge: StatusReadyToMergeIcon,
+  statusDone: StatusDoneIcon,
+  statusCanceled: StatusCanceledIcon,
   terminal: TerminalIcon,
   text: TextIcon,
   user: UserIcon,

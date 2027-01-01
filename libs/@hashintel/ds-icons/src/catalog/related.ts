@@ -1,6 +1,13 @@
+import { statusProgressSteps } from "../shared/status-progress";
+
 import type { HashIconName } from "../hash-icon";
 
 export const relatedGroups = [
+  ["statusBacklog", "statusProgress0", "statusNextUp", "statusTriage"],
+  ["circleCheck", "circleClose", "statusDuplicate", "statusTriage"],
+  ["statusNextUp", "statusProgress5"],
+  ["statusProgress100", "circleCheck"],
+  statusProgressSteps.map((percent) => `statusProgress${percent}` as const),
   ["monitoringInstrument", "sensor", "router"],
   ["sensor", "signalStrength"],
   [
