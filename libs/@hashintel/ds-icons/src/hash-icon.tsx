@@ -7,6 +7,7 @@ import { FilledShape, IconFillContext } from "./hash-icon/filled-shape";
 import { IconInteraction } from "./hash-icon/interaction";
 import { keycapGeometry } from "./hash-icon/keycap-geometry";
 import { libraryGeometry } from "./hash-icon/library-geometry";
+import { OrbitGeometry } from "./hash-icon/library-geometry/orbit";
 import { logicGeometry } from "./hash-icon/logic-geometry";
 import { McpServerGeometry } from "./hash-icon/mcp-server-geometry";
 import { modelingGeometry } from "./hash-icon/modeling-geometry";
@@ -388,6 +389,8 @@ export const HashIcon = ({
                     playing={playing}
                     transition={resolvedTransition}
                   />
+                ) : name === "orbit" ? (
+                  <OrbitGeometry strokeWidth={resolvedStrokeWidth} />
                 ) : name === "parameter" ? (
                   <ParameterGeometry
                     duration={Math.min(resolvedDuration, 480)}

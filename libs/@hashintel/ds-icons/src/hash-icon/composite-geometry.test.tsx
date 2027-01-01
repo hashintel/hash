@@ -38,25 +38,40 @@ describe.each([
   );
 
   it.each(["outline", "filled"] as const)(
-    "keeps the %s orbit open and the satellite in view as it rotates",
+    "keeps the %s orbit clear of the planet and satellite as it rotates",
     (variant) => {
       const svg = draw("orbit", variant, 700);
-      const body = svg.querySelector('circle[cx="12"]');
-      const satellite = svg.querySelector('circle[stroke="none"]');
-      const track = svg.querySelector("path");
-      expect(body?.closest("[fill]")?.getAttribute("fill")).toBe(
-        variant === "filled" ? "currentColor" : "none",
+      const planet = svg.querySelector("circle[mask]");
+      const satellite = svg.querySelector("circle:not([fill], [mask])");
+      const crossing = svg.querySelector('mask path[stroke="black"]');
+      const clearance = svg.querySelector("mask circle");
+      const trail = svg.querySelector("path[mask]");
+      expect(planet?.closest("[fill]")?.getAttribute("fill")).toBe(
+        "currentColor",
       );
-      expect(satellite?.getAttribute("fill")).toBe("currentColor");
+      expect(planet?.getAttribute("mask")).toBe(
+        `url(#${crossing?.closest("mask")?.id})`,
+      );
+      expect(crossing?.getAttribute("stroke-width")).toBe("2");
+      expect(trail?.getAttribute("mask")).toBe(
+        `url(#${clearance?.closest("mask")?.id})`,
+      );
+      for (const axis of ["cx", "cy"]) {
+        expect(clearance?.getAttribute(axis)).toBe(
+          satellite?.getAttribute(axis),
+        );
+      }
+      const radius = Number(satellite?.getAttribute("r"));
+      expect(Number(clearance?.getAttribute("r")) - radius).toBeCloseTo(1);
       const orbitRadius = Math.hypot(
         Number(satellite?.getAttribute("cx")) - 12,
         Number(satellite?.getAttribute("cy")) - 12,
       );
-      expect(
-        orbitRadius + Number(satellite?.getAttribute("r")),
-      ).toBeLessThanOrEqual(12);
-      expect(track?.closest("[fill]")?.getAttribute("fill")).toBe("none");
-      expect(track?.getAttribute("d")).toMatch(/^M[^Z]+A[^Z]+$/i);
+      expect(orbitRadius + radius).toBeLessThanOrEqual(12);
+      const light = draw("orbit", variant, 100);
+      expect(trail?.getAttribute("d")).not.toBe(
+        light.querySelector("path[mask]")?.getAttribute("d"),
+      );
     },
   );
 
