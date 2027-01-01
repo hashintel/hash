@@ -8,6 +8,7 @@
  */
 
 import { firstStepOf } from "../tour/tour-player";
+import { tourProblem } from "./plugin-tours/tour-problem";
 
 import type {
   PetrinautNavigationState,
@@ -40,7 +41,9 @@ export type TourRefusal =
    * The host replaced the editor this `tours` came from, as a `readonly`
    * toggle does. The plugin's hook has run again since, with the new one.
    */
-  | { readonly kind: "editor-replaced" };
+  | { readonly kind: "editor-replaced" }
+  /** The call is wrong in a way its types rule out. `message` says how. */
+  | { readonly kind: "invalid"; readonly message: string };
 
 /** Whether a call to `tours` applied, with its value, or why it was refused. */
 export type TourResult<Value = undefined> =
@@ -84,14 +87,23 @@ export interface TourState {
   readonly reveal: (target: PetrinautRevealTarget) => void;
 }
 
-/** The editor, as the family reaches it. */
-export interface PluginTourPorts {
-  readonly tours: TourPlayer;
+/** Where an editor is, and what moves it. */
+export interface TourNavigation {
   readonly navigation: ReadableStore<PetrinautNavigationState>;
   readonly navigate: (
     update: PetrinautNavigationUpdate<PetrinautNavigationState>,
   ) => void;
   readonly latest: ReadableStore<TourState>;
+}
+
+/** The editor, as the family reaches it. */
+export interface PluginTourPorts extends TourNavigation {
+  readonly tours: TourPlayer;
+  /**
+   * The editor in use when it is called. A tour outlives the editor it started
+   * in, whose stores then keep what they last held.
+   */
+  readonly editorInUse: () => TourNavigation;
   /** Whether the editor of these ports is still the one in use. */
   readonly isInUse: () => boolean;
 }
@@ -109,6 +121,7 @@ const showCanvas = ({
   navigation,
   navigate,
   latest,
+  editorInUse,
 }: PluginTourPorts): (() => void) | undefined => {
   const from = navigation.get();
   const { openVisualizer, clearSelection } = latest.get();
@@ -123,11 +136,12 @@ const showCanvas = ({
   }
 
   return () => {
-    const now = navigation.get();
-    const { openVisualizer: open, hasSelection, reveal } = latest.get();
+    const editor = editorInUse();
+    const now = editor.navigation.get();
+    const { openVisualizer: open, hasSelection, reveal } = editor.latest.get();
     // `from` and the visualizer still show for a tour that ends before the
     // canvas has.
-    if (now !== from && !isOnCanvas(now)) {
+    if (now !== from && (!isOnCanvas(now) || open !== undefined)) {
       return;
     }
     if (
@@ -137,7 +151,7 @@ const showCanvas = ({
       reveal({ kind: "selection", item: openVisualizer });
     }
     if (!isOnCanvas(from)) {
-      navigate({ mode: from.mode, editView: from.editView });
+      editor.navigate({ mode: from.mode, editView: from.editView });
     }
   };
 };
@@ -147,9 +161,9 @@ const applied = <Value>(value: Value): TourResult<Value> => ({
   value,
 });
 
-const refused = (kind: TourRefusal["kind"]): TourResult<never> => ({
+const refused = (reason: TourRefusal): TourResult<never> => ({
   applied: false,
-  reason: { kind },
+  reason,
 });
 
 const seenBy =
@@ -197,11 +211,15 @@ export const createToursFamily = (
       ...read,
       start: (tour) => {
         if (!isInUse()) {
-          return refused("editor-replaced");
+          return refused({ kind: "editor-replaced" });
         }
         // Before the canvas shows: a tour that does not start moves nobody.
+        const problem = tourProblem(tour);
+        if (problem !== null) {
+          return refused({ kind: "invalid", message: problem });
+        }
         if (firstStepOf(tour) === undefined) {
-          return refused("no-such-step");
+          return refused({ kind: "no-such-step" });
         }
         const started = tours.start(tour, {
           startedBy: pluginId,
@@ -209,19 +227,19 @@ export const createToursFamily = (
         });
 
         return started === null
-          ? refused("no-such-step")
+          ? refused({ kind: "no-such-step" })
           : applied(seenBy(pluginId)(started));
       },
       end: (key) => {
         if (!isInUse()) {
-          return refused("editor-replaced");
+          return refused({ kind: "editor-replaced" });
         }
         const running = tours.running.get();
         if (running?.key !== key) {
-          return refused("not-running");
+          return refused({ kind: "not-running" });
         }
         if (running.startedBy !== pluginId) {
-          return refused("not-your-tour");
+          return refused({ kind: "not-your-tour" });
         }
         tours.end();
 

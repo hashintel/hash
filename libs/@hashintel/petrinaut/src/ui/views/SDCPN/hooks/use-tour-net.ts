@@ -56,7 +56,13 @@ export const useTourNet = () => {
   // Called by the player and not by a render: the end of a tour can take the
   // person off the canvas, and this with it.
   useEffect(() => {
-    follow();
+    if (tours.running.get() === null) {
+      // A tour that ended while the canvas was hidden leaves its net open: the
+      // person has been elsewhere since.
+      borrowedRef.current = null;
+    } else {
+      follow();
+    }
 
     return tours.running.subscribe(() => follow());
   }, [tours]);

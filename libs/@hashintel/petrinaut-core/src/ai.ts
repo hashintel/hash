@@ -103,6 +103,7 @@ export const petrinautDocNames = [
   "drawing-a-net",
   "petri-net-extensions",
   "net-visualizers",
+  "tours",
   "useful-patterns",
   "composition",
   "simulation",
@@ -128,6 +129,8 @@ export const petrinautDocSummaries: Record<PetrinautDocName, string> = {
     "Token types, parameters, differential equations, visualizers of a place, transition kernels, distributions, firing rate vs predicate, inhibitor arcs, diagnostics.",
   "net-visualizers":
     "Pictures of a whole net or component: adding, opening and closing one, the `places` its code reads, components, limits and errors.",
+  tours:
+    "Tours that explain a net in steps on the canvas: where one starts, the card and its keys, what moves during a step, floating windows, and what the editor shows when a tour ends.",
   "useful-patterns":
     "Duration modelling (exponential / non-exponential), resource pools, mutual exclusion, source / sink transitions, competing/routing transitions, multi-token arcs.",
   composition:

@@ -13,6 +13,10 @@ import { CompositionContext } from "../../../../../react/document/composition-co
 import { useComposesOnly } from "../../../../../react/document/use-composes-only";
 import { useEditorFields } from "../../../../../react/state/editor-context";
 import { useIsCompositionInterfaceOn } from "../../../../../react/state/use-is-composition-interface-on";
+import {
+  noObjectViews,
+  ObjectViewsContext,
+} from "../../../../object-views/use-object-view";
 import { KeptState } from "../../../../shared/kept-state";
 import { VerticalSubViewsContainer } from "../../../../sub-view/vertical-sub-views-container";
 import { FocusRoot, FocusStack } from "../../../../worksheet/focus-stack";
@@ -89,6 +93,7 @@ export const LeftSideBar: React.FC = () => {
     "isSearchOpen",
   );
   const { offered } = use(CompositionContext);
+  const objectViews = use(ObjectViewsContext);
   const composesOnly = useComposesOnly();
   const isCompositionInterfaceOn = useIsCompositionInterfaceOn();
 
@@ -118,11 +123,17 @@ export const LeftSideBar: React.FC = () => {
                 direction: "forward",
               })}
             >
-              <VerticalSubViewsContainer
-                name="left-sidebar"
-                subViews={sidebarSubViews}
-                compact
-              />
+              {/* The search hides the rows and keeps them mounted. Hidden, they
+                  show no object. */}
+              <ObjectViewsContext
+                value={isSearchOpen ? noObjectViews : objectViews}
+              >
+                <VerticalSubViewsContainer
+                  name="left-sidebar"
+                  subViews={sidebarSubViews}
+                  compact
+                />
+              </ObjectViewsContext>
             </div>
             <div
               className={contentLayerStyle({

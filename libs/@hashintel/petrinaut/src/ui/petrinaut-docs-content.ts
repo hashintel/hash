@@ -18,6 +18,7 @@ import preview from "../../docs/preview.md?raw";
 import scenarios from "../../docs/scenarios.md?raw";
 import simulationPanels from "../../docs/simulation-panels.md?raw";
 import simulation from "../../docs/simulation.md?raw";
+import tours from "../../docs/tours.md?raw";
 import usefulPatterns from "../../docs/useful-patterns.md?raw";
 import visualSettings from "../../docs/visual-settings.md?raw";
 
@@ -37,6 +38,7 @@ const rawDocsByName: Record<PetrinautDocName, string> = {
   "drawing-a-net": drawingANet,
   "petri-net-extensions": petriNetExtensions,
   "net-visualizers": netVisualizers,
+  tours,
   "useful-patterns": usefulPatterns,
   composition,
   simulation,

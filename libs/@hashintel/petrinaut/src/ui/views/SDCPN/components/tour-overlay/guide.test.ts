@@ -4,11 +4,12 @@ import { expect, it } from "vitest";
 import { createGuide } from "./guide";
 
 import type { TourStep } from "../../../../tour/tour-player";
+import type { Rect } from "@hashintel/petrinaut-core";
 
 const box = (x: number) => ({ x, y: 0, width: 100, height: 100 });
 const boxes = [box(0), box(300), box(600)];
-/** Under the last box. */
-const card = { x: 650, y: 400 };
+/** Under the last box, with its centre at 650 across and 400 down. */
+const card = { x: 510, y: 340, width: 280, height: 120 };
 
 const setup = (gesture: TourStep["gesture"], animated = true) => {
   const dot = document.createElement("div");
@@ -29,8 +30,12 @@ const setup = (gesture: TourStep["gesture"], animated = true) => {
     },
     isDotShown: () => dot.hasAttribute("data-shown"),
     /** Where the dot is at `now`. */
-    dotAt: (now: number, on: readonly ReturnType<typeof box>[] = boxes) => {
-      draw({ shown, boxes: on, card, animated, now });
+    dotAt: (
+      now: number,
+      on: readonly ReturnType<typeof box>[] = boxes,
+      beside: Rect = card,
+    ) => {
+      draw({ shown, boxes: on, card: beside, animated, now });
 
       return [...dot.style.transform.matchAll(/-?[\d.]+/gu)].map(Number);
     },
@@ -40,11 +45,33 @@ const setup = (gesture: TourStep["gesture"], animated = true) => {
 it("flies from the card to the first object, and stays with it", () => {
   const { dotAt } = setup(undefined);
 
-  expect(dotAt(0)).toEqual([card.x, card.y]);
+  expect(dotAt(0)).toEqual([650, 400]);
   const [x = 0, y = 0] = dotAt(1000);
   expect(x).toBeGreaterThan(100);
   expect(y).toBeLessThan(200);
   expect(dotAt(1016, [box(50)])[0]).toBeCloseTo(x + 50, 0);
+});
+
+it("stays with the object once it has landed, however far it moves", () => {
+  const { dotAt } = setup("point");
+  dotAt(0, [box(600)]);
+  expect(dotAt(420, [box(600)])).toEqual([650, 112]);
+
+  const landed = setup("point", false).dotAt(0, [box(0)]);
+  expect(dotAt(436, [box(0)])).toEqual(landed);
+});
+
+it("lands on the side of the object that the card leaves uncovered", () => {
+  const { dotAt } = setup("point", false);
+  const over = (x: number, y: number) =>
+    dotAt(0, [box(0)], { x, y, width: 280, height: 120 });
+
+  // Under the object, over its lower part, over its upper part, and in the
+  // middle of it.
+  expect(over(-90, 140)).toEqual([50, 112]);
+  expect(over(-90, 40)).toEqual([50, -12]);
+  expect(over(-90, -60)).toEqual([50, 112]);
+  expect(over(-90, -10)).toEqual([50, 112]);
 });
 
 it("traces over the objects in order, and lands beside the last", () => {
@@ -53,27 +80,29 @@ it("traces over the objects in order, and lands beside the last", () => {
 
   expect(dotAt(1000)).toEqual([50, 50]);
   expect(dotAt(2000)).toEqual([350, 50]);
-  expect(dotAt(3000)).toEqual([650, 112]);
+  expect(dotAt(3000)).toEqual([650, 50]);
   expect(dotAt(4000)).toEqual([650, 112]);
+  expect(dotAt(5000)).toEqual([650, 112]);
 });
 
 it("traces again when the tour starts again, and for the same step at another place", () => {
   const { dotAt, startAgain, goTo } = setup("trace");
-  /** Where the dot is after each of four seconds from `start`. */
+  /** Where the dot is after each of five seconds from `start`. */
   const trace = (start: number) =>
-    [0, 1000, 2000, 3000].map((time) => dotAt(start + time)).slice(1);
+    [0, 1000, 2000, 3000, 4000].map((time) => dotAt(start + time)).slice(1);
   const path = [
     [50, 50],
     [350, 50],
+    [650, 50],
     [650, 112],
   ];
   expect(trace(0)).toEqual(path);
 
   startAgain();
-  expect(trace(4000)).toEqual(path);
+  expect(trace(5000)).toEqual(path);
 
   goTo(1);
-  expect(trace(8000)).toEqual(path);
+  expect(trace(10_000)).toEqual(path);
 });
 
 it("goes to its end at once without animations", () => {

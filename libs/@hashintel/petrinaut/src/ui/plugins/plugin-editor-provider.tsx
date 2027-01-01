@@ -20,6 +20,7 @@ import { useRevealInEditor } from "../../react/state/use-reveal-in-editor";
 import { ObjectViewsContext } from "../object-views/use-object-view";
 import { TourPlayerContext } from "../tour/tour-player-context";
 import {
+  createEditorInUse,
   createPluginEditor,
   PluginEditorContext,
   type PluginEditorRuntime,
@@ -120,7 +121,15 @@ export const PluginEditorProvider = ({ children }: { children: ReactNode }) => {
   const tours = use(TourPlayerContext);
   const [canvas] = useState(createCanvasRegistration);
   const snapshot = usePluginEditorSnapshot();
-  const parts = { instance, canvas, objectViews, tours, snapshot };
+  const [editorInUse] = useState(createEditorInUse);
+  const parts = {
+    instance,
+    canvas,
+    objectViews,
+    tours,
+    editorInUse,
+    snapshot,
+  };
   const [editor, setEditor] = useState(() =>
     createPluginEditor({ generation: 0, ...parts }),
   );
