@@ -89,5 +89,13 @@ export default defineConfig({
     "**/openapi.json",
     "**/*.aux.mir",
     "**/docs/task-dependencies.json",
+    // The integration sources write these and compare them byte for byte
+    "libs/@local/integrations/sources/**/source.v*.yaml",
+    "libs/@local/integrations/sources/**/tables.md",
+    "libs/@local/integrations/sources/**/description.json",
+    "libs/@local/integrations/sources/**/inventory.json",
+    "libs/@local/integrations/sources/**/schema.graphql",
+    // Answers recorded from a vendor's API, kept as the vendor gave them
+    "libs/@local/integrations/sources/**/cases/*.json",
   ],
 });
