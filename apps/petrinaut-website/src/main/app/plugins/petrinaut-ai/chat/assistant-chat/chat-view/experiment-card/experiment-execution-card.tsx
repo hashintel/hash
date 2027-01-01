@@ -17,6 +17,8 @@ type ExperimentExecutionCardProps = {
   onCancel?: () => void;
   /** Supply only while the caller can open the experiment's record. */
   onViewExperiment?: () => void;
+  /** Supply only while the caller can open a window about the experiment. */
+  onOpenSummary?: () => void;
 };
 
 const cardStyle = css({
@@ -214,6 +216,7 @@ export const ExperimentExecutionCard = ({
   error: errorText,
   onCancel,
   onViewExperiment,
+  onOpenSummary,
 }: ExperimentExecutionCardProps) => {
   const name = result?.name ?? progress?.name ?? request?.name ?? "Experiment";
   const pending = active && !result && !errorText;
@@ -384,6 +387,18 @@ export const ExperimentExecutionCard = ({
           )}
           {(available || (pending && onCancel) || result?.experimentId) && (
             <div className={actionsStyle}>
+              {onOpenSummary && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  tone="neutral"
+                  iconName="externalLink"
+                  iconPosition="right"
+                  onClick={onOpenSummary}
+                >
+                  Open summary
+                </Button>
+              )}
               {available && (
                 <Button
                   size="xs"

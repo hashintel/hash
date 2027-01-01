@@ -7,6 +7,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { describeRefusal } from "@hashintel/petrinaut/ui/plugin";
+
 import {
   createEmptyTestInstance,
   createTestPluginApi,
@@ -17,6 +19,7 @@ import { ExperimentCard } from "./experiment-card";
 
 import type { ExperimentToolPart } from "./experiment-card";
 import type { PetrinautExperimentResult } from "@hashintel/petrinaut-core";
+import type { WindowResult } from "@hashintel/petrinaut/ui/plugin";
 import type { ReactElement, ReactNode } from "react";
 
 afterEach(cleanup);
@@ -178,6 +181,11 @@ it("only offers cancellation while this panel owns a running request", () => {
 
 it("opens only the matching record on explicit request, preferring the tool result to stale progress", () => {
   const reveal = vi.fn();
+  const openWindow = vi.fn((): WindowResult<never> => ({
+    applied: false,
+    reason: { kind: "too-many-windows" },
+  }));
+  const notify = vi.fn(() => "");
   const record: ExperimentRecord = {
     id: "experiment",
     name: "Population",
@@ -211,6 +219,8 @@ it("opens only the matching record on explicit request, preferring the tool resu
   const withRecord = createTestPluginApi(instance, {
     records: [record],
     reveal,
+    openWindow,
+    notify,
   });
   const card = (
     <ExperimentCard
@@ -234,9 +244,17 @@ it("opens only the matching record on explicit request, preferring the tool resu
     mode: "experiments",
     itemId: "experiment",
   });
+  fireEvent.click(screen.getByRole("button", { name: /Open summary/u }));
+  expect(openWindow).toHaveBeenCalledExactlyOnceWith("run-summary", {
+    experimentId: "experiment",
+  });
+  expect(notify).toHaveBeenCalledExactlyOnceWith({
+    message: describeRefusal({ kind: "too-many-windows" }),
+  });
   view.rerender(
     <AssistantChatApiContext value={noRecords}>{card}</AssistantChatApiContext>,
   );
   expect(screen.queryByRole("button", { name: /View experiment/u })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Open summary/u })).toBeNull();
   expect(screen.getByText("12")).toBeTruthy();
 });

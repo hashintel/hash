@@ -12,6 +12,7 @@ import {
 } from "../../local-storage-demo/assistant-selection";
 import { AssistantChat } from "./chat/assistant-chat";
 import { useAssistantChatStart } from "./chat/assistant-chat-start";
+import { chatWindowKinds, chatWindows } from "./chat/chat-windows";
 import { requestEdit } from "./edit/request-edit";
 import { useLocalStorageAiMessages } from "./plugin/use-local-storage-ai-messages";
 
@@ -23,9 +24,15 @@ const PetrinautAiPlugin = definePetrinautPlugin({
   description:
     "Petrinaut's own assistant, with the transcript saved per document in this browser.",
   author: "HASH",
-  access: { document: "write", experiments: "write", editor: "write" },
+  access: {
+    document: "write",
+    experiments: "write",
+    editor: "write",
+    windows: "write",
+  },
   assistant: true,
   textEdit: true,
+  windowKinds: chatWindowKinds,
 });
 
 /** One transport serves every document. */
@@ -61,6 +68,7 @@ const usePetrinautAiPlugin: PluginHook<typeof PetrinautAiPlugin> = (api) => {
       onPrompt: chatStart.onPrompt,
     },
     textEdit: { edit },
+    windowKinds: chatWindows(api),
   };
 };
 
