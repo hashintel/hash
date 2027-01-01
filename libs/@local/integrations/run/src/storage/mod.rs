@@ -1,3 +1,4 @@
+mod folder;
 mod integration;
 #[cfg(test)]
 mod tests;
@@ -12,7 +13,7 @@ use object_store::{
 
 pub use self::integration::Integration;
 
-/// Reports why a file in the bucket could not be read or written.
+/// Reports why a file in the bucket, or its local copy, could not be read or written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, derive_more::Display, derive_more::Error)]
 pub enum StorageError {
     #[display("the web, the vendor or the integration's ID is not valid")]
@@ -23,6 +24,8 @@ pub enum StorageError {
     Read,
     #[display("the bucket could not be written")]
     Write,
+    #[display("a local file could not be read or written")]
+    LocalFile,
 }
 
 /// One integration's place in the bucket, which holds everything its runs produce.

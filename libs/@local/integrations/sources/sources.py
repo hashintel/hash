@@ -10,13 +10,15 @@
     uv run sources.py dbt linear --to /path/to/an/empty/folder
     uv run sources.py tree github
     uv run sources.py run github --secret-from GITHUB_TOKEN --set owner=hashintel --set repo=hash
+    uv run sources.py collect --secret-from GITHUB_TOKEN --set owner=hashintel --set repo=hash
     uv run sources.py compare
     uv run sources.py cases
     uv run sources.py test
 
 `pin`, `inventory` and `generate` are done by the code for the vendor's kind of API, which
-`vendor.yaml` names. `check` generates again and compares, for every kind. `run` reads the source
-file and not `vendor.yaml`.
+`vendor.yaml` names. `check` generates again and compares, for every kind. `run` and
+`collect` read the source file and not `vendor.yaml`. `collect` is started by a stage of a run,
+which names the vendor.
 """
 
 import argparse
@@ -26,7 +28,18 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from common import cases, check, compare, dbt, entity_types, run, selection, source_file, tables
+from common import (
+    cases,
+    check,
+    collect,
+    compare,
+    dbt,
+    entity_types,
+    run,
+    selection,
+    source_file,
+    tables,
+)
 from common.vendor import Vendor, folder_of
 
 SECRET: dict[str, Any] = {
@@ -84,10 +97,9 @@ def arguments_of() -> argparse.Namespace:
     tree.add_argument("vendor")
     tree.add_argument("--version", **VERSION)
 
-    collect = steps.add_parser("run", help="collect twice into a local file and check the data")
-    collect.add_argument("vendor")
-    collect.add_argument("--secret-from", required=True, **SECRET)
-    collect.add_argument(
+    tenant = argparse.ArgumentParser(add_help=False)
+    tenant.add_argument("--secret-from", required=True, **SECRET)
+    tenant.add_argument(
         "--set",
         action="append",
         default=[],
@@ -95,8 +107,14 @@ def arguments_of() -> argparse.Namespace:
         dest="values",
         help="a value of the tenant that fills a placeholder of the paths",
     )
-    collect.add_argument("--since", help="where the first collection starts, as a timestamp")
-    collect.add_argument("--select", help="comma-separated paths to store, such as issues/users")
+    tenant.add_argument("--since", help="where the first collection starts, as a timestamp")
+    tenant.add_argument("--select", help="comma-separated paths to store, such as issues/users")
+    steps.add_parser("collect", parents=[tenant], help="collect what changed, as a stage of a run")
+
+    collect = steps.add_parser(
+        "run", parents=[tenant], help="collect twice into a local file and check the data"
+    )
+    collect.add_argument("vendor")
     collect.add_argument("--selection", type=Path, help="a selection file; see the tree step")
     collect.add_argument("--data-dir", type=Path, help="keep the collected data in this folder")
     collect.add_argument("--version", **VERSION)
@@ -184,6 +202,9 @@ def main() -> None:
         sys.exit(1 if failed else 0)
     if arguments.step == "run":
         run.main(arguments)
+        return
+    if arguments.step == "collect":
+        collect.main(arguments)
         return
     if arguments.step == "check":
         check.main(arguments)
