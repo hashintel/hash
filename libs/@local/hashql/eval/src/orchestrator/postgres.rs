@@ -10,7 +10,10 @@
 //!
 //! [`CallStack`]: hashql_mir::interpret::CallStack
 
-use core::alloc::{Allocator, AllocatorClone};
+use core::{
+    alloc::{Allocator, AllocatorClone},
+    error::Error,
+};
 
 use hashql_mir::{
     body::{Body, basic_block::BasicBlockId, local::Local},
@@ -18,6 +21,7 @@ use hashql_mir::{
     interpret::{CallStack, RuntimeError, value::Value},
     pass::execution::IslandId,
 };
+use postgres_types::{FromSql, accepts};
 use tokio_postgres::Row;
 
 use super::{
@@ -31,6 +35,26 @@ use crate::{
     postgres::{ColumnDescriptor, ContinuationField},
 };
 
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[repr(transparent)]
+struct ContinuationLocal(Local);
+
+impl<'bytes> FromSql<'bytes> for ContinuationLocal {
+    accepts!(INT4);
+
+    fn from_sql(
+        ty: &postgres_types::Type,
+        raw: &'bytes [u8],
+    ) -> Result<Self, Box<dyn Error + Sync + Send>> {
+        i32::from_sql(ty, raw)
+            .and_then(|local| {
+                u32::try_from(local)
+                    .map_err(|error| Box::new(error) as Box<dyn Error + Sync + Send>)
+            })
+            .map(|local| Self(Local::new(local)))
+    }
+}
+
 /// In-progress continuation state assembled from result row columns.
 ///
 /// A `(body, island)` pair identifies each continuation. During row hydration, [`Self::hydrate`]
@@ -40,16 +64,16 @@ use crate::{
 /// target means no host resumption is needed.
 ///
 /// [`Value`]: hashql_mir::interpret::value::Value
-pub(crate) struct PartialPostgresState<A: Allocator> {
+pub(crate) struct PartialPostgresState {
     pub body: DefId,
     pub island: IslandId,
 
     target: Optional<BasicBlockId>,
-    locals: Optional<Vec<Local, A>>,
+    locals: Optional<Vec<Local>>,
     values: Optional<Vec<Option<serde_json::Value>>>,
 }
 
-impl<A: Allocator> PartialPostgresState<A> {
+impl PartialPostgresState {
     pub(crate) const fn new(body: DefId, island: IslandId) -> Self {
         Self {
             body,
@@ -65,7 +89,6 @@ impl<A: Allocator> PartialPostgresState<A> {
         column: Indexed<ColumnDescriptor>,
         field: ContinuationField,
         row: &Row,
-        alloc: A,
     ) -> Result<(), BridgeError<'heap>> {
         match field {
             ContinuationField::Block => {
@@ -94,7 +117,7 @@ impl<A: Allocator> PartialPostgresState<A> {
                 }
             }
             ContinuationField::Locals => {
-                let locals: Option<Vec<i32>> =
+                let locals: Option<Vec<ContinuationLocal>> =
                     row.try_get(column.index)
                         .map_err(|error| BridgeError::RowHydration {
                             column,
@@ -103,17 +126,14 @@ impl<A: Allocator> PartialPostgresState<A> {
 
                 match locals {
                     Some(locals) => {
-                        let mut result = Vec::with_capacity_in(locals.len(), alloc);
-                        for local in locals {
-                            let local = u32::try_from(local).map(Local::new).map_err(|_err| {
-                                BridgeError::InvalidContinuationLocal {
-                                    body: self.body,
-                                    local,
-                                }
-                            })?;
-                            result.push(local);
-                        }
-                        self.locals = Optional::Value(result);
+                        // this compiles down to a no-op, because `ContinuationLocal` is
+                        // `repr(transparent)` over `Local`
+                        let locals = locals
+                            .into_iter()
+                            .map(|ContinuationLocal(local)| local)
+                            .collect();
+
+                        self.locals = Optional::Value(locals);
                     }
                     None => {
                         self.locals = Optional::Null(());
@@ -142,14 +162,14 @@ impl<A: Allocator> PartialPostgresState<A> {
         Ok(())
     }
 
-    pub(crate) fn finish_in<'heap>(
+    pub(crate) fn finish_in<'heap, A>(
         self,
         decoder: &Decoder<'_, 'heap, A>,
         body: &Body<'heap>,
         alloc: A,
     ) -> Result<Option<PostgresState<'heap, A>>, BridgeError<'heap>>
     where
-        A: Clone,
+        A: Allocator + Clone,
     {
         debug_assert_eq!(body.id, self.body);
 

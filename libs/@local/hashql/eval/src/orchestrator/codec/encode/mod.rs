@@ -18,7 +18,6 @@ use serde::{
     Serialize,
     ser::{SerializeMap as _, SerializeSeq as _},
 };
-use serde_json::value::RawValue;
 use zerocopy::{BE, I16, IntoBytes as _, U16, U32, U64, U128};
 
 use super::{Postgres, Serde};
@@ -640,35 +639,102 @@ impl<A: Allocator> Serialize for Serde<&Value<'_, A>> {
     }
 }
 
+/// Pre-serialized JSON text encoded directly for PostgreSQL `json` and `jsonb` parameters.
+#[derive(Debug)]
+pub(crate) struct RawJson(String);
+
+impl RawJson {
+    /// Borrows the serialized JSON payload.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl ToSql for RawJson {
+    accepts!(JSON, JSONB);
+
+    to_sql_checked!();
+
+    fn to_sql(
+        &self,
+        ty: &postgres_types::Type,
+        out: &mut BytesMut,
+    ) -> Result<postgres_types::IsNull, Box<dyn error::Error + Sync + Send>>
+    where
+        Self: Sized,
+    {
+        if *ty == postgres_types::Type::JSONB {
+            out.reserve(1 + self.0.len());
+            out.extend_from_slice(&[1]);
+        }
+
+        out.extend_from_slice(self.0.as_bytes());
+        Ok(postgres_types::IsNull::No)
+    }
+}
+
 /// Serializes a runtime [`Value`] as a PostgreSQL `jsonb` parameter.
 ///
 /// # Errors
 ///
-/// Returns [`BridgeError::ValueSerialization`] if the value contains an unsupported shape (such as
-/// a pointer value) or a non-finite floating-point number.
+/// Fails with [`BridgeError::ValueSerialization`] if the value contains an unsupported shape (such
+/// as a pointer value) or a non-finite floating-point number.
 ///
 /// [`Value`]: hashql_mir::interpret::value::Value
 pub(crate) fn serialize_value<'heap, V: Allocator>(
     value: &Value<'heap, V>,
-) -> Result<Json<Box<RawValue>>, BridgeError<'heap>> {
-    let string = serde_json::to_string(&Serde(value))
-        .map_err(|source| BridgeError::ValueSerialization { source })?;
-
-    RawValue::from_string(string)
+) -> Result<RawJson, BridgeError<'heap>> {
+    serde_json::to_string(&Serde(value))
+        .map(RawJson)
         .map_err(|source| BridgeError::ValueSerialization { source })
-        .map(Json)
 }
 
-/// Encodes a [`ParameterValue`] into a boxed [`ToSql`] wire parameter.
+/// Wire-ready PostgreSQL parameter value stored inline without per-parameter boxing.
+#[derive(Debug)]
+pub(crate) enum EncodedParameter<'heap> {
+    OptionalJson(Option<RawJson>),
+    JsonNull,
+    Json(RawJson),
+    String(Postgres<Symbol<'heap>>),
+    Integer(i64),
+    Boolean(bool),
+    Number(PostgresNumeric),
+    Float(f64),
+    TemporalInterval(Postgres<TemporalInterval>),
+}
+
+impl EncodedParameter<'_> {
+    /// Borrows this parameter as a [`ToSql`] trait object for query execution.
+    ///
+    /// [`ToSql`]: postgres_types::ToSql
+    #[must_use]
+    pub(crate) const fn as_to_sql(&self) -> &(dyn ToSql + Sync) {
+        const JSON_NULL: Json<()> = Json(());
+
+        match self {
+            Self::OptionalJson(value) => value,
+            Self::JsonNull => &JSON_NULL,
+            Self::Json(value) => value,
+            Self::String(value) => value,
+            Self::Integer(value) => value,
+            Self::Boolean(value) => value,
+            Self::Number(value) => value,
+            Self::Float(value) => value,
+            Self::TemporalInterval(value) => value,
+        }
+    }
+}
+
+/// Encodes a [`ParameterValue`] into an inline [`EncodedParameter`] for PostgreSQL.
 ///
-/// Maps each classified parameter variant to a PostgreSQL wire value matching its SQL type.
+/// Maps each classified parameter variant to a wire value matching its SQL type.
 ///
 /// # Errors
 ///
-/// Returns a [`RuntimeError`] if environment lookup fails or value serialization fails.
-///
-/// [`ToSql`]: postgres_types::ToSql
-pub(crate) fn encode_parameter_in<'ctx, 'heap, V, A: Allocator>(
+/// Fails with a [`RuntimeError`] if environment lookup or value serialization fails.
+pub(crate) fn encode_parameter<'ctx, 'heap, V>(
     parameter: &ParameterValue<'heap>,
     inputs: &'ctx Inputs<'heap, impl Allocator>,
     temporal_axes: &TemporalAxesInterval,
@@ -676,8 +742,7 @@ pub(crate) fn encode_parameter_in<'ctx, 'heap, V, A: Allocator>(
         Local,
         FieldIndex,
     ) -> Result<&'ctx Value<'heap, V>, RuntimeError<'heap, BridgeError<'heap>, V>>,
-    alloc: A,
-) -> Result<Box<dyn ToSql + Sync + 'heap, A>, RuntimeError<'heap, BridgeError<'heap>, V>>
+) -> Result<EncodedParameter<'heap>, RuntimeError<'heap, BridgeError<'heap>, V>>
 where
     V: Allocator + 'ctx,
 {
@@ -688,31 +753,29 @@ where
                 .map(|value| serialize_value(value).map_err(RuntimeError::Suspension))
                 .transpose()?;
 
-            Ok(Box::new_in(value, alloc))
+            Ok(EncodedParameter::OptionalJson(value))
         }
         // `Primitive::Null` is the JSON `null` value (`'null'::jsonb`), whereas a missing input
         // encodes above as SQL `null`.
-        ClassifiedParameter::JsonNull => Ok(Box::new_in(Json(()), alloc)),
+        ClassifiedParameter::JsonNull => Ok(EncodedParameter::JsonNull),
         ClassifiedParameter::Env(local, field_index) => {
             let value = env(local, field_index)?;
             let serialized = serialize_value(value).map_err(RuntimeError::Suspension)?;
 
-            Ok(Box::new_in(serialized, alloc))
+            Ok(EncodedParameter::Json(serialized))
         }
-        ClassifiedParameter::String(symbol) => Ok(Box::new_in(Postgres(symbol), alloc)),
-        ClassifiedParameter::Integer(integer) => Ok(Box::new_in(integer, alloc)),
-        ClassifiedParameter::Boolean(boolean) => Ok(Box::new_in(boolean, alloc)),
-        ClassifiedParameter::Number(integer) => {
-            Ok(Box::new_in(PostgresNumeric::from_i128(integer), alloc))
-        }
-        ClassifiedParameter::Float(float) => Ok(Box::new_in(float, alloc)),
-        ClassifiedParameter::TemporalAxis(TemporalAxis::Decision) => Ok(Box::new_in(
-            Postgres(temporal_axes.decision_time.clone()),
-            alloc,
+        ClassifiedParameter::String(symbol) => Ok(EncodedParameter::String(Postgres(symbol))),
+        ClassifiedParameter::Integer(integer) => Ok(EncodedParameter::Integer(integer)),
+        ClassifiedParameter::Boolean(boolean) => Ok(EncodedParameter::Boolean(boolean)),
+        ClassifiedParameter::Number(integer) => Ok(EncodedParameter::Number(
+            PostgresNumeric::from_i128(integer),
         )),
-        ClassifiedParameter::TemporalAxis(TemporalAxis::Transaction) => Ok(Box::new_in(
-            Postgres(temporal_axes.transaction_time.clone()),
-            alloc,
-        )),
+        ClassifiedParameter::Float(float) => Ok(EncodedParameter::Float(float)),
+        ClassifiedParameter::TemporalAxis(TemporalAxis::Decision) => Ok(
+            EncodedParameter::TemporalInterval(Postgres(temporal_axes.decision_time.clone())),
+        ),
+        ClassifiedParameter::TemporalAxis(TemporalAxis::Transaction) => Ok(
+            EncodedParameter::TemporalInterval(Postgres(temporal_axes.transaction_time.clone())),
+        ),
     }
 }

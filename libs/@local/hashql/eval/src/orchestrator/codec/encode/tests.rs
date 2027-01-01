@@ -20,7 +20,7 @@ use hashql_mir::{
 };
 use postgres_types::{IsNull, ToSql as _, Type};
 
-use super::{Postgres, PostgresNumeric, Serde, encode_parameter_in, serialize_value};
+use super::{Postgres, PostgresNumeric, Serde, encode_parameter, serialize_value};
 use crate::postgres::{ParameterValue, TemporalAxis};
 
 fn to_json_string(value: &Value<'_, Global>) -> String {
@@ -147,7 +147,24 @@ fn serialize_pointer_fails() {
 fn serialize_value_produces_raw_json() {
     let value = Value::<Global>::Integer(value::Int::from(42_i128));
     let result = serialize_value(&value).expect("should succeed");
-    assert_eq!(result.0.get(), "42");
+    assert_eq!(result.as_str(), "42");
+
+    let mut jsonb = BytesMut::new();
+    let is_null = result
+        .to_sql_checked(&Type::JSONB, &mut jsonb)
+        .expect("should encode as JSONB");
+    assert!(matches!(is_null, IsNull::No));
+    assert_eq!(jsonb.as_ref(), b"\x0142");
+
+    let mut json = BytesMut::new();
+    let is_null = result
+        .to_sql_checked(&Type::JSON, &mut json)
+        .expect("should encode as JSON");
+    assert!(matches!(is_null, IsNull::No));
+    assert_eq!(json.as_ref(), b"42");
+
+    let mut rejected = BytesMut::new();
+    assert!(result.to_sql_checked(&Type::TEXT, &mut rejected).is_err());
 }
 
 #[test]
@@ -619,17 +636,12 @@ fn encode_parameter_oid_alignment() {
 
     for parameter in cases {
         let expected_type = postgres_type_oid(&PostgresType::from(parameter.kind()));
-        let encoded = encode_parameter_in(
-            &parameter,
-            &inputs,
-            &axes,
-            |_local, _field| Ok(&env_value),
-            Global,
-        )
-        .expect("should encode parameter");
+        let encoded = encode_parameter(&parameter, &inputs, &axes, |_local, _field| Ok(&env_value))
+            .expect("should encode parameter");
 
         let mut buffer = BytesMut::new();
         let is_null = encoded
+            .as_to_sql()
             .to_sql_checked(&expected_type, &mut buffer)
             .unwrap_or_else(|error| {
                 panic!("OID mismatch for {parameter} against {expected_type}: {error}")
