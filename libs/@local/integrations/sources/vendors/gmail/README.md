@@ -96,6 +96,7 @@ Gmail limits the rate of requests, for a mailbox and for the project of the OAut
 
 ## Access
 
+- **The external ID is the mailbox's address,** the only ID that Gmail gives with this scope. Google's lasting ID of an account needs the scope `openid` as well. A mailbox whose address changes gets another external ID.
 - **One mailbox per token,** an OAuth token of the mailbox's Google account with the scope `gmail.readonly`.
 - **`gmail.readonly` is a restricted scope.** An app offered to other companies needs Google's app verification and a yearly security assessment. Use inside our own organization does not.
 - **A token that lasts** needs an OAuth client of our own and a refresh token. The cases were recorded with a one-hour token.

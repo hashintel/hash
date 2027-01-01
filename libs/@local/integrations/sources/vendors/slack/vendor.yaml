@@ -19,6 +19,11 @@ connection:
   failed:
     - { status_code: 200, content: '"ok":false' }
 
+# The workspace.
+external_id:
+  path: /auth.test
+  field: team_id
+
 # Slack publishes no description of its API in one file. `describe.py` builds one from the two
 # files that Slack publishes for each method. A table's path is the name of its method.
 description:

@@ -18,6 +18,10 @@ connection:
   # Archived and disabled rows are returned as well.
   true_argument_prefix: include
 
+# The workspace.
+external_id:
+  field: organization.id
+
 description:
   scalars:
     ID: text

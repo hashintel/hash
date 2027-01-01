@@ -15,7 +15,7 @@ pub use self::integration::Integration;
 /// Reports why a file in the bucket could not be read or written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, derive_more::Display, derive_more::Error)]
 pub enum StorageError {
-    #[display("the web, the vendor or the account is not valid")]
+    #[display("the web, the vendor or the integration's ID is not valid")]
     InvalidIntegration,
     #[display("the bucket's settings are invalid")]
     InvalidBucket,

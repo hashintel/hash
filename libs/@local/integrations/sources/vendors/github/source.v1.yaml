@@ -3,7 +3,7 @@ name: github
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:2774e02e87c3833a106a3adf206c6ef776a554bb759f7d7bf147825dd4fbafc8
+  vendor.yaml: sha256:1b925073e21d17d02da1a3e82ad7a32cf273831aaf30d1244575e31c8b1caec6
   description.json: sha256:426b760ce5c02472f6f8d154315348e91fb58103a63f1c86c3dece8c81a87ddb
   inventory.json: sha256:1f4ee498c7054a6cb44c63181cd833757dc34eea2dd26078199ab2974e495841
 client:
@@ -17,6 +17,9 @@ client:
   x-throttled:
     - status_code: 403
       content: secondary rate limit
+x-external-id:
+  path: /repos/{owner}/{repo}
+  field: id
 resource_defaults:
   endpoint:
     params:

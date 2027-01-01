@@ -166,7 +166,7 @@ async fn bucket_fails_at_any_access() {
                     accesses: first..first + length,
                     answer_lost,
                 }));
-                let storage = Storage::new(Arc::<FaultyStore>::clone(&store), linear("acme"));
+                let storage = Storage::new(Arc::<FaultyStore>::clone(&store), linear());
                 let run = RunId::new();
 
                 assert_eq!(drive(&storage, run, capture).await, expected);
@@ -184,7 +184,7 @@ async fn bucket_fails_at_any_access() {
 #[tokio::test]
 async fn callers_of_one_run() {
     for steps_behind in 0..12 {
-        let storage = Storage::new(Arc::new(FaultyStore::default()), linear("acme"));
+        let storage = Storage::new(Arc::new(FaultyStore::default()), linear());
         let run = RunId::new();
         let (first, second) = tokio::join!(drive(&storage, run, FINISH), async {
             for _ in 0..steps_behind {
@@ -201,7 +201,7 @@ async fn callers_of_one_run() {
 #[tokio::test]
 async fn callers_of_two_runs() {
     for steps_behind in 0..6 {
-        let storage = Storage::new(Arc::new(FaultyStore::default()), linear("acme"));
+        let storage = Storage::new(Arc::new(FaultyStore::default()), linear());
         let (one, two) = (RunId::new(), RunId::new());
         let results = tokio::join!(started(&storage, one), async {
             for _ in 0..steps_behind {
@@ -228,7 +228,7 @@ async fn callers_of_two_runs() {
 /// A caller stalls between its two reads, while another one completes the run and starts the next.
 #[tokio::test]
 async fn stalled_caller() {
-    let storage = Storage::new(Arc::new(FaultyStore::default()), linear("acme"));
+    let storage = Storage::new(Arc::new(FaultyStore::default()), linear());
     let (run, next) = (RunId::new(), RunId::new());
     started(&storage, run).await.expect("the run should start");
 

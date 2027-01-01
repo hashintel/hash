@@ -598,6 +598,7 @@ def build(
             # the fetcher makes the session that does it.
             **({"x-throttled": connection["throttled"]} if "throttled" in connection else {}),
         },
+        "x-external-id": settings["external_id"],
         **(
             {
                 "resource_defaults": {

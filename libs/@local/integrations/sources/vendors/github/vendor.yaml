@@ -21,6 +21,11 @@ connection:
   throttled:
     - { status_code: 403, content: secondary rate limit }
 
+# The repository. Its owner and its name can change.
+external_id:
+  path: /repos/{owner}/{repo}
+  field: id
+
 description:
   url: https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json
   # Some lists are an object with the rows in one array beside this count.

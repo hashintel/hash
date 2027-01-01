@@ -474,10 +474,11 @@ resources:
   - `x-references`: the [references](#references) of a table. dlt's own `references` key keeps one per referenced table, and an issue refers to users twice.
   - `x-api`: the kind of API, which selects the fetcher.
   - `x-generated-from`: the SHA-256 digest of each file the version was generated from.
+  - `x-external-id`: where the vendor's own ID of what is collected is read, such as the ID of a Slack workspace. It tells two connections of one vendor apart. No step reads it yet.
   - `x-parent-table`, `x-embedded`, `x-link`: how a REST table is filled when it has no list of its own.
   - `x-throttled`: the answers of a REST vendor after which a request is sent again, in `client`.
 
-A folder keeps every version: `source.v1.yaml`, `source.v2.yaml` and so on. A version is never changed in what it collects, so an integration that still collects with an older version keeps a file that describes its tables. Only the digests of the files it was generated from and the order of its columns can be written again in place.
+A folder keeps every version: `source.v1.yaml`, `source.v2.yaml` and so on. A version is never changed in what it collects, so an integration that still collects with an older version keeps a file that describes its tables. Only the digests of the files it was generated from, `x-external-id` and the order of its columns can be written again in place.
 
 ### What the shared code decides, and what a vendor file decides
 
@@ -490,7 +491,7 @@ The code in `kinds` and `common` is the same for every vendor. A vendor is its f
 | A vendor's Python file | What no setting can describe, such as Gmail's history                   | Used before the shared code gets something new           |
 
 - **`kinds/rest/vendor.schema.yaml` and `kinds/graphql/vendor.schema.yaml` are the reference.** Each is a JSON Schema, written in YAML: every setting, what it says, the kind of its value and an example. A `vendor.yaml` that does not fit is refused, with the setting that is wrong. So a misspelled setting is not passed over, and a vendor that needs something new shows as such.
-- **A `vendor.yaml` has the same blocks for every vendor:** `connection` for how the API is reached, `description` for how its description is read, `changes` for how changed rows are found, and `tables`. Its comments say only what is special about the vendor.
+- **A `vendor.yaml` has the same blocks for every vendor:** `connection` for how the API is reached, `external_id` for the vendor's ID of what is collected, `description` for how its description is read, `changes` for how changed rows are found, and `tables`. Its comments say only what is special about the vendor.
 - **A new mechanism enters the shared code when a second vendor needs it.** Until then it is the first vendor's Python.
 - **A change to the shared code must leave every source file as it is.** The [check on the definitions](#on-the-definitions) compares the bytes for every vendor.
 - **Collecting reads the source file and not the generator.** A change to the generate step alters source files that are written later. A change to a fetcher alters how every source file is read, and a live run or recorded answers test that.

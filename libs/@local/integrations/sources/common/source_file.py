@@ -17,7 +17,7 @@ COMPARED_AS_TABLE = {"name", "primary_key", "columns", "x-references"}
 # The keys of a column that are compared one by one.
 COMPARED_AS_COLUMN = {"data_type", "nullable", "x-origin"}
 # The keys of a source file that say nothing about what is collected.
-NOT_COMPARED = {"resources", "x-version", "x-generated-from"}
+NOT_COMPARED = {"resources", "x-version", "x-generated-from", "x-external-id"}
 # The keys of a table whose order says nothing: the places that a table is filled from.
 UNORDERED = {"x-embedded"}
 

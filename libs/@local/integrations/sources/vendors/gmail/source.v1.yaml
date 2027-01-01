@@ -3,7 +3,7 @@ name: gmail
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:7290847eb5916dff270fc495969c7a81547d59922c932dc313a63783eb486764
+  vendor.yaml: sha256:a18b2fd9e8dd5feaf4617531f7df254607d9712f988e84424d83cb7c30dbf9a9
   description.json: sha256:4eac690c5c7852da2ec81d163cdc60325795699295825c16f70d6f65e4be2893
   inventory.json: sha256:ad6d6f997bed51368b121cd09abf57d879fcf21c4c10ed7217919f665140dbd2
 client:
@@ -19,6 +19,9 @@ client:
       content: rateLimitExceeded
     - status_code: 403
       content: userRateLimitExceeded
+x-external-id:
+  path: /gmail/v1/users/{userId}/profile
+  field: emailAddress
 resources:
   - name: labels
     x-origin: Label

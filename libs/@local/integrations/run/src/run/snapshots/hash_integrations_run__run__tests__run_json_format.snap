@@ -8,7 +8,7 @@ expression: record
     "integration": {
       "web": "00000000-0000-4000-8000-000000000001",
       "vendor": "linear",
-      "account": "acme"
+      "id": "00000000-0000-4000-8000-000000000002"
     },
     "submitted_at": "2026-07-22T10:00:00Z",
     "source_version": 2

@@ -1,6 +1,6 @@
 use bytes::Bytes;
 use rstest::rstest;
-use type_system::principal::actor_group::WebId;
+use type_system::{knowledge::entity::id::EntityUuid, principal::actor_group::WebId};
 use uuid::Uuid;
 
 use super::{Integration, Storage, StorageError};
@@ -11,16 +11,12 @@ const KEY: &str = "runs/run/run.json";
 
 #[test]
 fn place_is_stable() {
-    let storage = Storage::open(
-        minio_settings(9000),
-        "s3://integrations/prefix/",
-        linear("jane+work@example.com"),
-    )
-    .expect("should open the bucket");
+    let storage = Storage::open(minio_settings(9000), "s3://integrations/prefix/", linear())
+        .expect("should open the bucket");
     assert_eq!(
         storage.uri(),
         "s3://integrations/prefix/tenants/00000000-0000-4000-8000-000000000001/integrations/\
-         linear/jane+work@example.com",
+         linear/00000000-0000-4000-8000-000000000002",
         "the place should not change, because it is a storage format"
     );
 }
@@ -30,22 +26,26 @@ fn place_is_stable() {
 #[case::parent("..")]
 #[case::two_segments("acme/other")]
 #[case::encoded("acme#1")]
-fn integration_invalid_segment(#[case] segment: &str) {
+fn integration_invalid_vendor(#[case] vendor: &str) {
     let web = WebId::new(Uuid::new_v4());
-    for (vendor, account) in [("linear", segment), (segment, "acme")] {
-        assert_eq!(
-            error_of(Integration::new(web, vendor, account)),
-            StorageError::InvalidIntegration
-        );
-    }
+    let id = EntityUuid::new(Uuid::new_v4());
+    assert_eq!(
+        error_of(Integration::new(web, vendor, id)),
+        StorageError::InvalidIntegration
+    );
 }
 
 /// `run.json` could be written with such an ID, but not read back, which blocks the integration.
-#[test]
-fn integration_invalid_web() {
-    let web = WebId::new(Uuid::from_u128(1));
+#[rstest]
+#[case::web(Uuid::from_u128(1), Uuid::new_v4())]
+#[case::integration(Uuid::new_v4(), Uuid::from_u128(1))]
+fn integration_invalid_id(#[case] web: Uuid, #[case] id: Uuid) {
     assert_eq!(
-        error_of(Integration::new(web, "linear", "acme")),
+        error_of(Integration::new(
+            WebId::new(web),
+            "linear",
+            EntityUuid::new(id)
+        )),
         StorageError::InvalidIntegration
     );
 }
@@ -58,7 +58,7 @@ fn integration_invalid_web() {
 #[case::other_scheme("file://integrations")]
 fn open_invalid_bucket(#[case] bucket: &str) {
     assert_eq!(
-        error_of(Storage::open(minio_settings(9000), bucket, linear("acme"))),
+        error_of(Storage::open(minio_settings(9000), bucket, linear())),
         StorageError::InvalidBucket
     );
 }
@@ -69,7 +69,7 @@ async fn s3_errors_are_not_missing_files() {
     let storage = Storage::open(
         minio_settings(port).with_secret_access_key("wrong"),
         BUCKET,
-        linear("acme"),
+        linear(),
     )
     .expect("should open the bucket");
 
@@ -87,8 +87,8 @@ async fn s3_errors_are_not_missing_files() {
 #[tokio::test]
 async fn s3_replace_if_unchanged() {
     let (_minio, port) = minio().await;
-    let storage = Storage::open(minio_settings(port), BUCKET, linear("acme"))
-        .expect("should open the bucket");
+    let storage =
+        Storage::open(minio_settings(port), BUCKET, linear()).expect("should open the bucket");
     let write = async |expected, bytes| {
         storage
             .replace_if(KEY, expected, Bytes::from_static(bytes))

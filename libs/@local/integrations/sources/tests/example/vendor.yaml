@@ -20,6 +20,11 @@ connection:
   throttled:
     - { status_code: 403, content: too many requests }
 
+# The library that a key belongs to.
+external_id:
+  path: /keys/current
+  field: library.id
+
 description:
   python: describe.openapi
   wrapped_count: count

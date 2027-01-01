@@ -21,6 +21,12 @@ connection:
     - { status_code: 403, content: rateLimitExceeded }
     - { status_code: 403, content: userRateLimitExceeded }
 
+# The Google account. Drive refuses the request without `fields`.
+external_id:
+  path: /drive/v3/about
+  params: { fields: user(permissionId) }
+  field: user.permissionId
+
 description:
   url: https://www.googleapis.com/discovery/v1/apis/drive/v3/rest
   format: discovery

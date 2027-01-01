@@ -7,7 +7,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 title: The settings of a REST vendor
 type: object
 additionalProperties: false
-required: [name, api, connection, description, tables]
+required: [name, api, connection, external_id, description, tables]
 
 properties:
   name:
@@ -83,6 +83,29 @@ properties:
         type: array
         items: { $ref: "#/$defs/answer" }
         examples: [[{ status_code: 403, content: rateLimitExceeded }]]
+
+  external_id:
+    description: >-
+      The request that answers the vendor's own ID of what an integration collects: the workspace
+      or the mailbox that the tenant's secret belongs to, or the repository that the tenant names.
+      It tells two integrations of one vendor apart. Use an ID that stays the same when the
+      workspace or the repository is renamed.
+    type: object
+    additionalProperties: false
+    required: [path, field]
+    properties:
+      path:
+        description: The path of the request. A tenant's values fill its placeholders.
+        type: string
+        examples: ["/v1/users/me"]
+      params:
+        description: The query parameters of the request.
+        type: object
+        examples: [{ fields: user(permissionId) }]
+      field:
+        description: The field of the answer that holds the ID, as a path.
+        type: string
+        examples: [bot.workspace_id]
 
   description:
     description: The description the vendor publishes of its API, and how it is read.
