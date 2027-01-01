@@ -1,0 +1,42 @@
+[package]
+name              = "hash-integrations-run"
+description       = "Records the runs of an integration in S3 and runs their stages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[dependencies]
+# Public workspace dependencies
+error-stack = { workspace = true, public = true, features = ["std"] }
+type-system = { workspace = true, public = true }
+
+# Public third-party dependencies
+time  = { workspace = true, public = true, features = ["formatting", "parsing", "serde"] }
+tokio = { workspace = true, public = true, features = ["fs", "process"] }
+uuid  = { workspace = true, public = true, features = ["serde", "v4"] }
+
+# Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
+
+# Private third-party dependencies
+bytes        = { workspace = true }
+derive_more  = { workspace = true, features = ["display", "error", "from"] }
+object_store = { workspace = true, features = ["aws"] }
+serde        = { workspace = true, features = ["alloc", "derive"] }
+serde_json   = { workspace = true }
+tempfile     = { workspace = true }
+
+[dev-dependencies]
+async-trait            = { workspace = true }
+futures-util           = { workspace = true }
+insta                  = { workspace = true, features = ["json"] }
+pretty_assertions      = { workspace = true }
+rstest                 = { workspace = true }
+testcontainers         = { workspace = true }
+testcontainers-modules = { workspace = true, features = ["minio"] }
+tokio                  = { workspace = true, features = ["macros", "rt", "time"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,23 @@
+---
+source: libs/@local/integrations/run/src/run/tests.rs
+expression: record
+---
+{
+  "input": {
+    "run": "00000000-0000-0000-0000-000000000001",
+    "integration": {
+      "web": "00000000-0000-4000-8000-000000000001",
+      "vendor": "linear",
+      "account": "acme"
+    },
+    "submitted_at": "2026-07-22T10:00:00Z",
+    "source_version": 2
+  },
+  "finished": [
+    "collect"
+  ],
+  "failure": {
+    "stage": "capture",
+    "message": "a file holds no key column"
+  }
+}
