@@ -58,6 +58,7 @@ const cardStyle = css({
 
 const rowStyle = css({
   display: "flex",
+  flexShrink: "0",
   alignItems: "center",
   justifyContent: "space-between",
   gap: "2",
@@ -67,6 +68,8 @@ const rowStyle = css({
 
 const textStyle = css({
   margin: "0",
+  // Gives way in a card that is lower than its content.
+  minHeight: "[0]",
   maxHeight: "[200px]",
   overflowY: "auto",
   overflowWrap: "anywhere",
@@ -82,10 +85,17 @@ const takesEscape = (target: EventTarget | null): boolean =>
     'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
   ) !== null;
 
-const TourCard = ({ tour, step, index }: RunningTour) => {
+const TourCard = ({
+  running,
+  host,
+}: {
+  running: RunningTour;
+  /** What holds the card, if not the canvas. */
+  host: HTMLElement | undefined;
+}) => {
+  const { tour, step, index } = running;
   const { goTo, end } = use(TourPlayerContext);
   const objectViews = use(ObjectViewsContext);
-  const host = use(TourCardHostContext);
   const windows = use(WindowFramesContext);
   const insets = useCanvasInsetsReader();
   const isAnimated = useAnimationsEnabled();
@@ -137,6 +147,14 @@ const TourCard = ({ tour, step, index }: RunningTour) => {
         focusedBefore.focus({ preventScroll: true });
       }
     };
+  }, []);
+  // The canvas hides in an `Activity`, which ends this effect. The card stands
+  // outside the canvas, where React would leave it on screen.
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    card?.style.removeProperty("display");
+
+    return () => card?.style.setProperty("display", "none");
   }, []);
   // Each step takes the focus back from outside the card, and from a button it
   // disables, and shows its text from the top. `tour` is new for each start.
@@ -239,7 +257,7 @@ const TourCard = ({ tour, step, index }: RunningTour) => {
   // The layer stays over the canvas, for what is measured against it.
   return (
     <div ref={layerRef} className={layerStyle}>
-      {host === null ? card : createPortal(card, host)}
+      {host ? createPortal(card, host) : card}
     </div>
   );
 };
@@ -247,7 +265,8 @@ const TourCard = ({ tour, step, index }: RunningTour) => {
 /** The card of the running tour, over the canvas and beside the objects of its step. */
 export const TourOverlay = () => {
   const running = useStore(use(TourPlayerContext).running);
+  const host = use(TourCardHostContext);
   useTourNet();
 
-  return running && <TourCard {...running} />;
+  return running && host !== null && <TourCard running={running} host={host} />;
 };

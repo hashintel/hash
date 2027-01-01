@@ -6,7 +6,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { useState } from "react";
+import { Activity, useState } from "react";
 import { afterEach, expect, it } from "vitest";
 
 import { createObjectViewRegistry } from "../../../object-views/object-view-registry";
@@ -207,20 +207,23 @@ it("ends on Escape in a window too, but not in one of its fields", () => {
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it("stands in the element the editor gives it, and answers its keys there", () => {
-  const Editor = () => {
-    const [host, setHost] = useState<HTMLElement | null>(null);
+const EditorWithHost = ({ isHidden = false }: { isHidden?: boolean }) => {
+  const [host, setHost] = useState<HTMLElement | null>(null);
 
-    return (
-      <>
+  return (
+    <>
+      <Activity mode={isHidden ? "hidden" : "visible"}>
         <TourCardHostContext value={host}>
           <Canvas />
         </TourCardHostContext>
-        <div ref={setHost} data-testid="over-the-windows" />
-      </>
-    );
-  };
-  render(<Editor />);
+      </Activity>
+      <div ref={setHost} data-testid="over-the-windows" />
+    </>
+  );
+};
+
+it("stands in the element the editor gives it, and answers its keys there", () => {
+  render(<EditorWithHost />);
   act(() => {
     tours.start({ title: "SIR", steps });
   });
@@ -232,4 +235,29 @@ it("stands in the element the editor gives it, and answers its keys there", () =
   expect(screen.queryByText("2 of 2")).not.toBeNull();
   fireEvent.keyDown(screen.getByText("Node"), { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("is placed and has the focus for a tour that started before the editor mounted", () => {
+  tours.start({ title: "SIR", steps });
+  render(<EditorWithHost />);
+  const card = screen.getByRole("dialog", { name: "SIR" });
+
+  expect(screen.getByTestId("over-the-windows").contains(card)).toBe(true);
+  expect(card.style.transform).not.toBe("");
+  expect(document.activeElement).toBe(card);
+  act(() => tours.end());
+});
+
+it("hides with the canvas, and shows again with it", () => {
+  const { rerender } = render(<EditorWithHost />);
+  act(() => {
+    tours.start({ title: "SIR", steps });
+  });
+  const card = screen.getByRole("dialog", { name: "SIR" });
+
+  rerender(<EditorWithHost isHidden />);
+  expect(card.style.display).toBe("none");
+  rerender(<EditorWithHost />);
+  expect(card.style.display).toBe("");
+  act(() => tours.end());
 });
