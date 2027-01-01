@@ -391,6 +391,7 @@ From `@hashintel/petrinaut/ui/plugin`. `<Petrinaut>` itself comes from
 - `definePetrinautPlugin(manifest)`: the definition.
   `definePetrinautPlugin(manifest, implementation)`: the plugin.
 - `pluginService<T>()`: the type marker for `provides`.
+- `defineVisualizer<Compiled>(visualizer)`: types a [visualizer](#visualizer).
 
 ### Types
 
@@ -473,6 +474,10 @@ From `@hashintel/petrinaut/ui/plugin`. `<Petrinaut>` itself comes from
   `{ itemType, itemId }`, or `null`.
 - `interpretViewHir(view, props)`: evaluates a lowered view for one state,
   into `ViewElementValue` elements and the values written between them.
+- `changedNamesMessage(nameChanges)`: what to say after opening a file whose
+  names had to change to fit the rules, or `null` when none did.
+- `unrewrittenCodeMessage(nameChanges, sdcpn)`: what to say when code of that
+  file still reads a former name, or `null` when all of it was rewritten.
 
 ## Error messages
 
