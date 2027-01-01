@@ -10,7 +10,6 @@ import {
 import {
   latestTurnChanges,
   netElementLookupOf,
-  projectLedger,
   recordedNetChanges,
   recordedNetChangesInputKey,
   turnIdsOf,
@@ -22,7 +21,7 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { selectedLedgerAddresses } from "./comment-anchor";
 import { shortQuote } from "./comment-messages";
-import { LedgerDocument } from "./document";
+import { firstShownIn, LedgerDocument } from "./document";
 import {
   canvasSelectionBasis,
   reflectionsNotInNet,
@@ -36,6 +35,7 @@ import {
   reflectionsSwitchLabel,
 } from "./wording";
 
+import type { LedgerCitation } from "../chat/markdown/ledger-record-link";
 import type { PendingComments, PendingCommentsState } from "./comments";
 import type { FoldedLedgerHistory } from "./history";
 import type { SDCPN, SelectionItem } from "@hashintel/petrinaut-core";
@@ -293,16 +293,19 @@ export interface LedgerCanvas {
  * as it is and marks the records behind it, and a reflection's net elements
  * can be selected on the canvas. With `comments`, the user can select text and
  * comment on the records it touches. Once `versionLoaded`, reflections on
- * elements the open net lacks are marked as not in this version.
+ * elements the open net lacks are marked as not in this version. A `citation`
+ * marks its record instead, until the selection changes or the user clears it.
  */
 export const LedgerPane = ({
   history,
+  citation,
   canvas,
   comments,
   highlightChanges = true,
   versionLoaded = false,
 }: {
   history: FoldedLedgerHistory;
+  citation?: LedgerCitation;
   canvas: LedgerCanvas;
   /** The editor's pending comments, which the composer sends to Brunch. */
   comments?: PendingComments;
@@ -321,7 +324,7 @@ export const LedgerPane = ({
     comments?.subscribe ?? subscribeToNothing,
     comments?.get ?? readNoPending,
   );
-  const { ledger, messages } = history;
+  const { ledger, messages, projection } = history;
   const changed =
     highlightChanges && ledger
       ? latestTurnChanges({ messages }, ledger)
@@ -340,7 +343,25 @@ export const LedgerPane = ({
       }),
     [ledger, canvas.selection, changes, turns, canvas.net],
   );
-  const projection = ledger && projectLedger(ledger);
+  const selectionKey = JSON.stringify(canvas.selection);
+  // The latest citation, with the selection it marks its record under until it ends.
+  const [cited, setCited] = useState<{
+    citation?: LedgerCitation;
+    selectionKey?: string;
+  }>({});
+  const needsReflections = ({ address }: LedgerCitation) =>
+    projection && !firstShownIn(projection, false).has(address);
+  const activeCitation = cited.selectionKey ? cited.citation : undefined;
+  if (citation !== cited.citation) {
+    setCited({ citation, selectionKey });
+    if (citation && needsReflections(citation)) setShowReflections(true);
+  } else if (activeCitation && selectionKey !== cited.selectionKey) {
+    setCited({ citation });
+  }
+  const traced = activeCitation
+    ? new Set([activeCitation.address])
+    : tracedAddresses(basis?.trace);
+  const tracedKey = [...traced].join(" ");
   const reflectionCount = {
     held: ledger?.reflections.length ?? 0,
     added:
@@ -352,6 +373,14 @@ export const LedgerPane = ({
     ledger && versionLoaded
       ? reflectionsNotInNet(ledger, openNetElements)
       : undefined;
+
+  useEffect(() => {
+    if (activeCitation) paneRef.current?.focus({ preventScroll: true });
+    documentRef.current?.querySelector("[data-traced]")?.scrollIntoView({
+      block: activeCitation ? "center" : "nearest",
+      behavior: "smooth",
+    });
+  }, [activeCitation, tracedKey]);
 
   useEffect(() => {
     if (!comments) return;
@@ -380,6 +409,7 @@ export const LedgerPane = ({
     <section
       ref={paneRef}
       aria-label="Ledger"
+      tabIndex={-1}
       className={css({
         position: "relative",
         minWidth: "0",
@@ -400,6 +430,7 @@ export const LedgerPane = ({
             className={css({
               display: "flex",
               alignItems: "center",
+              flexWrap: "wrap",
               gap: "2",
               fontSize: "xs",
               color: "neutral.s90",
@@ -410,18 +441,34 @@ export const LedgerPane = ({
               aria-labelledby={`${id}-reflections`}
               size="xs"
               value={showReflections}
-              onChange={setShowReflections}
+              onChange={(show) => {
+                setShowReflections(show);
+                if (!show && activeCitation && needsReflections(activeCitation))
+                  setCited({ citation });
+              }}
             />
             <span id={`${id}-reflections`}>
               {reflectionsSwitchLabel(reflectionCount)}
             </span>
+            {activeCitation && (
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => {
+                  paneRef.current?.focus({ preventScroll: true });
+                  setCited({ citation });
+                }}
+              >
+                Clear highlight
+              </Button>
+            )}
           </div>
           {basis && <SelectionBasis basis={basis} />}
           <div ref={documentRef}>
             <LedgerDocument
               projection={projection}
               options={{
-                traced: tracedAddresses(basis?.trace),
+                traced,
                 changed: changed ?? new Map(),
                 showReflections,
                 ...(notInThisVersion ? { notInThisVersion } : {}),

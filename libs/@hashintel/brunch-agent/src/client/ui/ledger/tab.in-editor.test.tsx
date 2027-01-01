@@ -49,11 +49,13 @@ vi.mock("@flue/sdk", async (importOriginal) => ({
     server.createFlueClient(options),
 }));
 
+const scrollIntoView = vi.fn();
+
 // Kept until the environment is disposed: the language server starts lazily.
 beforeAll(async () => {
   vi.stubGlobal("ResizeObserver", NoopResizeObserver);
   vi.stubGlobal("Worker", InProcessLspWorker);
-  Element.prototype.scrollIntoView = vi.fn();
+  Element.prototype.scrollIntoView = scrollIntoView;
   await preloadLanguageServer();
 }, 30_000);
 
@@ -183,6 +185,112 @@ test("a reflection's net elements become the editor's selection, which the Ledge
   expect(page.api().editor.navigation.get().selection).toEqual([
     { type: "place", id: reservoirId },
   ]);
+});
+
+test("clicking a record ID in a reply opens the Ledger at that record", async () => {
+  server.holdHistory();
+  const page = renderBrunchPage({ server, initial: withReservoir });
+  const [question, ledgerReply] = firstTurn;
+  if (!question || !ledgerReply)
+    throw new Error("The first turn has two messages.");
+  const answered = [
+    question,
+    reply("assistant-1", "submission-0", [
+      ...ledgerReply.parts,
+      ledgerCommit(
+        "ledger-2",
+        [
+          [
+            "claim/create",
+            {
+              text: "How fast does it drain?",
+              origin: "inferred",
+              status: "open",
+              entities: ["e1"],
+            },
+          ],
+        ],
+        ["c1"],
+      ),
+      {
+        type: "text",
+        state: "done",
+        text: "The place follows r1, not r9, and c1 is still open.",
+      },
+    ]),
+  ];
+  await page.publish({ messages: answered, settlements: [firstSettled] });
+  act(() => server.releaseHistory());
+  await openBrunch();
+  const link = await screen.findByRole("button", {
+    name: "Show r1 in the Ledger",
+  });
+  expect(
+    screen.getByRole("button", { name: "Show c1 in the Ledger" }),
+  ).not.toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Show r9 in the Ledger" }),
+  ).toBeNull();
+  await act(async () => fireEvent.click(link));
+
+  expect(
+    screen.getByRole("tab", { name: /Ledger/u }).getAttribute("aria-selected"),
+  ).toBe("true");
+  const ledger = screen.getByRole("region", { name: "Ledger" });
+  expect(
+    [...ledger.querySelectorAll<HTMLElement>("[data-traced]")].map(
+      ({ dataset }) => dataset.ledgerAddress,
+    ),
+  ).toEqual(["r1"]);
+  expect(document.activeElement).toBe(ledger);
+
+  // The same link again scrolls to the record again.
+  const scrollsToRecord = () =>
+    scrollIntoView.mock.contexts.filter(
+      (element) => (element as HTMLElement).dataset.ledgerAddress === "r1",
+    ).length;
+  const scrolls = scrollsToRecord();
+  expect(scrolls).toBeGreaterThan(0);
+  await act(async () =>
+    fireEvent.click(screen.getByRole("tab", { name: /Chat/u })),
+  );
+  await act(async () => fireEvent.click(link));
+  expect(scrollsToRecord()).toBe(scrolls + 1);
+
+  // The editor's navigation changes, but not its selection.
+  await act(async () =>
+    page.api().editor.navigate((current) => ({ ...current, mode: "simulate" })),
+  );
+  expect(
+    screen.getByRole("button", { name: "Clear highlight" }),
+  ).not.toBeNull();
+
+  // The record leaves the Ledger while another stays, then returns: the
+  // citation has ended.
+  const cleared = () =>
+    waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Clear highlight" }),
+      ).toBeNull(),
+    );
+  await page.publish({
+    messages: [
+      question,
+      reply("assistant-1", "submission-0", [
+        ledgerCommit("ledger-1", [hillcrest], ["e1"]),
+      ]),
+    ],
+    settlements: [firstSettled],
+  });
+  await cleared();
+  expect(ledger.querySelector('[data-ledger-address="e1"]')).not.toBeNull();
+  await page.publish({ messages: answered, settlements: [firstSettled] });
+  await screen.findByRole("button", {
+    name: "Show r1 in the Ledger",
+    hidden: true,
+  });
+  await cleared();
+  expect(document.querySelector("[data-traced]")).toBeNull();
 });
 
 test("after a version load, the Ledger marks the reflection on an element the open net lacks", async () => {

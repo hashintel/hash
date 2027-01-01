@@ -1195,7 +1195,7 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
     expect(screen.getByText("3 runs")).toBeTruthy();
     expect(screen.getByText("Queue length")).toBeTruthy();
     expect(
-      screen.getByText("Results shown in chat; experiment is no longer open."),
+      screen.getByText("This run is no longer available in the editor."),
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Retry run" }));

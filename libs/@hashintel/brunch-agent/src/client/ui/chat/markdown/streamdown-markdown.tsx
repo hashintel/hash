@@ -1,5 +1,6 @@
 import { Streamdown, type StreamdownProps } from "streamdown";
 
+import { LedgerRecordLink, linkLedgerRecords } from "./ledger-record-link";
 import { MarkdownCodeBlock } from "./markdown-code-block";
 import { MarkdownStreamingContext } from "./markdown-diagram";
 import {
@@ -25,12 +26,13 @@ export const markdownUrlTransform = (url: string): string => {
 const disallowedElements = ["img"];
 
 /**
- * No rehype plugins: Streamdown's defaults parse raw HTML into elements
+ * None of Streamdown's default rehype plugins: they parse raw HTML into elements
  * (`rehype-raw`), then sanitize and harden it. Without them, raw HTML in
  * model text stays literal text, and a dropped link keeps only its text
  * rather than gaining a "[blocked]" label.
  */
 const rehypePlugins: NonNullable<StreamdownProps["rehypePlugins"]> = [];
+const recordLinkingPlugins: typeof rehypePlugins = [linkLedgerRecords];
 
 const MarkdownTable = ({
   node: _node,
@@ -113,6 +115,7 @@ const components: NonNullable<StreamdownProps["components"]> = {
   h5: "h5",
   h6: "h6",
   hr: "hr",
+  "ledger-record": LedgerRecordLink,
   li: "li",
   ol: "ol",
   p: "p",
@@ -137,9 +140,11 @@ const components: NonNullable<StreamdownProps["components"]> = {
 export const StreamdownMarkdown = ({
   children,
   isStreaming,
+  linkRecords,
 }: {
   children: string;
   isStreaming: boolean;
+  linkRecords: boolean;
 }) => (
   <MarkdownStreamingContext value={isStreaming}>
     <Streamdown
@@ -148,7 +153,7 @@ export const StreamdownMarkdown = ({
       disallowedElements={disallowedElements}
       isAnimating={isStreaming}
       parseIncompleteMarkdown={isStreaming}
-      rehypePlugins={rehypePlugins}
+      rehypePlugins={linkRecords ? recordLinkingPlugins : rehypePlugins}
       urlTransform={markdownUrlTransform}
     >
       {children}

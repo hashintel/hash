@@ -1,6 +1,8 @@
 import {
   foldCommits,
+  projectLedger,
   type LedgerHistoryMessage,
+  type LedgerProjection,
   type LedgerState,
 } from "@hashintel/brunch-agent";
 
@@ -11,6 +13,8 @@ export type FoldedLedgerHistory = {
   readonly activityIdentities: readonly string[];
   /** The folded Ledger; absent before the first commit. */
   readonly ledger: LedgerState | undefined;
+  /** What the Ledger shows, projected from `ledger`. */
+  readonly projection: LedgerProjection | undefined;
 };
 
 /** Folds only accepted commits; refused, failed, pending and unbound calls never appear. */
@@ -18,10 +22,12 @@ export const foldLedgerHistory = (
   messages: readonly LedgerHistoryMessage[],
 ): FoldedLedgerHistory => {
   const { commits, state } = foldCommits({ messages });
+  const ledger = commits.length > 0 ? state : undefined;
   return {
     messages,
     activityIdentities: commits.map(({ commitId }) => commitId),
-    ledger: commits.length > 0 ? state : undefined,
+    ledger,
+    projection: ledger && projectLedger(ledger),
   };
 };
 
@@ -30,4 +36,5 @@ export const emptyLedgerHistory: FoldedLedgerHistory = {
   messages: [],
   activityIdentities: [],
   ledger: undefined,
+  projection: undefined,
 };

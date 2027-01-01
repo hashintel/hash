@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { Button, TextArea, Tooltip } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -585,21 +585,12 @@ export const LedgerDocument = ({
   projection: LedgerProjection;
   options: LedgerDocumentOptions;
 }) => {
-  const articleRef = useRef<HTMLElement>(null);
-  const tracedKey = [...options.traced].join(" ");
-  useEffect(() => {
-    if (tracedKey === "") return;
-    articleRef.current
-      ?.querySelector("[data-traced]")
-      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [tracedKey]);
   const documentContext: DocumentContext = {
     ...options,
     firstShownIn: firstShownIn(projection, options.showReflections),
   };
   return (
     <article
-      ref={articleRef}
       className={documentStyle}
       data-testid="ledger-document"
       data-tracing={options.traced.size > 0 ? "" : undefined}

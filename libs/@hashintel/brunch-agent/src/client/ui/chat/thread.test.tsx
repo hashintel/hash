@@ -16,6 +16,7 @@ import {
   type ThreadRuntimeProps,
 } from "../thread-runtime";
 import { preloadMarkdown } from "./markdown";
+import { LedgerRecordLinksContext } from "./markdown/ledger-record-link";
 import { Thread, type ThreadPieceProps } from "./thread";
 import { scrollToLatestStyle } from "./thread/styles";
 
@@ -750,6 +751,33 @@ describe("Thread", () => {
       "Thinking it over",
     );
     expect(reply.querySelector('[data-answer="brunch"]')).not.toBeNull();
+  });
+
+  test("links record IDs in answers only, not in reasoning, the user's text or notes", () => {
+    const settled = viewOf([
+      user("u1", "Is c2 right?"),
+      systemNote("s1", "Noted c2."),
+      assistant("a1", complete, [
+        { type: "reasoning", text: "Checking c2 first", state: "done" },
+        { type: "text", text: "Yes, c2 holds.", state: "done" },
+      ]),
+    ]);
+    const { container } = render(
+      <LedgerRecordLinksContext
+        value={{ addresses: new Set(["c2"]), open: () => {} }}
+      >
+        <ThreadRuntimeProvider source={source(settled)}>
+          <Thread />
+        </ThreadRuntimeProvider>
+      </LedgerRecordLinksContext>,
+    );
+    expect(container.textContent).toContain("Checking c2 first");
+    const links = [
+      ...container.querySelectorAll('[aria-label="Show c2 in the Ledger"]'),
+    ];
+    expect(
+      links.map((link) => link.closest("[data-answer]")?.textContent),
+    ).toEqual(["Yes, c2 holds."]);
   });
 
   test("offers a message whose admission went unconfirmed a retry of that send, not a new turn", () => {

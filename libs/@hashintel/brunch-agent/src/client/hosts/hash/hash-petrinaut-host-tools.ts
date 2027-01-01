@@ -110,17 +110,17 @@ const sourceArcExists = (
  */
 const createExperiment = async (
   request: PetrinautExperimentRequest,
-  { document, experiments, signal }: PetrinautAiAutomaticToolExecuteParams,
+  params: PetrinautAiAutomaticToolExecuteParams,
 ) => {
-  const result = await runCheckedExperiment(
-    { document, experiments },
-    request,
-    { signal },
-  );
+  const { signal, onProgress } = params;
+  const result = await runCheckedExperiment(params, request, {
+    signal,
+    onProgress,
+  });
   if (result.status !== "complete") return result;
   // The record is complete when `run` resolves; read it before anything
   // can remount the editor. Without one there is nothing to summarise.
-  const record = experiments.records
+  const record = params.experiments.records
     .get()
     .find(({ id }) => id === result.experimentId);
   if (!record) return result;

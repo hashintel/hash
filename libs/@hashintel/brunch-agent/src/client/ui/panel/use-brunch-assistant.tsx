@@ -38,6 +38,7 @@ import { BrunchExperimentFollowUp } from "../cards/draft-experiment/experiment-f
 import { WithBrunchEditorApi } from "../editor-api";
 import { showLedgerComments } from "../ledger/comment-messages";
 import { LedgerCommentsBar } from "../ledger/comments-bar";
+import { firstShownIn } from "../ledger/document";
 import { emptyLedgerHistory, foldLedgerHistory } from "../ledger/history";
 import { LedgerTab } from "../ledger/tab";
 import { useLatest } from "../shared/use-latest";
@@ -875,6 +876,11 @@ export const useBrunchAssistant = ({
         : foldLedgerHistory(ledgerMessages),
     [ledgerMessages],
   );
+  const projection = ledgerHistory?.projection;
+  const recordAddresses = useMemo(
+    () => projection && new Set(firstShownIn(projection, true).keys()),
+    [projection],
+  );
   // `BrunchProvider` publishes this from a layout effect when it changes, which
   // renders the whole panel again with it.
   const assistant = useMemo((): BrunchPanelConfig | null => {
@@ -899,6 +905,7 @@ export const useBrunchAssistant = ({
       additionalTab: {
         label: "Ledger",
         activityIdentities,
+        ...(recordAddresses === undefined ? {} : { recordAddresses }),
         content: (
           <LedgerTab
             owner={sessionOwner}
@@ -1035,6 +1042,7 @@ export const useBrunchAssistant = ({
     lookupEntities,
     mapVoiceMessages,
     mutationApprovalTools,
+    recordAddresses,
     sessionOwner,
     setInterviewBudgetLevel,
     starterChips,

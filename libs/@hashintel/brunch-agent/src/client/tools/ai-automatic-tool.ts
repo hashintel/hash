@@ -38,6 +38,9 @@ export type PetrinautAiAutomaticToolExecuteParams<Input = unknown> = {
   readDiagnosticsContext: () => Promise<string>;
   toolCallId: string;
   signal: AbortSignal;
+  onProgress?: NonNullable<
+    Parameters<PluginExperiments["run"]>[1]
+  >["onProgress"];
 };
 
 /**
@@ -96,5 +99,6 @@ export const definePetrinautAiAutomaticTool = <Input, Output>(
       readDiagnosticsContext: params.readDiagnosticsContext,
       toolCallId: params.toolCallId,
       signal: params.signal,
+      onProgress: params.onProgress,
     }),
 });

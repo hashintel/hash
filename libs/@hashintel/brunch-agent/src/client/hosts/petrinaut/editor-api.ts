@@ -8,6 +8,7 @@ const brunchAccess = {
   document: "write",
   experiments: "write",
   editor: "write",
+  windows: "write",
 } as const;
 
 /** What Brunch's chat, cards and controls reach inside the editor. */
