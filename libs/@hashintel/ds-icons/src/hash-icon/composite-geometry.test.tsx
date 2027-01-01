@@ -60,6 +60,26 @@ describe.each([
     },
   );
 
+  it.each([
+    ["solarSystem", 3],
+    ["gauge", 1],
+    ["radar", 1],
+  ] as const)(
+    "keeps the solid dots in %s independent of the stroke weight",
+    (name, count) => {
+      for (const variant of ["outline", "filled"] as const) {
+        const svg = draw(name, variant, 700);
+        const dots = svg.querySelectorAll(
+          'circle[fill="currentColor"][stroke="none"]',
+        );
+        expect(dots).toHaveLength(count);
+        for (const path of svg.querySelectorAll("path")) {
+          expect(path.closest("[fill]")?.getAttribute("fill")).toBe("none");
+        }
+      }
+    },
+  );
+
   it.each(["boxLocation", "entityEdit", "entityPlus"] as const)(
     "keeps the top of the compact box in %s free of a tape seam",
     (name) => {
