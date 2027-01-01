@@ -27,8 +27,8 @@ fn place_is_stable() {
 #[case::two_segments("acme/other")]
 #[case::encoded("acme#1")]
 fn integration_invalid_vendor(#[case] vendor: &str) {
-    let web = WebId::new(Uuid::new_v4());
-    let id = EntityUuid::new(Uuid::new_v4());
+    let web = WebId::new(Uuid::now_v7());
+    let id = EntityUuid::new(Uuid::now_v7());
     assert_eq!(
         error_of(Integration::new(web, vendor, id)),
         StorageError::InvalidIntegration
@@ -37,8 +37,8 @@ fn integration_invalid_vendor(#[case] vendor: &str) {
 
 /// `run.json` could be written with such an ID, but not read back, which blocks the integration.
 #[rstest]
-#[case::web(Uuid::from_u128(1), Uuid::new_v4())]
-#[case::integration(Uuid::new_v4(), Uuid::from_u128(1))]
+#[case::web(Uuid::from_u128(1), Uuid::now_v7())]
+#[case::integration(Uuid::now_v7(), Uuid::from_u128(1))]
 fn integration_invalid_id(#[case] web: Uuid, #[case] id: Uuid) {
     assert_eq!(
         error_of(Integration::new(

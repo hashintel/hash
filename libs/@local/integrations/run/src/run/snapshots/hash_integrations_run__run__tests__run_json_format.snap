@@ -1,10 +1,11 @@
 ---
 source: libs/@local/integrations/run/src/run/tests.rs
-expression: record
+expression: json
 ---
 {
   "input": {
     "run": "00000000-0000-0000-0000-000000000001",
+    "number": 1,
     "integration": {
       "web": "00000000-0000-4000-8000-000000000001",
       "vendor": "linear",
@@ -13,11 +14,15 @@ expression: record
     "submitted_at": "2026-07-22T10:00:00Z",
     "source_version": 2
   },
-  "finished": [
-    "collect"
-  ],
+  "stages": {
+    "collect": {
+      "started_at": "1970-01-01T00:00:00Z",
+      "finished_at": "1970-01-01T00:00:00Z"
+    }
+  },
   "failure": {
     "stage": "capture",
+    "failed_at": "1970-01-01T00:00:00Z",
     "message": "a file holds no key column"
   }
 }

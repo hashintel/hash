@@ -49,7 +49,7 @@ impl Storage {
         Self::open(AmazonS3Builder::from_env(), bucket, integration)
     }
 
-    fn open(
+    pub(crate) fn open(
         settings: AmazonS3Builder,
         bucket: &str,
         integration: Integration,

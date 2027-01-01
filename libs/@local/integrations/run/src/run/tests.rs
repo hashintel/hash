@@ -1,17 +1,20 @@
+use alloc::sync::Arc;
+
 use pretty_assertions::assert_eq;
 use rstest::rstest;
+use time::OffsetDateTime;
 use tokio::process::Command;
 use uuid::Uuid;
 
 use super::{
-    Failure, RunError, RunId, RunRecord, Stage, complete,
+    Failure, FinishedStage, RunError, RunId, RunRecord, Stage, complete,
     current::{self, CURRENT_FILE, Current},
-    load, run_file, save,
+    load, run_file, save, start,
 };
 use crate::{
     stage::{StageError, run_stage},
     storage::Storage,
-    testing::{error_of, memory, started},
+    testing::{Fault, FaultyStore, error_of, linear, memory, start_input, started},
 };
 
 pub(crate) const FIRST: RunId = RunId(Uuid::from_u128(1));
@@ -28,7 +31,11 @@ async fn current(storage: &Storage) -> Current {
 async fn started_and_finished(storage: &Storage, run: RunId) -> RunRecord {
     started(storage, run).await;
     let (mut record, version) = load(storage, run).await.expect("should load run.json");
-    record.finished = vec![Stage::Collect, Stage::Capture];
+    let finished = FinishedStage {
+        started_at: OffsetDateTime::UNIX_EPOCH,
+        finished_at: OffsetDateTime::UNIX_EPOCH,
+    };
+    record.stages = [(Stage::Collect, finished), (Stage::Capture, finished)].into();
     save(storage, &record, Some(version))
         .await
         .expect("should save run.json");
@@ -47,12 +54,14 @@ async fn completed(storage: &Storage, run: RunId) {
 async fn run_json_format() {
     let storage = memory();
     let mut record = started_and_finished(&storage, FIRST).await;
-    record.finished = vec![Stage::Collect];
+    record.stages.remove(&Stage::Capture);
     record.failure = Some(Failure {
         stage: Stage::Capture,
+        failed_at: OffsetDateTime::UNIX_EPOCH,
         message: "a file holds no key column".into(),
     });
-    insta::assert_json_snapshot!(record);
+    let json = serde_json::to_string_pretty(&record).expect("should serialize to JSON");
+    insta::assert_snapshot!(json);
 }
 
 /// A misspelt field in a file that was edited by hand must not read as an empty one.
@@ -102,6 +111,7 @@ async fn start_repeated() {
         Current {
             active: Some(SECOND),
             last_completed: Some(FIRST),
+            last_number: 2,
         }
     );
     completed(&storage, SECOND).await;
@@ -112,8 +122,30 @@ async fn start_repeated() {
             Current {
                 active: None,
                 last_completed: Some(SECOND),
+                last_number: 2,
             },
             "a repeated start should change nothing"
         );
     }
+}
+
+/// The numbers order the versions of a row, so no two runs that wrote rows may share one.
+#[tokio::test]
+async fn interrupted_start_gets_a_later_number() {
+    // The third access of a start makes the run active.
+    let store = FaultyStore::new(Fault {
+        accesses: 2..3,
+        answer_lost: false,
+    });
+    let storage = Storage::new(Arc::new(store), linear());
+    assert_eq!(
+        error_of(start(&storage, start_input(FIRST)).await),
+        RunError::Storage
+    );
+    completed(&storage, SECOND).await;
+    started(&storage, FIRST).await;
+
+    let (first, _) = load(&storage, FIRST).await.expect("should load run.json");
+    let (second, _) = load(&storage, SECOND).await.expect("should load run.json");
+    assert_eq!((second.input.number, first.input.number), (1, 2));
 }

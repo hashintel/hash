@@ -17,6 +17,8 @@ pub(super) const CURRENT_FILE: &str = "current.json";
 pub(crate) struct Current {
     pub active: Option<RunId>,
     pub last_completed: Option<RunId>,
+    /// The number of the run that started last, also if it was given up.
+    pub last_number: u32,
 }
 
 /// Reads `current.json` and its version. A missing file is an integration without runs.
@@ -63,6 +65,7 @@ pub async fn complete(storage: &Storage, run: RunId) -> Result<(), Report<RunErr
     let completed = Current {
         active: None,
         last_completed: Some(run),
+        ..current
     };
     write(storage, CURRENT_FILE, &completed, version).await
 }

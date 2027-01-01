@@ -5,6 +5,7 @@
 
 extern crate alloc;
 
+mod lake;
 mod run;
 mod stage;
 mod storage;
@@ -14,7 +15,11 @@ mod testing;
 mod tests;
 
 pub use self::{
-    run::{Failure, Input, RunError, RunId, RunRecord, Stage, StartInput, complete, start},
+    lake::{Lake, LakeError, SourceFile, SourceFileError},
+    run::{
+        Failure, FinishedStage, Input, RunError, RunId, RunRecord, Stage, StartInput, complete,
+        start,
+    },
     stage::{StageError, run_stage},
     storage::{Integration, Storage, StorageError},
 };

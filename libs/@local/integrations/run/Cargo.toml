@@ -15,7 +15,7 @@ type-system = { workspace = true, public = true }
 # Public third-party dependencies
 time  = { workspace = true, public = true, features = ["formatting", "parsing", "serde"] }
 tokio = { workspace = true, public = true, features = ["fs", "process"] }
-uuid  = { workspace = true, public = true, features = ["serde", "v4"] }
+uuid  = { workspace = true, public = true, features = ["serde", "v7"] }
 
 # Private workspace dependencies
 hash-doc-mermaid = { workspace = true }
@@ -23,15 +23,18 @@ hash-doc-mermaid = { workspace = true }
 # Private third-party dependencies
 bytes        = { workspace = true }
 derive_more  = { workspace = true, features = ["display", "error", "from"] }
+duckdb       = { workspace = true, features = ["bundled", "json", "parquet"] }
+indexmap     = { workspace = true, features = ["serde"] }
 object_store = { workspace = true, features = ["aws"] }
 serde        = { workspace = true, features = ["alloc", "derive"] }
+serde-saphyr = { workspace = true }
 serde_json   = { workspace = true }
 tempfile     = { workspace = true }
 
 [dev-dependencies]
 async-trait            = { workspace = true }
 futures-util           = { workspace = true }
-insta                  = { workspace = true, features = ["json"] }
+insta                  = { workspace = true }
 pretty_assertions      = { workspace = true }
 rstest                 = { workspace = true }
 testcontainers         = { workspace = true }
