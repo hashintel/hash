@@ -1,0 +1,27 @@
+{
+  "/conversations.history": {
+    "item": "message",
+    "changes": "none",
+    "selector": "messages"
+  },
+  "/conversations.list": {
+    "item": "conversation",
+    "changes": "none",
+    "selector": "channels"
+  },
+  "/conversations.replies": {
+    "item": "message",
+    "changes": "none",
+    "selector": "messages"
+  },
+  "/usergroups.list": {
+    "item": "subteam",
+    "changes": "none",
+    "selector": "usergroups"
+  },
+  "/users.list": {
+    "item": "user",
+    "changes": "none",
+    "selector": "members"
+  }
+}

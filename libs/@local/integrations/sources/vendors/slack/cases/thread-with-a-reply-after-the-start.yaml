@@ -1,0 +1,43 @@
+case: A thread that got a reply after the last collection began is read again, also when that collection read rows that are newer than the reply.
+
+# The first collection begins at 1797000900, twelve seconds before the reply 1797000912.943119.
+clock: 1797000900
+select: [channels/messages]
+
+# It reads everything that the recorded answers hold, which is more than it would have seen at
+# that time: 119 rows, the newest of 1797001085. The position of each channel is the time the
+# collection began, less a minute, and not the time of that newest row.
+expect:
+  rows:
+    messages: 119
+  state:
+    fetched_messages:
+      positions:
+        C0CR8R0LTAT: "1797000840.000000"
+        C0CR8R0QMUP: "1797000840.000000"
+        C0CRN7VTL0N: "1797000840.000000"
+        C0CRQ1HBF5G: "1797000840.000000"
+
+# The second collection reads the 57 messages of the last 30 days. Three of them say that
+# their thread has a reply after the position: 1797000912.943119, 1797000928.984699 and
+# 1797001025.420389. So 3 threads are read again. They give 3 replies, 1 reply, and the reply
+# that was also sent to its channel and is among the 57: 57 + 3 + 1 rows.
+#
+# A position at the newest row, 1797001085, would leave all three threads unread. That is how
+# a reply that arrives while a channel is read would be lost.
+again:
+  clock: 1797264162
+  expect:
+    requests:
+      /api/conversations.list: 1
+      /api/conversations.history: 4
+      /api/conversations.replies: 3
+    rows:
+      messages: 61
+    state:
+      fetched_messages:
+        positions:
+          C0CR8R0LTAT: "1797264102.000000"
+          C0CR8R0QMUP: "1797264102.000000"
+          C0CRN7VTL0N: "1797264102.000000"
+          C0CRQ1HBF5G: "1797264102.000000"
