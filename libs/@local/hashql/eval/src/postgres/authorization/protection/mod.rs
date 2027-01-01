@@ -2,8 +2,7 @@ use core::alloc::Allocator;
 
 use hash_graph_authorization::policies::PolicyComponents;
 use hash_graph_postgres_store::store::postgres::query::{
-    Column, ColumnReference, Constant, Expression, ExpressionKind, Function, PostgresType,
-    UnaryExpression, UnaryOperator, table,
+    Constant, Expression, PostgresType, table,
 };
 use hash_graph_store::filter::{
     Parameter,
@@ -26,25 +25,28 @@ fn resolve_path<A: Allocator>(
 ) -> Expression {
     match path {
         // base.entity_uuid
-        PropertyFilterEntityQueryPath::Uuid => Expression::from(ColumnReference {
-            correlation: Some(unit.projections.temporal_metadata()),
-            name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EntityUuid).into(),
-        }),
+        PropertyFilterEntityQueryPath::Uuid => unit
+            .projections
+            .temporal_metadata()
+            .column(&table::EntityTemporalMetadata::EntityUuid),
         // eec.base_urls
-        PropertyFilterEntityQueryPath::TypeBaseUrls => Expression::from(ColumnReference {
-            correlation: Some(unit.projections.entity_edition_cache()),
-            name: Column::EntityEditionCache(table::EntityEditionCache::BaseUrls).into(),
-        }),
+        PropertyFilterEntityQueryPath::TypeBaseUrls => unit
+            .projections
+            .entity_edition_cache()
+            .column(&table::EntityEditionCache::BaseUrls),
     }
 }
 
 /// Resolves a filter operand to a SQL expression.
 ///
 /// Returns [`None`] for an actor operand when no actor is present.
-fn resolve_expression<A: Allocator + Clone>(
+fn resolve_expression<A>(
     unit: &mut ProtectionTranslationUnit<'_, A>,
     expression: &PropertyFilterExpression<'_>,
-) -> Option<Expression> {
+) -> Option<Expression>
+where
+    A: Allocator + Clone,
+{
     match expression {
         &PropertyFilterExpression::Path { path } => Some(resolve_path(unit, path)),
         PropertyFilterExpression::Parameter { parameter } => Some(match parameter {
@@ -76,10 +78,13 @@ fn resolve_expression<A: Allocator + Clone>(
 }
 
 /// Resolves operands, rolling back their parameters and joins if any is absent.
-fn resolve_operands<A: Allocator + Clone, const N: usize>(
+fn resolve_operands<A, const N: usize>(
     unit: &mut ProtectionTranslationUnit<'_, A>,
     operands: [&PropertyFilterExpression<'_>; N],
-) -> Option<[Expression; N]> {
+) -> Option<[Expression; N]>
+where
+    A: Allocator + Clone,
+{
     let checkpoint = unit.parameters.checkpoint();
     let projections = unit.projections.snapshot();
 
@@ -93,10 +98,13 @@ fn resolve_operands<A: Allocator + Clone, const N: usize>(
 }
 
 /// Lowers a [`PropertyFilter`] condition tree into a SQL boolean expression.
-fn lower_filter<A: Allocator + Clone>(
+fn lower_filter<A>(
     unit: &mut ProtectionTranslationUnit<'_, A>,
     filter: &PropertyFilter<'_>,
-) -> Expression {
+) -> Expression
+where
+    A: Allocator + Clone,
+{
     match filter {
         PropertyFilter::All(filters) => Expression::all(
             filters
@@ -140,42 +148,36 @@ fn lower_filter<A: Allocator + Clone>(
 /// ```sql
 /// CASE WHEN (<condition>) IS NOT FALSE
 ///      THEN ARRAY[$url]::text[]
-///      ELSE '{}'::text[]
+///      ELSE ARRAY[]::text[]
 /// END
 /// ```
 ///
-/// Only an explicitly false condition leaves the property visible. A true or SQL NULL condition
+/// Only an explicitly false condition leaves the property visible. A true or SQL `NULL` condition
 /// masks it.
-fn lower_property_filter<A: Allocator + Clone>(
+fn lower_property_filter<A>(
     unit: &mut ProtectionTranslationUnit<'_, A>,
     property_url: BaseUrl,
     filter: &PropertyFilter<'_>,
-) -> Expression {
+) -> Expression
+where
+    A: Allocator + Clone,
+{
     let condition = lower_filter(unit, filter);
     let url = unit.parameters.push(property_url, PostgresType::Text);
 
-    Expression::new(ExpressionKind::CaseWhen {
-        conditions: vec![(
-            Expression::new(ExpressionKind::Unary(UnaryExpression {
-                op: UnaryOperator::IsNotFalse,
-                expr: Box::new(condition.grouped()),
-            })),
-            Expression::from(Function::ArrayLiteral {
-                elements: vec![url],
-                element_type: PostgresType::Text,
-            }),
+    Expression::case_when(
+        [(
+            condition.grouped().is_not_false(),
+            Expression::array_literal([url], PostgresType::Text),
         )],
-        else_result: Some(Box::new(Expression::from(Function::ArrayLiteral {
-            elements: vec![],
-            element_type: PostgresType::Text,
-        }))),
-    })
+        Some(Expression::array_literal([], PostgresType::Text)),
+    )
 }
 
 /// The mask expression produced by lowering property protection rules.
 ///
 /// When present, this expression evaluates to a `text[]` of property base URLs to strip from
-/// `properties` and `property_metadata.value` inside the `entity_editions` LATERAL subquery.
+/// `properties` and `property_metadata.value` inside the `entity_editions` `LATERAL` subquery.
 pub(super) struct ProtectionTranslation {
     /// [`None`] skips masking.
     pub keys_to_remove: Option<Expression>,
@@ -183,20 +185,23 @@ pub(super) struct ProtectionTranslation {
 
 /// Lowers [`PropertyProtectionFilterConfig`] into a mask expression.
 ///
-/// Borrows shared projections and parameters so that multiple lowering
-/// passes (policy, protection) accumulate into the same patch.
+/// Borrows shared projections and parameters so policy and protection lowering accumulate into the
+/// same patch.
 pub(crate) struct ProtectionTranslationUnit<'parent, A: Allocator> {
     pub projections: &'parent mut AuxiliaryProjections,
     pub parameters: &'parent mut AuxiliaryParameters<A>,
     pub actor_id: Option<ActorId>,
 }
 
-impl<A: Allocator + Clone> ProtectionTranslationUnit<'_, A> {
+impl<A: Allocator> ProtectionTranslationUnit<'_, A> {
     pub(crate) fn transpile(
         &mut self,
         policy: &PolicyComponents,
         config: &PropertyProtectionFilterConfig<'_>,
-    ) -> ProtectionTranslation {
+    ) -> ProtectionTranslation
+    where
+        A: Clone,
+    {
         if config.is_empty() || policy.is_instance_admin() {
             return ProtectionTranslation {
                 keys_to_remove: None,

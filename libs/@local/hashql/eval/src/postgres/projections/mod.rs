@@ -1,13 +1,13 @@
 //! Lazy join planner for entity-backed SQL queries.
 //!
-//! See [`Projections`] for the main entry point.
+//! See [`Projections`] for the main planner type.
 
 use core::alloc::Allocator;
 
 use hash_graph_postgres_store::store::postgres::query::{
-    self, Alias, Column, ColumnName, ColumnReference, Correlation, ForeignKeyReference, FromItem,
-    Identifier, JoinType, PostgresType, SelectExpression, SelectStatement, SimpleSelect, Table,
-    TableName, TableReference,
+    Alias, Aliased, AliasedCorrelation, Column, ColumnName, Constant, Correlation, Expression,
+    ForeignKeyReference, FromItem, Function, JoinType, PostgresType, SelectExpression,
+    SelectStatement, SimpleSelect, Table,
     table::{self, DatabaseColumn},
 };
 use hashql_core::symbol::sym;
@@ -22,7 +22,7 @@ pub(crate) use auxiliary::AuxiliaryProjections;
 
 /// Output columns of the direct-type aggregation lateral.
 enum EntityTypeIds {
-    /// The entity's direct type IDs as a JSONB array.
+    /// The entity's direct type IDs as a `jsonb` array.
     Value,
 }
 
@@ -43,15 +43,42 @@ impl DatabaseColumn<'_> for EntityTypeIds {
 /// The relation exposing the aggregated direct type IDs.
 const ENTITY_TYPE_IDS: Correlation<EntityTypeIds> = Correlation::new("entity_edition_cache");
 
+/// Output columns of the `UNNEST` over `entity_edition_cache` parallel type arrays.
+enum UnnestTypeColumn {
+    BaseUrl,
+    Version,
+    Ordinality,
+}
+
+impl DatabaseColumn<'_> for UnnestTypeColumn {
+    fn name(&self) -> ColumnName<'static> {
+        match self {
+            Self::BaseUrl => "b".into(),
+            Self::Version => "v".into(),
+            Self::Ordinality => "ordinality".into(),
+        }
+    }
+
+    fn postgres_type(&self) -> PostgresType {
+        match self {
+            Self::BaseUrl | Self::Version => PostgresType::Text,
+            Self::Ordinality => PostgresType::Int8,
+        }
+    }
+}
+
+/// The `UNNEST` relation inside [`Projections::build_entity_type_ids`].
+const UNNEST_TYPE: Correlation<UnnestTypeColumn> = Correlation::new("u");
+
 /// Lazy join planner for entity-backed SQL queries.
 ///
-/// Accessors like [`Self::entity_editions`] register that a table is needed and return a
-/// reference to it. The actual `FROM` tree is built once at the end via [`Self::build_from`].
-#[derive(Debug, Clone)]
+/// Accessors such as [`Self::entity_editions`] register a required table join and return a handle
+/// to it. [`Self::build_from`] assembles the `FROM` tree once at the end.
+#[derive(Debug)]
 pub(crate) struct Projections {
     index: usize,
 
-    /// Always present as the base table; everything joins through it.
+    /// Base table alias, always present so every other join correlates against it.
     pub base_alias: Alias,
 
     pub entity_editions: Option<Alias>,
@@ -77,10 +104,6 @@ impl Projections {
         }
     }
 
-    pub(crate) const fn snapshot(&self) -> Self {
-        Self { ..*self }
-    }
-
     const fn next_alias(index: &mut usize) -> Alias {
         let alias = Alias {
             condition_index: 0,
@@ -93,116 +116,66 @@ impl Projections {
         alias
     }
 
-    pub(crate) fn entity_editions(&mut self) -> TableReference<'static> {
+    pub(crate) const fn snapshot(&self) -> Self {
+        Self { ..*self }
+    }
+
+    pub(crate) fn entity_editions(&mut self) -> AliasedCorrelation<table::EntityEditions> {
         let alias = *self
             .entity_editions
             .get_or_insert_with(|| Self::next_alias(&mut self.index));
 
-        Table::EntityEditions.aliased(alias)
+        Correlation::of(Table::EntityEditions).at(alias)
     }
 
-    /// Returns the base table reference, which is always present (no lazy join).
-    pub(crate) fn temporal_metadata(&self) -> TableReference<'static> {
-        Table::EntityTemporalMetadata.aliased(self.base_alias)
+    /// Base `entity_temporal_metadata` relation, present in every query.
+    pub(crate) const fn temporal_metadata(
+        &self,
+    ) -> AliasedCorrelation<table::EntityTemporalMetadata> {
+        Correlation::of(Table::EntityTemporalMetadata).at(self.base_alias)
     }
 
-    pub(crate) fn entity_ids(&mut self) -> TableReference<'static> {
+    pub(crate) fn entity_ids(&mut self) -> AliasedCorrelation<table::EntityIds> {
         let alias = *self
             .entity_ids
             .get_or_insert_with(|| Self::next_alias(&mut self.index));
 
-        Table::EntityIds.aliased(alias)
+        Correlation::of(Table::EntityIds).at(alias)
     }
 
-    /// Registers the direct-type aggregation lateral and returns its JSONB column expression.
-    pub(crate) fn entity_type_ids(&mut self) -> query::Expression {
+    /// Registers the direct-type aggregation lateral and returns its `jsonb` column expression.
+    pub(crate) fn entity_type_ids(&mut self) -> Expression {
         let alias = *self
             .entity_type_ids
             .get_or_insert_with(|| Self::next_alias(&mut self.index));
 
-        ENTITY_TYPE_IDS.at(alias).column(&EntityTypeIds::Value)
+        ENTITY_TYPE_IDS
+            .at(alias)
+            .nullable()
+            .column(&EntityTypeIds::Value)
     }
 
-    pub(crate) fn left_entity(&mut self) -> TableReference<'static> {
+    pub(crate) fn left_entity(&mut self) -> AliasedCorrelation<table::EntityHasLeftEntity> {
         let alias = *self
             .left
             .get_or_insert_with(|| Self::next_alias(&mut self.index));
 
-        Table::EntityHasLeftEntity.aliased(alias)
+        Correlation::of(Table::EntityHasLeftEntity)
+            .at(alias)
+            .nullable()
     }
 
-    pub(crate) fn right_entity(&mut self) -> TableReference<'static> {
+    pub(crate) fn right_entity(&mut self) -> AliasedCorrelation<table::EntityHasRightEntity> {
         let alias = *self
             .right
             .get_or_insert_with(|| Self::next_alias(&mut self.index));
 
-        Table::EntityHasRightEntity.aliased(alias)
+        Correlation::of(Table::EntityHasRightEntity)
+            .at(alias)
+            .nullable()
     }
 
-    /// Builds the FROM clause with all joins that were requested during compilation.
-    ///
-    /// `entity_temporal_metadata` is always the base table. Other tables are joined
-    /// conditionally based on which paths the filter body and provides set touched.
-    /// CROSS JOIN LATERALs for continuation subqueries are appended last.
-    pub(crate) fn build_from(
-        &self,
-        parameters: &mut Parameters<'_, impl Allocator>,
-        laterals: Vec<FromItem<'static>, impl Allocator>,
-    ) -> FromItem<'static> {
-        let base = FromItem::table(Table::EntityTemporalMetadata)
-            .alias(Table::EntityTemporalMetadata.aliased_name(self.base_alias))
-            .build();
-
-        let mut from = base;
-
-        // entity_ids ON (web_id, entity_uuid) (INNER)
-        if let Some(alias) = self.entity_ids {
-            from = self.build_entity_ids(from, alias);
-        }
-
-        // entity_type_ids: self-contained LATERAL that joins entity_edition_cache
-        // internally, unnests the parallel arrays, and aggregates into a JSONB array. The
-        // cache arrays cover all inheritance depths with the direct types as prefix, so the
-        // ordinality predicate restricts the output to the entity's direct types.
-        //
-        // LEFT JOIN LATERAL (
-        //     SELECT jsonb_agg(jsonb_build_object($base_url, u."b", $version, u."v"))
-        //            AS "entity_type_ids"
-        //     FROM "entity_edition_cache" AS "eec"
-        //       CROSS JOIN LATERAL UNNEST("eec"."base_urls", "eec"."versions"::text[])
-        //            WITH ORDINALITY AS "u"("b", "v", "ordinality")
-        //     WHERE "eec"."entity_edition_id" = "base"."entity_edition_id"
-        //       AND "u"."ordinality" <= "eec"."direct_types"
-        // ) AS <alias> ON TRUE
-        if let Some(alias) = self.entity_type_ids {
-            from = self.build_entity_type_ids(parameters, from, alias);
-        }
-
-        // entity_has_left_entity ON (web_id, entity_uuid) (LEFT OUTER)
-        if let Some(alias) = self.left {
-            from = self.build_entity_has_left_entity(from, alias);
-        }
-
-        // entity_has_right_entity ON (web_id, entity_uuid) (LEFT OUTER)
-        if let Some(alias) = self.right {
-            from = self.build_entity_has_right_entity(from, alias);
-        }
-
-        // CROSS JOIN LATERAL entity_editions ON edition_id (INNER)
-        if let Some(alias) = self.entity_editions {
-            from = self.build_entity_editions(from, alias);
-        }
-
-        // CROSS JOIN LATERALs for continuation subqueries (must come after
-        // all regular joins since they may reference any of the joined tables)
-        for lateral in laterals {
-            from = from.cross_join(lateral);
-        }
-
-        from
-    }
-
-    /// Builds `entity_editions` as a LATERAL subquery with explicit column projections.
+    /// Builds `entity_editions` as a `LATERAL` subquery with explicit column projections.
     ///
     /// ```sql
     /// CROSS JOIN LATERAL (
@@ -212,63 +185,41 @@ impl Projections {
     /// ) AS <alias>
     /// ```
     ///
-    /// The explicit projections let the authorization graft locate and replace
-    /// individual column expressions (e.g. applying a property mask to `properties`).
-    pub(crate) fn build_entity_editions<'item>(
+    /// Explicit column projections let [`AuthorizationPatch`] locate and rewrite individual column
+    /// expressions (such as masking protected keys in `properties`).
+    ///
+    /// [`AuthorizationPatch`]: super::AuthorizationPatch
+    pub(crate) fn build_entity_editions(
         &self,
-        from: FromItem<'item>,
+        from: FromItem<'static>,
         alias: Alias,
-    ) -> FromItem<'item> {
-        let inner_ref = TableReference {
-            schema: None,
-            name: TableName::from("ee"),
-        };
-
-        // entity_editions AS ee
-        let inner_from = FromItem::table(Table::EntityEditions)
-            .alias(inner_ref.name.clone())
-            .build();
+    ) -> FromItem<'static> {
+        const INNER: Aliased<table::EntityEditions> = Aliased::of(Table::EntityEditions, "ee");
 
         // ee.edition_id = base.edition_id
-        let correlation = query::Expression::equal(
-            query::Expression::from(ColumnReference {
-                correlation: Some(inner_ref.clone()),
-                name: Column::EntityEditions(table::EntityEditions::EditionId).into(),
-            }),
-            query::Expression::from(ColumnReference {
-                correlation: Some(self.temporal_metadata()),
-                name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EditionId)
-                    .into(),
-            }),
+        let correlation = Expression::equal(
+            INNER.column(&table::EntityEditions::EditionId),
+            self.temporal_metadata()
+                .column(&table::EntityTemporalMetadata::EditionId),
         );
 
-        // Project every column, `ee.[property] AS [property]`, this mirrors `*`, but makes each
-        // column available by name.
+        // project every column as `ee.<column> AS <column>` so each column is addressable by name
         let selects = table::EntityEditions::ALL
             .into_iter()
             .map(|column| SelectExpression::Expression {
-                expression: query::Expression::from(ColumnReference {
-                    correlation: Some(inner_ref.clone()),
-                    name: Column::EntityEditions(column).into(),
-                }),
+                expression: INNER.column(&column),
                 output_name: Some(column.name().into_identifier()),
             })
             .collect();
 
-        // SELECT
-        //  ee.[property] AS [property],
-        //  ...
-        // FROM entity_editions as ee
-        // WHERE ee.edition_id = base.edition_id
         let select = SimpleSelect::builder()
             .selects(selects)
-            .from(inner_from)
+            .from(FromItem::from(INNER))
             .where_clause(correlation)
             .build();
 
         let subquery = SelectStatement::builder().select_clause(select).build();
 
-        // LATERAL (subquery) AS [alias]
         let lateral = FromItem::Subquery {
             lateral: true,
             statement: Box::new(subquery),
@@ -276,7 +227,6 @@ impl Projections {
             column_aliases: vec![],
         };
 
-        // CROSS JOIN LATERAL (...)
         from.cross_join(lateral)
     }
 
@@ -305,100 +255,83 @@ impl Projections {
         .build()
     }
 
-    fn build_entity_type_ids<'item>(
+    /// Builds a self-contained `LATERAL` that aggregates direct type IDs into a `jsonb` array.
+    ///
+    /// ```sql
+    /// LEFT OUTER JOIN LATERAL (
+    ///     SELECT jsonb_agg(jsonb_build_object($base_url, u."b", $version, u."v"))
+    ///            AS "entity_type_ids"
+    ///     FROM "entity_edition_cache" AS "eec"
+    ///       CROSS JOIN LATERAL UNNEST("eec"."base_urls", "eec"."versions"::text[])
+    ///            WITH ORDINALITY AS "u"("b", "v", "ordinality")
+    ///     WHERE "eec"."entity_edition_id" = "base"."entity_edition_id"
+    ///       AND "u"."ordinality" <= "eec"."direct_types"
+    /// ) AS <alias> ON TRUE
+    /// ```
+    ///
+    /// The cache arrays store direct types before inherited ones. The ordinality predicate keeps
+    /// only direct types.
+    fn build_entity_type_ids(
         &self,
         parameters: &mut Parameters<'_, impl Allocator>,
-        from: FromItem<'item>,
+        from: FromItem<'static>,
         alias: Alias,
-    ) -> FromItem<'item> {
-        let eec_ref = TableReference {
-            schema: None,
-            name: TableName::from(Identifier::from("eec")),
-        };
-        let unnest_ref = TableReference {
-            schema: None,
-            name: TableName::from(Identifier::from("u")),
-        };
+    ) -> FromItem<'static> {
+        const CACHE: Aliased<table::EntityEditionCache> =
+            Aliased::of(Table::EntityEditionCache, "eec");
 
-        let inner_from = FromItem::table(Table::EntityEditionCache)
-            .alias(eec_ref.name.clone())
-            .build()
-            .cross_join(FromItem::Function {
-                lateral: true,
-                function: query::Function::Unnest(vec![
-                    query::Expression::from(ColumnReference {
-                        correlation: Some(eec_ref.clone()),
-                        name: Column::EntityEditionCache(table::EntityEditionCache::BaseUrls)
-                            .into(),
-                    }),
-                    query::Expression::from(ColumnReference {
-                        correlation: Some(eec_ref.clone()),
-                        name: Column::EntityEditionCache(table::EntityEditionCache::Versions)
-                            .into(),
-                    })
+        let inner_from = FromItem::from(CACHE).cross_join(FromItem::Function {
+            lateral: true,
+            function: Function::Unnest(vec![
+                CACHE.column(&table::EntityEditionCache::BaseUrls),
+                CACHE
+                    .column(&table::EntityEditionCache::Versions)
                     .cast(PostgresType::Array(Box::new(PostgresType::Text))),
-                ]),
-                with_ordinality: true,
-                alias: Some(unnest_ref.name.clone()),
-                column_aliases: vec![
-                    ColumnName::from(Identifier::from("b")),
-                    ColumnName::from(Identifier::from("v")),
-                    ColumnName::from(Identifier::from("ordinality")),
-                ],
-            });
+            ]),
+            with_ordinality: true,
+            alias: Some(UNNEST_TYPE.into()),
+            column_aliases: vec![
+                UnnestTypeColumn::BaseUrl.name(),
+                UnnestTypeColumn::Version.name(),
+                UnnestTypeColumn::Ordinality.name(),
+            ],
+        });
 
         // WHERE "eec"."entity_edition_id" = "base"."entity_edition_id"
-        let correlation = query::Expression::equal(
-            query::Expression::from(ColumnReference {
-                correlation: Some(eec_ref.clone()),
-                name: Column::EntityEditionCache(table::EntityEditionCache::EntityEditionId).into(),
-            }),
-            query::Expression::from(ColumnReference {
-                correlation: Some(self.temporal_metadata()),
-                name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EditionId)
-                    .into(),
-            }),
+        let correlation = Expression::equal(
+            CACHE.column(&table::EntityEditionCache::EntityEditionId),
+            self.temporal_metadata()
+                .column(&table::EntityTemporalMetadata::EditionId),
         );
         // AND "u"."ordinality" <= "eec"."direct_types": the cache arrays cover all inheritance
-        // depths with the direct types as prefix; `entity_type_ids` only exposes direct types.
-        let direct_prefix = query::Expression::less_or_equal(
-            query::Expression::from(ColumnReference {
-                correlation: Some(unnest_ref),
-                name: ColumnName::from(Identifier::from("ordinality")),
-            }),
-            query::Expression::from(ColumnReference {
-                correlation: Some(eec_ref),
-                name: Column::EntityEditionCache(table::EntityEditionCache::DirectTypes).into(),
-            }),
+        // depths with the direct types as prefix, whereas `entity_type_ids` only exposes direct
+        // types.
+        let direct_prefix = Expression::less_or_equal(
+            UNNEST_TYPE.column(&UnnestTypeColumn::Ordinality),
+            CACHE.column(&table::EntityEditionCache::DirectTypes),
         );
 
         let subquery = SimpleSelect::builder()
             .selects(vec![SelectExpression::Expression {
-                expression: query::Expression::from(query::Function::JsonAgg(Box::new(
-                    query::Expression::from(query::Function::JsonBuildObject(vec![
+                expression: Expression::from(Function::JsonAgg(Box::new(
+                    Expression::json_build_object([
                         (
                             parameters.symbol(sym::base_url).to_expr(),
-                            query::Expression::from(ColumnReference {
-                                correlation: None,
-                                name: ColumnName::from(Identifier::from("b")),
-                            }),
+                            UNNEST_TYPE.column(&UnnestTypeColumn::BaseUrl),
                         ),
                         (
                             parameters.symbol(sym::version).to_expr(),
-                            query::Expression::from(ColumnReference {
-                                correlation: None,
-                                name: ColumnName::from(Identifier::from("v")),
-                            }),
+                            UNNEST_TYPE.column(&UnnestTypeColumn::Version),
                         ),
-                    ])),
+                    ]),
                 ))),
                 output_name: Some(EntityTypeIds::Value.name().into_identifier()),
             }])
             .from(inner_from)
-            .where_clause(query::Expression::all(vec![correlation, direct_prefix]))
+            .where_clause(Expression::all(vec![correlation, direct_prefix]))
             .build();
 
-        let lateral = query::FromItem::Subquery {
+        let lateral = FromItem::Subquery {
             lateral: true,
             statement: Box::new(subquery.into()),
             alias: Some(ENTITY_TYPE_IDS.at(alias).into()),
@@ -406,9 +339,7 @@ impl Projections {
         };
 
         from.join(JoinType::LeftOuter, lateral)
-            .on(vec![query::Expression::from(query::Constant::Boolean(
-                true,
-            ))])
+            .on(vec![Expression::from(Constant::Boolean(true))])
             .build()
     }
 
@@ -462,5 +393,55 @@ impl Projections {
         )
         .on(fk.conditions(self.base_alias, alias))
         .build()
+    }
+
+    /// Builds the `FROM` clause with all joins requested during compilation.
+    ///
+    /// `entity_temporal_metadata` is always the base table. Other tables join conditionally when
+    /// the filter body or required outputs access their paths, and `CROSS JOIN LATERAL`
+    /// continuation subqueries append last.
+    pub(crate) fn build_from(
+        &self,
+        parameters: &mut Parameters<'_, impl Allocator>,
+        laterals: Vec<FromItem<'static>, impl Allocator>,
+    ) -> FromItem<'static> {
+        let base = FromItem::table(Table::EntityTemporalMetadata)
+            .alias(Table::EntityTemporalMetadata.aliased_name(self.base_alias))
+            .build();
+
+        let mut from = base;
+
+        // entity_ids ON (web_id, entity_uuid) (INNER)
+        if let Some(alias) = self.entity_ids {
+            from = self.build_entity_ids(from, alias);
+        }
+
+        // entity_type_ids LATERAL (LEFT OUTER)
+        if let Some(alias) = self.entity_type_ids {
+            from = self.build_entity_type_ids(parameters, from, alias);
+        }
+
+        // entity_has_left_entity ON (web_id, entity_uuid) (LEFT OUTER)
+        if let Some(alias) = self.left {
+            from = self.build_entity_has_left_entity(from, alias);
+        }
+
+        // entity_has_right_entity ON (web_id, entity_uuid) (LEFT OUTER)
+        if let Some(alias) = self.right {
+            from = self.build_entity_has_right_entity(from, alias);
+        }
+
+        // CROSS JOIN LATERAL entity_editions ON edition_id (INNER)
+        if let Some(alias) = self.entity_editions {
+            from = self.build_entity_editions(from, alias);
+        }
+
+        // CROSS JOIN LATERALs for continuation subqueries (must come after
+        // all regular joins since they may reference any of the joined tables)
+        for lateral in laterals {
+            from = from.cross_join(lateral);
+        }
+
+        from
     }
 }

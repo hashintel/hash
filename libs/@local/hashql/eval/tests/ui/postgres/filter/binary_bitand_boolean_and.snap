@@ -22,7 +22,20 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
 (
     ROW(
         COALESCE(
-            (((((($1::jsonb))::bool)) AND (((($2::jsonb))::bool)))::bool),
+            (
+                CASE
+                    WHEN
+                        JSONB_TYPEOF(($1::jsonb)) = 'boolean'::text
+                        THEN (($1::jsonb)::bool)
+                END
+            )
+            AND (
+                CASE
+                    WHEN
+                        JSONB_TYPEOF(($2::jsonb)) = 'boolean'::text
+                        THEN (($2::jsonb)::bool)
+                END
+            ),
             FALSE
         ),
         NULL,

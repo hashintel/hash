@@ -1,16 +1,15 @@
 //! Rebuilds stored provenance JSON in the representation of its HashQL types.
 //!
-//! The store writes provenance under camelCase keys and tags an enum with a `type` string. It
-//! leaves out an absent field and an empty list, and it writes entity IDs and timestamps as
-//! strings. A HashQL value is read back by its type alone: a struct takes an object with exactly
-//! its fields, and an enum is a union that takes the first variant an object fits. The
-//! expressions built here produce that form from the stored one.
+//! The store writes provenance under camelCase keys and tags an enum with a `type` string. It omits
+//! absent fields and empty lists, and it writes entity IDs and timestamps as strings. A HashQL
+//! decoder reads each value by its type alone: a struct requires an object with its exact fields,
+//! and an enum union selects the first variant an object matches.
 
 use core::alloc::Allocator;
 
 use hash_graph_postgres_store::store::postgres::query::{
-    self, ColumnName, Constant, Expression, ExpressionKind, FromItem, Identifier, OrderByClause,
-    PostgresType, SelectExpression, SimpleSelect, SortBy, TableName, TableReference,
+    self, ColumnName, Constant, Correlation, Expression, FromItem, Nullability, OrderByClause,
+    PostgresType, SelectExpression, SimpleSelect, SortBy, table::DatabaseColumn,
 };
 use hashql_core::{
     symbol::{Symbol, sym},
@@ -18,7 +17,39 @@ use hashql_core::{
 };
 
 use super::{object, optional};
-use crate::postgres::DatabaseContext;
+use crate::postgres::{
+    DatabaseContext,
+    coerce::{Coerce as _, TimestampTz},
+};
+
+enum SourceColumn {
+    Value,
+    Ordinality,
+}
+
+impl DatabaseColumn<'_> for SourceColumn {
+    fn name(&self) -> ColumnName<'static> {
+        match self {
+            Self::Value => "value".into(),
+            Self::Ordinality => "ordinality".into(),
+        }
+    }
+
+    fn postgres_type(&self) -> PostgresType {
+        match self {
+            Self::Value => PostgresType::JsonB,
+            Self::Ordinality => PostgresType::Int8,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::Value | Self::Ordinality => Nullability::NonNull,
+        }
+    }
+}
+
+const SOURCE: Correlation<SourceColumn> = Correlation::new("source");
 
 /// Allocates a text parameter for a string the store writes.
 fn stored<A: Allocator>(db: &mut DatabaseContext<'_, A>, value: Symbol<'static>) -> Expression {
@@ -28,24 +59,18 @@ fn stored<A: Allocator>(db: &mut DatabaseContext<'_, A>, value: Symbol<'static>)
 }
 
 fn empty_list() -> Expression {
-    Expression::from(query::Function::JsonBuildArray(Vec::new()))
+    Expression::json_build_array([])
 }
 
-/// Reads a timestamp stored as an RFC 3339 string under `key`, as epoch milliseconds.
+/// Reads an RFC 3339 timestamp string stored under `key` as epoch milliseconds.
 ///
-/// Produces `(extract(epoch from (<object>->>'<key>')::timestamptz) * 1000)::int8`, which is
-/// `NULL` when the key is absent. The epoch milliseconds match the HashQL `Timestamp`
-/// representation the dedicated timestamp columns are read as.
+/// Evaluates to `NULL` when `key` is absent or its text does not parse as `timestamptz`.
 pub(super) fn eval_jsonb_timestamp_as_epoch_ms(
     object: &Expression,
     key: &'static str,
 ) -> Expression {
-    // Group the extraction so the cast applies to its result rather than to the key literal.
-    object
-        .clone()
-        .json_extract_as_text(key)
-        .grouped()
-        .cast(PostgresType::TimestampTz)
+    TimestampTz::coerce(object.clone().json_extract_as_text(key))
+        .into_expression()
         .extract_epoch_ms()
 }
 
@@ -56,9 +81,8 @@ fn unit_variant<A: Allocator>(db: &mut DatabaseContext<'_, A>, key: Symbol<'stat
 
 /// Selects the representation of an enum by the tag the store wrote.
 ///
-/// Produces `CASE WHEN <tag> = <stored> THEN <variant> ... END`. A tag that names none of
-/// `variants` yields `NULL`. No variant decodes from `NULL`, and the read fails instead of
-/// reporting another variant.
+/// Produces `CASE WHEN <tag> = <stored> THEN <variant> ... END`. Unknown tags yield `NULL` so
+/// decoding fails instead of matching another variant.
 fn tagged<A: Allocator, const N: usize>(
     db: &mut DatabaseContext<'_, A>,
     tag: &Expression,
@@ -72,9 +96,7 @@ fn tagged<A: Allocator, const N: usize>(
     )
 }
 
-/// Selects the representation of an enum of variants without fields.
-///
-/// Each variant is the tag the store writes and the key its representation wraps.
+/// Selects the representation of an enum whose variants carry no fields.
 fn unit_enum<A: Allocator, const N: usize>(
     db: &mut DatabaseContext<'_, A>,
     tag: &Expression,
@@ -85,14 +107,14 @@ fn unit_enum<A: Allocator, const N: usize>(
     tagged(db, tag, variants)
 }
 
-/// Rebuilds the `OriginType` flattened into the `origin` of a stored edition provenance.
+/// Rebuilds the `OriginType` flattened into the `origin` field of stored edition provenance.
 pub(super) fn eval_origin_type<A: Allocator>(
     db: &mut DatabaseContext<'_, A>,
     provenance: &Expression,
 ) -> Expression {
     let origin = provenance.clone().json_extract("origin");
 
-    // The store leaves `stepIds` out when a flow names no step.
+    // the store omits `stepIds` when a flow names no step
     let flow = object(
         db,
         [(
@@ -129,10 +151,9 @@ macro_rules! nz {
     };
 }
 
-/// Splits a stored entity ID into the fields of an `EntityId`.
+/// Splits a stored `<web>~<uuid>[~<draft>]` string into an `EntityId` object.
 ///
-/// The store writes `<web>~<uuid>`, followed by `~<draft>` when the ID names a draft. Subscripting
-/// an array past its end reads `NULL`, which makes the draft of a two-part ID `None`.
+/// Subscripting past the end of a two-element array yields `NULL`, giving `None` for `draft_id`.
 fn eval_entity_id<A: Allocator>(
     db: &mut DatabaseContext<'_, A>,
     entity_id: Expression,
@@ -191,7 +212,7 @@ fn eval_source<A: Allocator>(db: &mut DatabaseContext<'_, A>, source: &Expressio
         [
             (sym::r#type, r#type),
             (sym::entity_id, entity_id),
-            // The store leaves `authors` out when the list is empty.
+            // the store omits `authors` when the list is empty
             (
                 sym::authors,
                 source
@@ -216,9 +237,8 @@ fn eval_source<A: Allocator>(db: &mut DatabaseContext<'_, A>, source: &Expressio
     )
 }
 
-/// Rebuilds each element of the `sources` of a stored provenance, in the order of the array.
+/// Rebuilds each element of `provenance->'sources'` in array order.
 ///
-/// Produces:
 /// ```sql
 /// COALESCE(
 ///     (SELECT to_jsonb(array_agg(<source> ORDER BY "source"."ordinality" ASC))
@@ -228,56 +248,42 @@ fn eval_source<A: Allocator>(db: &mut DatabaseContext<'_, A>, source: &Expressio
 /// )
 /// ```
 ///
-/// The store leaves `sources` out when the list is empty, and the aggregate over no rows is
-/// `NULL`. The fallback makes both the empty list.
+/// When `sources` is absent or empty, `array_agg` over zero rows yields `NULL` and falls back to
+/// `jsonb_build_array()`.
 pub(super) fn eval_sources<A: Allocator>(
     db: &mut DatabaseContext<'_, A>,
     provenance: &Expression,
 ) -> Expression {
-    let alias = TableName::from(Identifier::from("source"));
-    let value = ColumnName::from(Identifier::from("value"));
-    let ordinality = ColumnName::from(Identifier::from("ordinality"));
-
-    let column = |name: &ColumnName<'static>| {
-        Expression::untyped_column(
-            TableReference {
-                schema: None,
-                name: alias.clone(),
-            },
-            name.clone(),
-        )
-    };
+    let value = SOURCE.column(&SourceColumn::Value);
+    let ordinality = SOURCE.column(&SourceColumn::Ordinality);
 
     let elements = Expression::from(query::Function::ArrayAgg {
-        expression: Box::new(eval_source(db, &column(&value))),
-        order_by: Some(OrderByClause::from(SortBy::ascending(column(&ordinality)))),
+        expression: Box::new(eval_source(db, &value)),
+        order_by: Some(OrderByClause::from(SortBy::ascending(ordinality))),
     });
 
     let select = SimpleSelect::builder()
-        .selects(vec![SelectExpression::new(query::Function::ToJson(
-            Box::new(elements),
-        ))])
+        .selects(vec![SelectExpression::new(elements.to_jsonb())])
         .from(FromItem::Function {
             lateral: false,
             function: query::Function::JsonArrayElements(Box::new(
                 provenance.clone().json_extract("sources"),
             )),
             with_ordinality: true,
-            alias: Some(alias.clone()),
-            column_aliases: vec![value, ordinality],
+            alias: Some(SOURCE.into()),
+            column_aliases: vec![SourceColumn::Value.name(), SourceColumn::Ordinality.name()],
         })
         .build();
 
-    Expression::new(ExpressionKind::Select(Box::new(select.into())))
+    Expression::select(select.into())
         .grouped()
         .coalesce(empty_list())
 }
 
 /// Rebuilds the stored `PropertyProvenance` of a link endpoint.
 ///
-/// `edge` is a column that the join fills for every edge. Where `edge` is `NULL` the entity is no
-/// link, and the result is `NULL`. The provenance column of an edge may itself be `NULL`, which the
-/// store reads as no sources.
+/// Evaluates to `NULL` when `edge` is `NULL` (the entity is not a link). A `NULL` edge provenance
+/// column decodes as an empty `sources` list.
 pub(super) fn eval_property_provenance<A: Allocator>(
     db: &mut DatabaseContext<'_, A>,
     edge: Expression,
@@ -288,7 +294,7 @@ pub(super) fn eval_property_provenance<A: Allocator>(
     optional(edge, object(db, [(sym::sources, sources)]))
 }
 
-/// Rebuilds the `ActorType` of a stored edition provenance.
+/// Rebuilds the `ActorType` of stored edition provenance.
 pub(super) fn eval_actor_type<A: Allocator>(
     db: &mut DatabaseContext<'_, A>,
     provenance: &Expression,

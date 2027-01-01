@@ -28,7 +28,7 @@ impl ComparisonOrdering {
 }
 
 /// Known JSON scalar type shared by two `jsonb` ordering operands.
-#[derive(Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(crate) enum ScalarOrderingDomain {
     /// Both operands are JSON numbers and compare as `numeric`.
     Numeric,
@@ -62,15 +62,15 @@ fn jsonb_ordering_target(native_type: PostgresType) -> PostgresType {
 /// Orders a `uuid` against `text`.
 ///
 /// ```sql
-/// -- When `text` has UUID format:
+/// /* When `text` has UUID format: */
 /// (<uuid>) <op> ((<text>)::uuid)
 ///
-/// -- Otherwise:
+/// /* Otherwise: */
 /// ((<uuid>)::text COLLATE "C") <op> (<text> COLLATE "C")
 /// ```
 ///
-/// Compares as `uuid` when `text` is known to have UUID format. Otherwise casts `uuid` to `text`
-/// and compares both by code point.
+/// Compares as `uuid` when `text` carries UUID format. Otherwise casts `uuid` to `text` and
+/// compares both by code point.
 fn uuid_text_ordering(
     operator: BinaryOperator,
     uuid: Expression,
@@ -92,7 +92,7 @@ fn uuid_text_ordering(
 /// Orders two `jsonb` expressions, using `domain` when known or dispatching by `jsonb_typeof`.
 ///
 /// ```sql
-/// -- When `domain` is `None`:
+/// /* When `domain` is `None`: */
 /// CASE
 ///   WHEN jsonb_typeof(<left>) = 'number'  AND jsonb_typeof(<right>) = 'number'
 ///     THEN (<left>)::numeric <op> (<right>)::numeric
@@ -165,14 +165,14 @@ fn jsonb_ordering(
 
 /// Compares `left` and `right` using `<`, `<=`, `>` or `>=`.
 ///
-/// Numbers compare by value, booleans with `FALSE < TRUE`, and `text` by Unicode code point. When
-/// `jsonb` is compared with a native type, `jsonb` is coerced to that type (widening `int4` and
-/// `int8` to `numeric`). When `text` is compared with `timestamptz`, `text` is coerced to
-/// `timestamptz`. A `uuid` compared with `text` compares as `uuid` if the text has UUID format, and
-/// as code-point-ordered `text` otherwise.
+/// Numbers compare by value, booleans with `FALSE < TRUE`, and `text` by Unicode code point.
+/// Comparing `jsonb` against a native type coerces the `jsonb` operand to that type (widening
+/// `int4` and `int8` to `numeric`). Comparing `text` against `timestamptz` coerces `text` to
+/// `timestamptz`. Comparing `uuid` against `text` orders as `uuid` if the text carries UUID format,
+/// and as code-point-ordered `text` otherwise.
 ///
 /// Without `domain`, two `jsonb` operands compare only when both are numbers, both are strings, or
-/// both are booleans. When `domain` is given, both operands are coerced to that domain instead.
+/// both are booleans. Supplying `domain` coerces both operands to that domain instead.
 ///
 /// Evaluates to `NULL` when either operand is `NULL`, when coercion fails, or when the operand
 /// types are not comparable.
@@ -262,7 +262,7 @@ pub(crate) fn ordering(
             }
         }
 
-        // After `lift`, an untyped operand is guaranteed to be `NULL`, and other remaining pairs
+        // after `lift`, any untyped operand evaluates to `NULL`, and other remaining pairs
         // have no ordering. Emit `NULL::bool` directly because Postgres cannot resolve an operator
         // for untyped or incompatible operands.
         (None, _) | (_, None) | (Some(_), Some(_)) => null(PostgresType::Bool),

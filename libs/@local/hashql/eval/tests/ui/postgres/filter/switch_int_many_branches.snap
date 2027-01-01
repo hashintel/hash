@@ -38,44 +38,58 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
 
 CASE
     WHEN
-        ((($1::jsonb))::int4) IS NULL
-        THEN
-            (
-                ROW(
-                    COALESCE(((FALSE)::bool), FALSE), NULL, NULL, NULL
-                )::continuation
-            )
+        CASE
+            WHEN
+                jsonb_typeof(($1::jsonb)) = 'number'::text
+                THEN
+                    CASE
+                        WHEN
+                            floor((($1::jsonb)::numeric))
+                            = (($1::jsonb)::numeric)
+                            THEN (($1::jsonb)::numeric)
+                    END
+        END IS NULL
+        THEN (row(FALSE, NULL, NULL, NULL)::continuation)
     WHEN
-        ((($1::jsonb))::int4) = 0
-        THEN
-            (
-                ROW(
-                    COALESCE(((1)::bool), FALSE), NULL, NULL, NULL
-                )::continuation
-            )
+        CASE
+            WHEN
+                jsonb_typeof(($1::jsonb)) = 'number'::text
+                THEN
+                    CASE
+                        WHEN
+                            floor((($1::jsonb)::numeric)) = (($1::jsonb)::numeric)
+                            THEN (($1::jsonb)::numeric)
+                    END
+        END
+        = 0
+        THEN (row(TRUE, NULL, NULL, NULL)::continuation)
     WHEN
-        ((($1::jsonb))::int4) = 1
-        THEN
-            (
-                ROW(
-                    COALESCE(((0)::bool), FALSE), NULL, NULL, NULL
-                )::continuation
-            )
+        CASE
+            WHEN
+                jsonb_typeof(($1::jsonb)) = 'number'::text
+                THEN
+                    CASE
+                        WHEN floor((($1::jsonb)::numeric)) = (($1::jsonb)::numeric) THEN (($1::jsonb)::numeric)
+                    END
+        END
+        = 1
+        THEN (row(FALSE, NULL, NULL, NULL)::continuation)
     WHEN
-        ((($1::jsonb))::int4) = 2
-        THEN
-            (
-                ROW(
-                    COALESCE(((1)::bool), FALSE), NULL, NULL, NULL
-                )::continuation
-            )
+        CASE
+            WHEN
+                jsonb_typeof(($1::jsonb)) = 'number'::text
+                THEN
+                    CASE WHEN floor((($1::jsonb)::numeric)) = (($1::jsonb)::numeric) THEN (($1::jsonb)::numeric) END
+        END
+        = 2
+        THEN (row(TRUE, NULL, NULL, NULL)::continuation)
     WHEN
-        ((($1::jsonb))::int4) = 3
-        THEN
-            (
-                ROW(
-                    COALESCE(((0)::bool), FALSE), NULL, NULL, NULL
-                )::continuation
-            )
-    ELSE (ROW(COALESCE(((1)::bool), FALSE), NULL, NULL, NULL)::continuation)
+        CASE
+            WHEN
+                jsonb_typeof(($1::jsonb)) = 'number'::text
+                THEN CASE WHEN floor((($1::jsonb)::numeric)) = (($1::jsonb)::numeric) THEN (($1::jsonb)::numeric) END
+        END
+        = 3
+        THEN (row(FALSE, NULL, NULL, NULL)::continuation)
+    ELSE (row(TRUE, NULL, NULL, NULL)::continuation)
 END

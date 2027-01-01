@@ -25,7 +25,15 @@ CROSS JOIN LATERAL
         SELECT
             (
                 ROW(
-                    COALESCE(((($3::jsonb))::bool), FALSE), NULL, NULL, NULL
+                    COALESCE(
+                        CASE
+                            WHEN JSONB_TYPEOF(($3::jsonb)) = 'boolean'::text THEN (($3::jsonb)::bool)
+                        END,
+                        FALSE
+                    ),
+                    NULL,
+                    NULL,
+                    NULL
                 )::continuation
             ) AS "row"
     ) AS "continuation_0_0"
