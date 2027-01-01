@@ -27,6 +27,7 @@ import type {
   PluginNotifications,
 } from "./plugin-access";
 import type { CanvasRegistration } from "./plugin-editor/canvas-registration";
+import type { TourNavigation } from "./plugin-tours";
 import type {
   DiagnosticsSnapshot,
   MinimalNetMetadata,
@@ -99,16 +100,41 @@ const haveSameEntries = (
   left.length === right.length &&
   left.every((entry, index) => entry === right[index]);
 
+/** Which of a document's editors is in use, for a tour that outlives one of them. */
+interface EditorInUse {
+  readonly get: () => TourNavigation;
+  readonly set: (editor: TourNavigation) => void;
+}
+
+export const createEditorInUse = (): EditorInUse => {
+  let inUse: TourNavigation | undefined;
+
+  return {
+    get: () => {
+      if (inUse === undefined) {
+        throw new Error("No plugin editor has been held yet.");
+      }
+
+      return inUse;
+    },
+    set: (editor) => {
+      inUse = editor;
+    },
+  };
+};
+
 export const createPluginEditor = ({
   generation,
   instance,
   canvas,
   objectViews,
   tours,
+  editorInUse,
   snapshot,
 }: Pick<PluginEditorRuntime, "generation" | "instance" | "canvas"> & {
   readonly objectViews: ObjectViewRegistry;
   readonly tours: TourPlayer;
+  readonly editorInUse: EditorInUse;
   readonly snapshot: PluginEditorSnapshot;
 }): PluginEditorRuntime => {
   const latest = createSyncedStore(snapshot.state);
@@ -122,6 +148,7 @@ export const createPluginEditor = ({
   const existingNets = createSyncedStore(snapshot.existingNets);
   const openWindows = createSyncedStore(snapshot.openWindows);
   const navigate = createNavigate({ latest, navigation });
+  const tourNavigation = { navigation, navigate, latest };
   let inUse = true;
   const isInUse = () => inUse;
 
@@ -153,7 +180,7 @@ export const createPluginEditor = ({
     }),
     toursFor: (pluginId) =>
       createToursFamily(
-        { tours, navigation, navigate, latest, isInUse },
+        { tours, ...tourNavigation, editorInUse: editorInUse.get, isInUse },
         pluginId,
       ),
     windowsFor: ({ id, windowKinds }) =>
@@ -194,6 +221,7 @@ export const createPluginEditor = ({
     },
     hold: () => {
       inUse = true;
+      editorInUse.set(tourNavigation);
 
       return () => {
         inUse = false;

@@ -315,12 +315,13 @@ type TourResult<Value = undefined> =
   { applied: true; value: Value } | { applied: false; reason: TourRefusal };
 ```
 
-| `reason.kind`     | `describeRefusal(reason)` returns                                                      |
-| ----------------- | -------------------------------------------------------------------------------------- |
-| `no-such-step`    | The tour does not have the step it is to start at.                                     |
-| `not-running`     | No tour with this key is running.                                                      |
-| `not-your-tour`   | Another plugin started this tour.                                                      |
-| `editor-replaced` | The host replaced the editor this call was made on. The plugin's hook has the new one. |
+| `reason.kind`     | `describeRefusal(reason)` returns                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `no-such-step`    | The tour does not have the step it is to start at.                                                                       |
+| `not-running`     | No tour with this key is running.                                                                                        |
+| `not-your-tour`   | Another plugin started this tour.                                                                                        |
+| `editor-replaced` | The host replaced the editor this call was made on. The plugin's hook has the new one.                                   |
+| `invalid`         | `reason.message`: the part of the tour that a call its types do not check got wrong, such as one a language model wrote. |
 
 ### Refusals of `windows`
 
