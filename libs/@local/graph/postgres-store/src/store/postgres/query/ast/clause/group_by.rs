@@ -74,7 +74,7 @@ mod tests {
     use crate::store::postgres::query::{Alias, PostgresQueryPath as _};
 
     fn web_id() -> Expression {
-        Expression::ColumnReference(
+        Expression::from(
             EntityQueryPath::WebId
                 .terminating_column()
                 .0
@@ -87,7 +87,7 @@ mod tests {
     }
 
     fn entity_uuid() -> Expression {
-        Expression::ColumnReference(EntityQueryPath::Uuid.terminating_column().0.aliased(Alias {
+        Expression::from(EntityQueryPath::Uuid.terminating_column().0.aliased(Alias {
             condition_index: 4,
             chain_depth: 5,
             number: 6,

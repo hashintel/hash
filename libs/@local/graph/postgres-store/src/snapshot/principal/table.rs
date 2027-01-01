@@ -7,7 +7,7 @@ use type_system::principal::{
 use uuid::Uuid;
 
 use crate::store::postgres::query::{
-    ColumnName, PostgresType, Table, TableName,
+    ColumnName, Nullability, PostgresType, Table, TableName,
     rows::{ColumnParameters, PostgresRow},
     table::DatabaseColumn,
 };
@@ -73,6 +73,12 @@ impl DatabaseColumn<'_> for UserActor {
             Self::Id => PostgresType::Uuid,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::Id => Nullability::NonNull,
+        }
+    }
 }
 
 impl PostgresRow for UserActorRow {
@@ -109,6 +115,12 @@ impl DatabaseColumn<'_> for MachineActor {
         match self {
             Self::Id => PostgresType::Uuid,
             Self::Identifier => PostgresType::Text,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::Id | Self::Identifier => Nullability::NonNull,
         }
     }
 }
@@ -154,6 +166,12 @@ impl DatabaseColumn<'_> for AiActor {
             Self::Identifier => PostgresType::Text,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::Id | Self::Identifier => Nullability::NonNull,
+        }
+    }
 }
 
 impl PostgresRow for AiActorRow {
@@ -197,6 +215,13 @@ impl DatabaseColumn<'_> for Web {
             Self::Shortname => PostgresType::Text,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::Id => Nullability::NonNull,
+            Self::Shortname => Nullability::Nullable,
+        }
+    }
 }
 
 impl PostgresRow for WebRow {
@@ -237,6 +262,12 @@ impl DatabaseColumn<'_> for Team {
         match self {
             Self::Id | Self::ParentId => PostgresType::Uuid,
             Self::Name => PostgresType::Text,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::Id | Self::ParentId | Self::Name => Nullability::NonNull,
         }
     }
 }
@@ -295,6 +326,14 @@ impl DatabaseColumn<'_> for Role {
             Self::Name => PostgresType::Text,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::Id | Self::PrincipalType | Self::ActorGroupId | Self::Name => {
+                Nullability::NonNull
+            }
+        }
+    }
 }
 
 impl PostgresRow for RoleRow {
@@ -347,6 +386,12 @@ impl DatabaseColumn<'_> for ActorRole {
     fn postgres_type(&self) -> PostgresType {
         match self {
             Self::ActorId | Self::RoleId => PostgresType::Uuid,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::ActorId | Self::RoleId => Nullability::NonNull,
         }
     }
 }

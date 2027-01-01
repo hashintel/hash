@@ -81,7 +81,7 @@ mod tests {
     fn transpile_select_expression() {
         assert_eq!(
             SelectExpression::Expression {
-                expression: Expression::ColumnReference(
+                expression: Expression::from(
                     DataTypeQueryPath::BaseUrl
                         .terminating_column()
                         .0
@@ -100,7 +100,7 @@ mod tests {
         assert_eq!(
             SelectExpression::Expression {
                 expression: Expression::window(
-                    Expression::Function(Function::Max(Box::new(Expression::ColumnReference(
+                    Expression::from(Function::Max(Box::new(Expression::from(
                         DataTypeQueryPath::Version
                             .terminating_column()
                             .0
@@ -110,7 +110,7 @@ mod tests {
                                 number: 3,
                             })
                     )))),
-                    WindowDefinition::builder().partition_by(Expression::ColumnReference(
+                    WindowDefinition::builder().partition_by(Expression::from(
                         DataTypeQueryPath::BaseUrl
                             .terminating_column()
                             .0

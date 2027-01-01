@@ -6,10 +6,10 @@ use crate::store::postgres::query::{
     ParameterIndex,
     ast::{
         BinaryExpression, ColumnName, ColumnReference, CommonTableExpression, Constant, Expression,
-        FromItem, Function, GroupByClause, GroupingElement, Identifier, OrderByClause,
-        SelectClause, SelectExpression, SelectQuantifier, SelectStatement, SimpleSelect, SortBy,
-        Statement, TableName, TableReference, UnaryExpression, VariadicExpression,
-        WindowDefinition, WithClause,
+        ExpressionKind, FromItem, Function, GroupByClause, GroupingElement, Identifier,
+        OrderByClause, SelectClause, SelectExpression, SelectQuantifier, SelectStatement,
+        SimpleSelect, SortBy, Statement, TableName, TableReference, UnaryExpression,
+        VariadicExpression, WindowDefinition, WithClause,
     },
 };
 
@@ -54,9 +54,9 @@ macro_rules! try_ok {
 ///
 /// let subquery = SelectStatement::from(
 ///     SimpleSelect::builder()
-///         .selects(vec![SelectExpression::new(Expression::Parameter(
+///         .selects(vec![SelectExpression::new(
 ///             ParameterIndex::new(1).expect("non-zero"),
-///         ))])
+///         )])
 ///         .from(
 ///             FromItem::table(Table::OntologyIds)
 ///                 .alias("inner_ids")
@@ -611,48 +611,48 @@ where
 
 /// Walks the direct children of `expression` in evaluation order using `visitor`.
 ///
-/// Subqueries inside [`Expression::Select`] and [`Expression::Exists`] enter
+/// Subqueries inside [`ExpressionKind::Select`] and [`ExpressionKind::Exists`] enter
 /// [`Visitor::visit_select_statement`].
 pub fn walk_expression<'ast, V>(visitor: &mut V, expression: &'ast Expression) -> V::Result
 where
     V: Visitor<'ast> + ?Sized,
 {
-    match expression {
-        Expression::ColumnReference(column) => visitor.visit_column_reference(column),
-        Expression::Parameter(index) => visitor.visit_parameter(index),
-        Expression::Constant(constant) => visitor.visit_constant(constant),
-        Expression::Function(function) => visitor.visit_function(function),
-        Expression::Window(target, window) => {
+    match &expression.kind {
+        ExpressionKind::ColumnReference(column) => visitor.visit_column_reference(column),
+        ExpressionKind::Parameter(index) => visitor.visit_parameter(index),
+        ExpressionKind::Constant(constant) => visitor.visit_constant(constant),
+        ExpressionKind::Function(function) => visitor.visit_function(function),
+        ExpressionKind::Window(target, window) => {
             visitor.visit_expression(target)?;
             visitor.visit_window_definition(window)
         }
-        Expression::FieldAccess { expr, field } => {
+        ExpressionKind::FieldAccess { expr, field } => {
             visitor.visit_expression(expr)?;
             visitor.visit_column_name(field)
         }
-        Expression::Cast(inner, _)
-        | Expression::Collate(inner, _)
-        | Expression::ArrayElement {
+        ExpressionKind::Cast(inner, _)
+        | ExpressionKind::Collate(inner, _)
+        | ExpressionKind::ArrayElement {
             expr: inner,
             index: _,
         }
-        | Expression::Grouped(inner) => visitor.visit_expression(inner),
-        Expression::ArraySlice { expr, lower, upper } => {
+        | ExpressionKind::Grouped(inner) => visitor.visit_expression(inner),
+        ExpressionKind::ArraySlice { expr, lower, upper } => {
             visitor.visit_expression(expr)?;
             visitor.visit_expression(lower)?;
             visitor.visit_expression(upper)
         }
-        Expression::Row(expressions) => {
+        ExpressionKind::Row(expressions) => {
             for item in expressions {
                 visitor.visit_expression(item)?;
             }
 
             try_ok!()
         }
-        Expression::Select(statement) | Expression::Exists(statement) => {
+        ExpressionKind::Select(statement) | ExpressionKind::Exists(statement) => {
             visitor.visit_select_statement(statement)
         }
-        Expression::CaseWhen {
+        ExpressionKind::CaseWhen {
             conditions,
             else_result,
         } => {
@@ -667,12 +667,12 @@ where
 
             try_ok!()
         }
-        Expression::Unary(unary) => visitor.visit_unary_expression(unary),
-        Expression::Binary(binary) => visitor.visit_binary_expression(binary),
-        Expression::Variadic(variadic) => visitor.visit_variadic_expression(variadic),
-        Expression::StartsWith(left, right)
-        | Expression::EndsWith(left, right)
-        | Expression::ContainsSegment(left, right) => {
+        ExpressionKind::Unary(unary) => visitor.visit_unary_expression(unary),
+        ExpressionKind::Binary(binary) => visitor.visit_binary_expression(binary),
+        ExpressionKind::Variadic(variadic) => visitor.visit_variadic_expression(variadic),
+        ExpressionKind::StartsWith(left, right)
+        | ExpressionKind::EndsWith(left, right)
+        | ExpressionKind::ContainsSegment(left, right) => {
             visitor.visit_expression(left)?;
             visitor.visit_expression(right)
         }

@@ -64,7 +64,7 @@ impl CorpusTable {
     /// The qualifier is what keeps a column name that two joined relations share from being
     /// ambiguous where both are in scope.
     pub(crate) fn column(self, reference: impl DatabaseColumn<'static> + Copy) -> Expression {
-        Expression::ColumnReference(ColumnReference {
+        Expression::from(ColumnReference {
             correlation: Some(self.reference()),
             name: reference.name(),
         })

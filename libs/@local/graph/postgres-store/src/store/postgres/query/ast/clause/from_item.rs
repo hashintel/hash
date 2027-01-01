@@ -737,8 +737,8 @@ mod tests {
         *,
     };
     use crate::store::postgres::query::{
-        Alias, Expression, ForeignKeyReference, Identifier, SelectExpression, SimpleSelect, Table,
-        TableName, TableReference,
+        Alias, Expression, ExpressionKind, ForeignKeyReference, Identifier, SelectExpression,
+        SimpleSelect, Table, TableName, TableReference,
         table::{Column, DataTypes, OntologyIds},
     };
 
@@ -976,8 +976,12 @@ mod tests {
         let base = FromItem::table(Table::DataTypes).build();
 
         let conditions = vec![Expression::equal(
-            Expression::ColumnReference(Column::DataTypes(DataTypes::OntologyId).into()),
-            Expression::ColumnReference(Column::OntologyIds(OntologyIds::OntologyId).into()),
+            Expression::new(ExpressionKind::ColumnReference(
+                Column::DataTypes(DataTypes::OntologyId).into(),
+            )),
+            Expression::new(ExpressionKind::ColumnReference(
+                Column::OntologyIds(OntologyIds::OntologyId).into(),
+            )),
         )];
 
         // Without LATERAL
@@ -1062,8 +1066,8 @@ mod tests {
     fn transpile_function() {
         // Function without alias
         assert_eq!(
-            FromItem::function(Function::Unnest(vec![Expression::ColumnReference(
-                Column::DataTypes(DataTypes::OntologyId).into()
+            FromItem::function(Function::Unnest(vec![Expression::new(
+                ExpressionKind::ColumnReference(Column::DataTypes(DataTypes::OntologyId).into())
             ),]))
             .build()
             .transpile_to_string(),
@@ -1072,8 +1076,8 @@ mod tests {
 
         // Function with alias
         assert_eq!(
-            FromItem::function(Function::Unnest(vec![Expression::ColumnReference(
-                Column::DataTypes(DataTypes::OntologyId).into()
+            FromItem::function(Function::Unnest(vec![Expression::new(
+                ExpressionKind::ColumnReference(Column::DataTypes(DataTypes::OntologyId).into())
             ),]))
             .alias(TableName::from("ids"))
             .build()
@@ -1084,8 +1088,8 @@ mod tests {
 
     #[test]
     fn transpile_function_with_column_aliases() {
-        let from_item = FromItem::function(Function::Unnest(vec![Expression::ColumnReference(
-            Column::DataTypes(DataTypes::OntologyId).into(),
+        let from_item = FromItem::function(Function::Unnest(vec![Expression::new(
+            ExpressionKind::ColumnReference(Column::DataTypes(DataTypes::OntologyId).into()),
         )]))
         .alias(TableName::from("ids"))
         .column_aliases(vec![ColumnName::from(Identifier::from("id"))])
@@ -1099,8 +1103,8 @@ mod tests {
 
     #[test]
     fn transpile_function_with_ordinality() {
-        let from_item = FromItem::function(Function::Unnest(vec![Expression::ColumnReference(
-            Column::DataTypes(DataTypes::OntologyId).into(),
+        let from_item = FromItem::function(Function::Unnest(vec![Expression::new(
+            ExpressionKind::ColumnReference(Column::DataTypes(DataTypes::OntologyId).into()),
         )]))
         .with_ordinality(true)
         .build();
@@ -1113,8 +1117,8 @@ mod tests {
 
     #[test]
     fn transpile_function_with_ordinality_and_alias() {
-        let from_item = FromItem::function(Function::Unnest(vec![Expression::ColumnReference(
-            Column::DataTypes(DataTypes::OntologyId).into(),
+        let from_item = FromItem::function(Function::Unnest(vec![Expression::new(
+            ExpressionKind::ColumnReference(Column::DataTypes(DataTypes::OntologyId).into()),
         )]))
         .with_ordinality(true)
         .alias(TableName::from("t"))
@@ -1138,8 +1142,10 @@ mod tests {
         assert_eq!(
             base.join(
                 JoinType::LeftOuter,
-                FromItem::function(Function::Unnest(vec![Expression::ColumnReference(
-                    Column::DataTypes(DataTypes::OntologyId).into(),
+                FromItem::function(Function::Unnest(vec![Expression::new(
+                    ExpressionKind::ColumnReference(
+                        Column::DataTypes(DataTypes::OntologyId).into(),
+                    )
                 )]))
                 .alias(TableName::from("unnested_ids"))
                 .lateral(true)
