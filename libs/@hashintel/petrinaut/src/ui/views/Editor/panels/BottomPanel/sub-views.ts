@@ -2,6 +2,7 @@ import { ActualEventsContent } from "./subviews/actual-events";
 import { CompilationContent } from "./subviews/compilation";
 import { DiagnosticsPanel } from "./subviews/diagnostics";
 import { SimulationSettingsContent } from "./subviews/simulation-settings";
+import { SimulationSettingsHeaderActions } from "./subviews/simulation-settings/header-actions";
 import { ActualTimeline } from "./subviews/timeline/actual-timeline";
 import { EventTimeline } from "./subviews/timeline/run-timeline";
 import { EventTimelineHeaderActions } from "./subviews/timeline/timeline-header-actions";
@@ -23,6 +24,7 @@ export const simulationSettingsSubView: SubView = {
   title: "Simulation Settings",
   tooltip: "Configure simulation parameters and the computation time step.",
   component: SimulationSettingsContent,
+  headerAction: SimulationSettingsHeaderActions,
   noPadding: true,
 };
 

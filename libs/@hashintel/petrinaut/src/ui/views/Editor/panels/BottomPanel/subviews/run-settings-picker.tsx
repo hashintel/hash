@@ -1,53 +1,45 @@
 import { use, useRef, useState } from "react";
 
-import { Icon, Popover, SegmentedControl } from "@hashintel/ds-components";
+import { Icon, Popover } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { SimulationContext } from "../../../../../../react/simulation/context";
 import {
   findSimulator,
   SimulatorsContext,
-  type SimulationMode,
 } from "../../../../../../react/simulators/context";
+import { MODE_LABELS } from "./run-settings-picker/mode-labels";
 import { RunSettingsPopoverContent } from "./run-settings-picker/popover-content";
 import { summarizeRunSettings } from "./run-settings-picker/summary";
 
-// One capsule, so that what Play computes reads as a unit apart from the
-// scenario's fields beside it. It never wraps: the summary gives way first.
-const capsuleStyle = css({
-  display: "flex",
-  alignItems: "stretch",
-  gap: "[2px]",
-  flexShrink: 1,
-  minWidth: "0",
-  marginLeft: "auto",
-  padding: "[2px]",
-  borderRadius: "lg",
-  borderWidth: "[1px]",
-  borderStyle: "solid",
-  borderColor: "neutral.bd.subtle",
-  backgroundColor: "neutral.s10",
-});
-
-const modeStyle = css({
-  display: "flex",
-  flexShrink: 0,
-});
-
+// One outlined button, so that what Play computes reads as a control in the
+// panel's header: the mode, then the simulator with the values it runs at.
+// It keeps one width whatever it says, and what does not fit fades out. Only
+// a header too narrow for it makes it smaller, before the header's tabs give
+// way.
 const triggerStyle = css({
   display: "flex",
   alignItems: "center",
   gap: "1.5",
-  minWidth: "0",
+  width: "[360px]",
+  flexShrink: 0,
+  height: "[24px]",
+  marginLeft: "auto",
   paddingX: "2",
-  border: "none",
+  borderWidth: "[1px]",
+  borderStyle: "solid",
+  borderColor: "neutral.bd.subtle",
   borderRadius: "md",
-  backgroundColor: "[transparent]",
+  backgroundColor: "neutral.s00",
   color: "neutral.s120",
-  textStyle: "sm",
+  textStyle: "xs",
+  textAlign: "left",
   cursor: "pointer",
-  transition: "[background-color 0.12s ease, box-shadow 0.12s ease]",
-  _hover: { backgroundColor: "neutral.s25" },
+  transition: "[background-color 0.12s ease, border-color 0.12s ease]",
+  _hover: {
+    backgroundColor: "neutral.s10",
+    borderColor: "neutral.bd.subtle.hover",
+  },
   _focusVisible: {
     outlineWidth: "[2px]",
     outlineStyle: "solid",
@@ -55,35 +47,35 @@ const triggerStyle = css({
     outlineOffset: "[1px]",
   },
   "&[data-state=open]": {
-    backgroundColor: "neutral.s00",
-    boxShadow:
-      "[0 0 0 1px var(--colors-neutral-bd-subtle), 0 1px 2px rgba(0, 0, 0, 0.06)]",
+    backgroundColor: "neutral.s10",
+    borderColor: "neutral.bd.subtle.hover",
+  },
+  "@container bottom-panel-header (max-width: 760px)": {
+    width: "[220px]",
   },
 });
 
-const triggerIconStyle = css({
-  flexShrink: 0,
-  color: "neutral.s100",
-});
-
-// The details give way first, then the name: the button stays inside the
-// capsule at any width.
-const simulatorNameStyle = css({
+// The mode, the simulator and its values on one line, which fades out at
+// the button's edge in place of an ellipsis.
+const summaryStyle = css({
+  flex: "[1]",
   minWidth: "0",
   overflow: "hidden",
-  textOverflow: "ellipsis",
-  fontWeight: "medium",
   whiteSpace: "nowrap",
+  maskImage:
+    "[linear-gradient(to right, black calc(100% - 20px), transparent)]",
+});
+
+const modeStyle = css({ fontWeight: "medium" });
+
+const separatorStyle = css({
+  marginX: "1.5",
+  color: "neutral.s60",
 });
 
 const detailsStyle = css({
-  flexShrink: "[1000]",
-  minWidth: "0",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap",
+  marginLeft: "1",
   color: "neutral.fg.subtle",
-  fontVariantNumeric: "tabular-nums",
 });
 
 const chevronStyle = css({
@@ -93,31 +85,26 @@ const chevronStyle = css({
   "[data-state=open] > &": { transform: "rotate(180deg)" },
 });
 
-const MODE_ITEMS: { value: SimulationMode; label: string }[] = [
-  { value: "quick", label: "Quick simulation" },
-  { value: "stochastic", label: "Stochastic" },
-];
-
 /** What the trigger reads in place of a simulator while the run counts steps. */
 const STEP_BY_STEP = "Step by step";
 
 /**
  * What Play computes and with what, on one line that keeps its width: the
- * mode, and the simulator with the values it runs at. The simulator opens a
- * popover over the panel to pick another one and edit its parameters, so
- * nothing in the panel moves. While a simulation exists the mode is locked
- * and the popover is read, not edited.
+ * mode, and the simulator with the values it runs at. It opens a popover
+ * over the panel to switch the mode, pick another simulator and edit its
+ * parameters, so nothing in the panel moves. While a simulation exists the
+ * popover is read, not edited.
  *
- * An untimed net is stepped, not simulated over time. A Quick simulation
- * of one uses no simulator, so the trigger says Step by step in its place.
- * A Stochastic simulation still computes its runs on the simulator, so the
- * trigger keeps its name and says step by step in place of its values.
+ * An untimed net is stepped, not simulated over time. A single run of one
+ * uses no simulator, so the trigger says Step by step in its place. A
+ * distribution still computes its runs on the simulator, so the trigger
+ * keeps its name and says step by step in place of its values.
  */
 export const RunSettingsPicker: React.FC<{ locked: boolean }> = ({
   locked,
 }) => {
   const { registrations } = use(SimulatorsContext);
-  const { mode, setMode, clock, simulatorSelection, runs, maxTime } =
+  const { mode, clock, simulatorSelection, runs, maxTime } =
     use(SimulationContext);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const pickedSimulatorRef = useRef<HTMLButtonElement>(null);
@@ -139,32 +126,30 @@ export const RunSettingsPicker: React.FC<{ locked: boolean }> = ({
         maxTime,
       }).join(" · ");
 
+  const reading = [MODE_LABELS[mode], simulatorName, details].filter(Boolean);
+
   return (
-    <div className={capsuleStyle} data-run-settings="">
-      <div className={modeStyle}>
-        <SegmentedControl
-          size="sm"
-          aria-label="Simulation mode"
-          value={mode}
-          items={MODE_ITEMS}
-          onChange={(next) => setMode(next as SimulationMode)}
-          disabled={locked}
-        />
-      </div>
+    <>
       <button
         ref={triggerRef}
         type="button"
         className={triggerStyle}
+        data-run-settings=""
         data-state={open ? "open" : "closed"}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Simulator: ${[simulatorName, details].filter(Boolean).join(", ")}`}
-        title={details}
+        aria-label={`Run settings: ${reading.join(", ")}`}
+        title={reading.join(" · ")}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
       >
-        <Icon name="sliders" size="xs" className={triggerIconStyle} />
-        <span className={simulatorNameStyle}>{simulatorName}</span>
-        {details ? <span className={detailsStyle}>{details}</span> : null}
+        <span className={summaryStyle}>
+          <span className={modeStyle}>{MODE_LABELS[mode]}</span>
+          <span className={separatorStyle} aria-hidden>
+            /
+          </span>
+          {simulatorName}
+          {details ? <span className={detailsStyle}>{details}</span> : null}
+        </span>
         <Icon name="chevronDown" size="xxs" className={chevronStyle} />
       </button>
       {open ? (
@@ -181,6 +166,6 @@ export const RunSettingsPicker: React.FC<{ locked: boolean }> = ({
           />
         </Popover>
       ) : null}
-    </div>
+    </>
   );
 };
