@@ -188,7 +188,10 @@ impl<I, T: FiniteBitSetIntegral> FiniteBitSet<I, T> {
     /// Returns the number of set bits.
     #[inline]
     #[must_use]
-    pub fn len(&self) -> usize {
+    pub const fn len(&self) -> usize
+    where
+        T: [const] FiniteBitSetIntegral,
+    {
         self.store.count_ones() as usize
     }
 

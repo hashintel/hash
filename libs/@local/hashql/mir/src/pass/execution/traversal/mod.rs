@@ -115,7 +115,7 @@ impl TraversalPathBitSet {
     /// Returns the number of paths set.
     #[inline]
     #[must_use]
-    pub fn len(self) -> usize {
+    pub const fn len(self) -> usize {
         match self {
             Self::Entity(bitset) => bitset.len(),
         }

@@ -2,12 +2,10 @@
 
 SELECT 1 AS "placeholder"
 FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
-LEFT OUTER JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object(($4::text), "u"."b", ($5::text), "u"."v")) AS "entity_type_ids"
-FROM "entity_edition_cache" AS "eec"
-CROSS JOIN LATERAL UNNEST("eec"."base_urls", ("eec"."versions"::text[])) WITH ORDINALITY AS "u"("b", "v", "ordinality")
-WHERE ("eec"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id") AND ("u"."ordinality" <= "eec"."direct_types")) AS "entity_edition_cache_0_0_1"
-  ON TRUE
-WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" && ($1::tstzrange)) AND ("entity_temporal_metadata_0_0_0"."decision_time" && ($2::tstzrange)) AND ("entity_edition_cache_0_0_1"."entity_type_ids" = ($3::jsonb))
+LEFT OUTER JOIN "entity_edition_cache" AS "entity_edition_cache_0_0_1"
+  ON "entity_edition_cache_0_0_1"."entity_edition_id" = "entity_temporal_metadata_0_0_0"."entity_edition_id"
+WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" && ($1::tstzrange)) AND ("entity_temporal_metadata_0_0_0"."decision_time" && ($2::tstzrange)) AND (COALESCE((SELECT jsonb_agg(jsonb_build_object(($4::text), "type_id"."base_url", ($5::text), "type_id"."version"))
+FROM UNNEST(("entity_edition_cache_0_0_1"."base_urls")[1:"entity_edition_cache_0_0_1"."direct_types"], (("entity_edition_cache_0_0_1"."versions")[1:"entity_edition_cache_0_0_1"."direct_types"]::text[])) AS "type_id"("base_url", "version")), jsonb_build_array()) = ($3::jsonb))
 
 ════ Parameters ════════════════════════════════════════════════════════════════
 

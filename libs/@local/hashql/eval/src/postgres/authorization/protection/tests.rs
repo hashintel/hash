@@ -1,7 +1,9 @@
 use alloc::{alloc::Global, borrow::Cow};
 use std::path::PathBuf;
 
-use hash_graph_postgres_store::store::postgres::query::{PostgresType, Transpile as _};
+use hash_graph_postgres_store::store::postgres::query::{
+    ExpressionNullability, PostgresType, Transpile as _,
+};
 use hash_graph_store::filter::{
     Parameter,
     protection::{
@@ -12,9 +14,6 @@ use hash_graph_store::filter::{
 use insta::{Settings, assert_snapshot};
 use type_system::ontology::BaseUrl;
 
-use super::{
-    lower_filter, lower_property_filter, resolve_expression, resolve_operands, resolve_path,
-};
 use crate::postgres::{
     authorization::tests::{ACTOR_UUID, Fixture, policy_components, policy_components_admin},
     parameters::AuxiliaryParameters,
@@ -39,10 +38,9 @@ fn snapshot_settings() -> Settings {
 #[test]
 fn resolve_path_uuid() {
     let mut fixture = Fixture::new();
-    let expr = resolve_path(
-        &mut fixture.protection(),
-        PropertyFilterEntityQueryPath::Uuid,
-    );
+    let expr = fixture
+        .protection()
+        .resolve_path(PropertyFilterEntityQueryPath::Uuid);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("{:?}", PropertyFilterEntityQueryPath::Uuid));
@@ -56,10 +54,9 @@ fn resolve_path_uuid() {
 #[test]
 fn resolve_path_type_base_urls() {
     let mut fixture = Fixture::new();
-    let expr = resolve_path(
-        &mut fixture.protection(),
-        PropertyFilterEntityQueryPath::TypeBaseUrls,
-    );
+    let expr = fixture
+        .protection()
+        .resolve_path(PropertyFilterEntityQueryPath::TypeBaseUrls);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("{:?}", PropertyFilterEntityQueryPath::TypeBaseUrls));
@@ -76,7 +73,9 @@ fn resolve_expression_text_parameter() {
     let param = PropertyFilterExpression::Parameter {
         parameter: Parameter::Text(Cow::Borrowed("hello")),
     };
-    let expr = resolve_expression(&mut fixture.protection(), &param)
+    let expr = fixture
+        .protection()
+        .resolve_expression(&param)
         .expect("should resolve a text parameter");
 
     let mut settings = snapshot_settings();
@@ -91,11 +90,10 @@ fn resolve_expression_text_parameter() {
 #[test]
 fn resolve_expression_actor_id() {
     let mut fixture = Fixture::new();
-    let expr = resolve_expression(
-        &mut fixture.protection(),
-        &PropertyFilterExpression::ActorId,
-    )
-    .expect("should resolve the authenticated actor");
+    let expr = fixture
+        .protection()
+        .resolve_expression(&PropertyFilterExpression::ActorId)
+        .expect("should resolve the authenticated actor");
 
     let mut settings = snapshot_settings();
     settings.set_description(format!(
@@ -118,7 +116,7 @@ fn lower_filter_equal() {
         },
         PropertyFilterExpression::ActorId,
     );
-    let expr = lower_filter(&mut fixture.protection(), &filter);
+    let expr = fixture.protection().lower_filter(&filter);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("{filter:?}"));
@@ -138,7 +136,7 @@ fn lower_filter_not_equal() {
         },
         PropertyFilterExpression::ActorId,
     );
-    let expr = lower_filter(&mut fixture.protection(), &filter);
+    let expr = fixture.protection().lower_filter(&filter);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("{filter:?}"));
@@ -160,7 +158,7 @@ fn lower_filter_in() {
             path: PropertyFilterEntityQueryPath::TypeBaseUrls,
         },
     );
-    let expr = lower_filter(&mut fixture.protection(), &filter);
+    let expr = fixture.protection().lower_filter(&filter);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("{filter:?}"));
@@ -192,7 +190,7 @@ fn lower_filter_nested_all() {
             PropertyFilterExpression::ActorId,
         ),
     ]);
-    let expr = lower_filter(&mut fixture.protection(), &filter);
+    let expr = fixture.protection().lower_filter(&filter);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("{filter:?}"));
@@ -213,7 +211,7 @@ fn lower_property_filter_case_when() {
         PropertyFilterExpression::ActorId,
     );
     let url = base_url("https://hash.ai/@h/types/property-type/email/");
-    let expr = lower_property_filter(&mut fixture.protection(), url, &filter);
+    let expr = fixture.protection().lower_property_filter(url, &filter);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("property: email/, filter: {filter:?}"));
@@ -225,7 +223,7 @@ fn lower_property_filter_case_when() {
 }
 
 #[test]
-fn transpile_empty_config_returns_none() {
+fn transpile_empty_config() {
     let mut fixture = Fixture::new();
     let policy = policy_components(None, vec![]);
     let config = PropertyProtectionFilterConfig::new();
@@ -239,7 +237,7 @@ fn transpile_empty_config_returns_none() {
 }
 
 #[test]
-fn transpile_instance_admin_returns_none() {
+fn transpile_instance_admin() {
     let mut fixture = Fixture::new();
     let actor = Some(type_system::principal::actor::ActorId::User(
         type_system::principal::actor::UserId::new(ACTOR_UUID),
@@ -306,7 +304,7 @@ fn transpile_hash_default_config() {
 }
 
 #[test]
-fn resolve_operands_failure_preserves_prefix() {
+fn resolve_operands_rollback() {
     let mut fixture = Fixture::new();
     fixture.parameters.push("retained", PostgresType::Text);
     fixture.projections.entity_edition_cache();
@@ -318,7 +316,7 @@ fn resolve_operands_failure_preserves_prefix() {
 
     let mut unit = fixture.protection();
     unit.actor_id = None;
-    let result = resolve_operands(&mut unit, [&parameter, &PropertyFilterExpression::ActorId]);
+    let result = unit.resolve_operands([&parameter, &PropertyFilterExpression::ActorId]);
 
     assert!(result.is_none(), "should discard an unresolved comparison");
     assert_eq!(
@@ -365,8 +363,7 @@ fn lower_property_filter_anonymous_operands() {
 
     let mut unit = fixture.protection();
     unit.actor_id = None;
-    let expr = lower_property_filter(
-        &mut unit,
+    let expr = unit.lower_property_filter(
         base_url("https://hash.ai/@h/types/property-type/email/"),
         &filter,
     );
@@ -430,7 +427,7 @@ fn lower_filter_any_disjunction() {
             },
         ),
     ]);
-    let expr = lower_filter(&mut fixture.protection(), &filter);
+    let expr = fixture.protection().lower_filter(&filter);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("{filter:?}"));
@@ -473,10 +470,10 @@ fn transpile_multiple_protected_properties() {
     let sql = expr.transpile_to_string();
     let params = format!("{:?}", fixture.parameters);
 
-    // Two properties produce concatenated CASE expressions.
+    // multiple protected properties concatenate their `CASE` expressions with `||`.
     assert!(
         sql.contains("||"),
-        "multiple properties should be concatenated with ||: {sql}",
+        "multiple properties should concatenate with ||: {sql}",
     );
     // Each property contributes one actor UUID param and one property URL param.
     assert_eq!(
@@ -500,4 +497,39 @@ fn transpile_multiple_protected_properties() {
         sql.contains("= ($") && sql.contains("!= ($"),
         "should contain both = and != operators: {sql}",
     );
+}
+
+#[test]
+fn shared_left_join_cache_fail_closed() {
+    let mut fixture = Fixture::with_shared_edition_cache();
+    let base_urls = fixture
+        .protection()
+        .resolve_path(PropertyFilterEntityQueryPath::TypeBaseUrls);
+    assert_eq!(
+        base_urls.info.nullability,
+        ExpressionNullability::Nullable,
+        "TypeBaseUrls over reused LEFT OUTER JOIN entity_edition_cache must be nullable",
+    );
+    assert!(
+        fixture.projections.entity_edition_cache.is_none(),
+        "protection should reuse base LEFT OUTER JOIN without allocating a second join",
+    );
+
+    let actor = Some(type_system::principal::actor::ActorId::User(
+        type_system::principal::actor::UserId::new(ACTOR_UUID),
+    ));
+    let policy = policy_components(actor, vec![]);
+    let config = PropertyProtectionFilterConfig::hash_default();
+    let mask = fixture
+        .protection()
+        .transpile(&policy, &config)
+        .keys_to_remove
+        .expect("should produce a mask");
+
+    assert_eq!(
+        mask.info.nullability,
+        ExpressionNullability::NonNull,
+        "IS NOT FALSE must collapse nullable LEFT OUTER JOIN array membership into a NonNull mask",
+    );
+    assert!(mask.transpile_to_string().contains("IS NOT FALSE"));
 }

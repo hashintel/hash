@@ -1,6 +1,6 @@
 ---
 source: libs/@local/hashql/eval/src/postgres/projections/tests.rs
-description: "Projections { index: 2, base_alias: Alias { condition_index: 0, chain_depth: 0, number: 0 }, entity_editions: Some(Alias { condition_index: 0, chain_depth: 0, number: 1 }), entity_ids: None, entity_type_ids: None, left: None, right: None }"
+description: "Projections { index: 2, base_alias: Alias { condition_index: 0, chain_depth: 0, number: 0 }, entity_editions: Some(EntityEditionsProjection { alias: Alias { condition_index: 0, chain_depth: 0, number: 1 }, columns: EntityEditionColumns(127) }), entity_ids: None, entity_edition_cache: None, left: None, right: None }"
 expression: from.transpile_to_string()
 ---
 "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"

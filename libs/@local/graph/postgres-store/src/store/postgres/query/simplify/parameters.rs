@@ -126,9 +126,9 @@ impl ParameterCompactor {
     #[must_use]
     pub fn compact_statement(statement: &mut Statement) -> RetainedParameters {
         let mut referenced = ReferencedParameters::default();
-        let Ok(()) = referenced.visit_statement(statement);
+        Ok(()) = referenced.visit_statement(statement);
         let retained = referenced.into_retained();
-        let Ok(()) = RenumberParameters(&retained.0).visit_statement(statement);
+        Ok(()) = RenumberParameters(&retained.0).visit_statement(statement);
 
         retained
     }
@@ -137,9 +137,9 @@ impl ParameterCompactor {
     #[must_use]
     pub fn compact_select_statement(statement: &mut SelectStatement) -> RetainedParameters {
         let mut referenced = ReferencedParameters::default();
-        let Ok(()) = referenced.visit_select_statement(statement);
+        Ok(()) = referenced.visit_select_statement(statement);
         let retained = referenced.into_retained();
-        let Ok(()) = RenumberParameters(&retained.0).visit_select_statement(statement);
+        Ok(()) = RenumberParameters(&retained.0).visit_select_statement(statement);
 
         retained
     }
@@ -148,9 +148,9 @@ impl ParameterCompactor {
     #[must_use]
     pub fn compact_expression(expression: &mut Expression) -> RetainedParameters {
         let mut referenced = ReferencedParameters::default();
-        let Ok(()) = referenced.visit_expression(expression);
+        Ok(()) = referenced.visit_expression(expression);
         let retained = referenced.into_retained();
-        let Ok(()) = RenumberParameters(&retained.0).visit_expression(expression);
+        Ok(()) = RenumberParameters(&retained.0).visit_expression(expression);
 
         retained
     }

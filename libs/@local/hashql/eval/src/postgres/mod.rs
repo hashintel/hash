@@ -359,7 +359,7 @@ where
             }
         }
 
-        let from = db.projections.build_from(&mut db.parameters, db.laterals);
+        let from = db.projections.build_from(db.laterals);
 
         // the SQL standard requires a non-empty SELECT list (an empty one is a PostgreSQL
         // extension). `columns` holds no descriptor for the placeholder.

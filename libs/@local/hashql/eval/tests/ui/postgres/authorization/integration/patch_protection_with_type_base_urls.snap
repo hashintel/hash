@@ -27,7 +27,6 @@ INNER JOIN "entity_edition_cache" AS "entity_edition_cache_0_0_2"
         = "entity_temporal_metadata_0_0_0"."entity_edition_id"
 CROSS JOIN LATERAL (
     SELECT
-        "ee"."entity_edition_id" AS "entity_edition_id",
         (
             "ee"."properties"
             - (
@@ -41,27 +40,7 @@ CROSS JOIN LATERAL (
                     ELSE ARRAY[]::text []
                 END
             )
-        ) AS "properties",
-        "ee"."archived" AS "archived",
-        "ee"."confidence" AS "confidence",
-        "ee"."provenance" AS "provenance",
-        JSONB_SET(
-            "ee"."property_metadata",
-            ($7::text []),
-            COALESCE("ee"."property_metadata" -> 'value', JSONB_BUILD_OBJECT())
-            - (
-                CASE
-                    WHEN
-                        (
-                            ($5::text)
-                            = ANY("entity_edition_cache_0_0_2"."base_urls")
-                        ) IS NOT FALSE
-                        THEN ARRAY[($6::text)]::text []
-                    ELSE ARRAY[]::text []
-                END
-            )
-        ) AS "property_metadata",
-        "ee"."created_by_id" AS "created_by_id"
+        ) AS "properties"
     FROM "entity_editions" AS "ee"
     WHERE
         "ee"."entity_edition_id"
@@ -88,4 +67,4 @@ $3: Symbol(name)
 $4: Input(expected)
 ============================= Auxiliary Parameters =============================
 
-AuxiliaryParameters { initial_offset: 4, parameters: ["https://hash.ai/@h/types/entity-type/user/", "https://hash.ai/@h/types/property-type/email/", ["value"]] }
+AuxiliaryParameters { initial_offset: 4, parameters: ["https://hash.ai/@h/types/entity-type/user/", "https://hash.ai/@h/types/property-type/email/"] }
