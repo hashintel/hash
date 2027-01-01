@@ -2,7 +2,7 @@ import { FilledShape } from "../filled-shape";
 
 export const boxLocationGeometry = (
   <g fill="none">
-    <FilledShape cutout={<path d="m2.5 7 5 2.5 5-2.5m-5 2.5v7M5 5.75l5 2.5" />}>
+    <FilledShape cutout={<path d="m2.5 7 5 2.5 5-2.5m-5 2.5v7" />}>
       <path d="m2.5 7 5-2.5 5 2.5v7l-5 2.5-5-2.5Z" />
     </FilledShape>
     <FilledShape
