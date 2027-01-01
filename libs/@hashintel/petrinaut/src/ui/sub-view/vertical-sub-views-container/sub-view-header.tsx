@@ -15,8 +15,7 @@ const breadcrumbStyle = css({
   flex: "1",
   minWidth: "0",
   pl: "1",
-  textStyle: "base",
-  "[data-compact] &": { textStyle: "sm" },
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.s100",
 });
@@ -141,8 +140,7 @@ const sectionToggleStyle = css({
   display: "flex",
   alignItems: "center",
   fontWeight: "medium",
-  textStyle: "base",
-  "[data-compact] &": { textStyle: "sm" },
+  textStyle: "sm",
   color: "neutral.s100",
   cursor: "pointer",
   flex: "[1]",
@@ -207,8 +205,7 @@ const headerIconStyle = css({
 
 const mainTitleStyle = css({
   fontWeight: "medium",
-  textStyle: "base",
-  "[data-compact] &": { textStyle: "sm" },
+  textStyle: "sm",
   color: "neutral.s100",
   minWidth: "0",
   overflow: "hidden",
@@ -221,7 +218,6 @@ interface SubViewHeaderProps {
   /** Whether the header is the panel's own: a larger title and no toggle. */
   main: boolean;
   /** Whether titles and the expand button take the smaller size. */
-  compact: boolean;
   isExpanded: boolean;
   onToggle: () => void;
   onExpand?: () => void;
@@ -233,7 +229,6 @@ interface SubViewHeaderProps {
 export const SubViewHeader: React.FC<SubViewHeaderProps> = ({
   subView,
   main,
-  compact,
   isExpanded,
   onToggle,
   onExpand,
@@ -259,7 +254,6 @@ export const SubViewHeader: React.FC<SubViewHeaderProps> = ({
   return (
     <div
       data-subview-header
-      data-compact={compact ? "" : undefined}
       className={
         main ? mainHeaderRowStyle : headerRowStyle({ isCollapsed: !isExpanded })
       }
@@ -353,7 +347,7 @@ export const SubViewHeader: React.FC<SubViewHeaderProps> = ({
         <div className={headerActionsStyle}>
           {onExpand && (
             <Button
-              size={compact ? "sm" : "md"}
+              size="sm"
               variant="ghost"
               iconName="expand"
               data-expand-subview

@@ -80,7 +80,7 @@ export const AdHocScenarioAuthoringBody: React.FC<{
         <div className={fieldsStyle}>
           <Form.Field
             label="Name"
-            size="md"
+            size="sm"
             errors={
               authoring.nameError && authoring.name !== ""
                 ? [authoring.nameError]
@@ -88,7 +88,7 @@ export const AdHocScenarioAuthoringBody: React.FC<{
             }
           >
             <TextInput
-              size="md"
+              size="sm"
               className={nameInputStyle}
               value={authoring.name}
               onChange={authoring.setName}
@@ -97,17 +97,17 @@ export const AdHocScenarioAuthoringBody: React.FC<{
               }
             />
           </Form.Field>
-          <Form.Field label="Title" size="md">
+          <Form.Field label="Title" size="sm">
             <TextInput
-              size="md"
+              size="sm"
               value={authoring.title}
               onChange={authoring.setTitle}
             />
           </Form.Field>
-          <Form.Field label="Description" size="md">
+          <Form.Field label="Description" size="sm">
             <TextArea
               className={css({ minHeight: "[80px]" })}
-              size="md"
+              size="sm"
               value={authoring.description}
               onChange={authoring.setDescription}
             />
@@ -172,13 +172,13 @@ export const AdHocScenarioAuthoringFooter = ({
     }
     actions={
       <>
-        <Button variant="subtle" tone="neutral" size="md" onClick={onClose}>
+        <Button variant="subtle" tone="neutral" size="sm" onClick={onClose}>
           {closeLabel}
         </Button>
         <Button
           variant="solid"
           tone="neutral"
-          size="md"
+          size="sm"
           disabled={!authoring.canSave}
           tooltip={authoring.firstError}
           onClick={onSave}

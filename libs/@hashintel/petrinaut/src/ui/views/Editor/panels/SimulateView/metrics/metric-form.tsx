@@ -71,11 +71,11 @@ export const MetricFormBody = ({
       <Section title="General" collapsible defaultOpen>
         <Form.Field
           label="Name"
-          size="md"
+          size="sm"
           errors={nameError === undefined ? undefined : [nameError]}
         >
           <TextInput
-            size="md"
+            size="sm"
             className={nameInputStyle}
             value={name}
             onChange={(value) => form.setFieldValue("name", value)}
@@ -84,19 +84,19 @@ export const MetricFormBody = ({
           />
         </Form.Field>
 
-        <Form.Field label="Title" size="md">
+        <Form.Field label="Title" size="sm">
           <TextInput
-            size="md"
+            size="sm"
             value={title}
             onChange={(value) => form.setFieldValue("title", value)}
             disabled={isFrozen}
           />
         </Form.Field>
 
-        <Form.Field label="Description" size="md">
+        <Form.Field label="Description" size="sm">
           <TextArea
             className={css({ minHeight: "[80px]" })}
-            size="md"
+            size="sm"
             value={description}
             onChange={(value) => form.setFieldValue("description", value)}
             disabled={isFrozen}
@@ -109,7 +109,7 @@ export const MetricFormBody = ({
           <Form.Field
             as="legend"
             label="Expression"
-            size="md"
+            size="sm"
             className={codeFieldDescriptionStyle}
             description="One number, from the places, parameters and other metrics of the net by name."
           >
@@ -129,7 +129,7 @@ export const MetricFormBody = ({
           <Form.Field
             label="Code"
             hideLabel
-            size="md"
+            size="sm"
             className={codeFieldDescriptionStyle}
             description="This metric is written in TypeScript. It runs like any other, and metrics and constraints can read it by its name, but it cannot be edited. To change it, delete it and write a metric as an expression."
           >

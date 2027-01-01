@@ -30,11 +30,11 @@ export const TitleField: React.FC<TitleFieldProps> = ({
   const isReadOnly = useIsReadOnly();
 
   return (
-    <Form.Field label="Title" size="md" disabled={disabled && !isReadOnly}>
+    <Form.Field label="Title" size="sm" disabled={disabled && !isReadOnly}>
       <PropertyValue text={sourceValue} emptyText="No title">
         <TextInput
           value={field.value}
-          size="md"
+          size="sm"
           onChange={field.setValue}
           onBlur={() => {
             const title = field.value.trim();

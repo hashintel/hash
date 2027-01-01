@@ -36,7 +36,7 @@ export const DifferentialEquationCodeField: React.FC = () => {
   });
 
   return (
-    <Form.Field as="legend" label="Code" size="md" className={codeFieldStyle}>
+    <Form.Field as="legend" label="Code" size="sm" className={codeFieldStyle}>
       <div className={codeEditorBoxStyle}>
         <CodeEditor
           path={getDocumentUri(

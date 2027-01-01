@@ -63,13 +63,13 @@ export const ParameterMainContent: React.FC = () => {
         }
       />
 
-      <Form.Field label="Default Value" size="md" disabled={isDisabled}>
+      <Form.Field label="Default Value" size="sm" disabled={isDisabled}>
         <Tooltip content={readOnlyTooltip ?? ""} disableTooltip={!isDisabled}>
           <TextInput
             value={parameter.defaultValue}
             onChange={handleUpdateDefaultValue}
             disabled={isDisabled}
-            size="md"
+            size="sm"
           />
         </Tooltip>
       </Form.Field>

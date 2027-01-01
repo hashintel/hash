@@ -140,7 +140,7 @@ export const MetricsSection = ({
         <div className={listStyle}>
           {optimizationAvailable ? (
             <Checkbox
-              size="md"
+              size="sm"
               label="Start optimizer immediately"
               value={startOptimizerImmediately}
               onChange={onStartOptimizerImmediatelyChange}
@@ -160,7 +160,7 @@ export const MetricsSection = ({
             <Button
               variant="subtle"
               tone="neutral"
-              size="md"
+              size="sm"
               prefix={<Icon name="plus" size="sm" />}
               onClick={handleAdd}
               ref={addButtonRef}

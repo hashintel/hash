@@ -76,7 +76,7 @@ export const ExperimentSimulatorFields: React.FC<{
         <Select
           required
           aria-label="Simulator"
-          size="md"
+          size="sm"
           value={registration?.id ?? ""}
           items={registrations.map((candidate) => ({
             value: candidate.id,
@@ -115,7 +115,7 @@ export const ExperimentSimulatorFields: React.FC<{
                     id={id}
                     spec={spec}
                     value={parameters[key]}
-                    size="md"
+                    size="sm"
                     onChange={(value) =>
                       onChange(
                         withSimulatorParameter(
@@ -145,7 +145,7 @@ export const ExperimentSimulatorFields: React.FC<{
           </label>
           <NumberInput
             htmlForId={SAMPLE_PERIOD_ID}
-            size="md"
+            size="sm"
             min={0}
             step="any"
             value={

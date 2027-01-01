@@ -22,14 +22,14 @@ export const SimulatorParameterLabel: React.FC<{
 /**
  * The control a parameter spec asks for: a toggle, a select or a number
  * field. `xs` is the dense form of a toolbar row, sized to its content;
- * `md` fills a form's cell. The label is the caller's.
+ * `sm` fills a form's cell. The label is the caller's.
  */
 export const SimulatorParameterInput: React.FC<{
   id: string;
   spec: SimulatorParameterSpec;
   /** The stored value; the spec's default shows when there is none. */
   value: number | boolean | string | undefined;
-  size: "xs" | "md";
+  size: "xs" | "sm";
   disabled?: boolean;
   onChange: (value: number | boolean | string) => void;
 }> = ({ id, spec, value, size, disabled = false, onChange }) => {

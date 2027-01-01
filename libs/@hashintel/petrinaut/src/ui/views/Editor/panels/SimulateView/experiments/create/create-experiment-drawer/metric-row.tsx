@@ -102,7 +102,7 @@ const metricTitleInputStyle = css({
 });
 
 const metricTitleStyle = css({
-  textStyle: "base",
+  textStyle: "sm",
   fontWeight: "semibold",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -306,7 +306,7 @@ export const ExperimentMetricRow = ({
               <TextInput
                 inputRef={labelInputRef}
                 className={metricTitleInputStyle}
-                size="md"
+                size="sm"
                 variant="subtle"
                 value={metric.label}
                 placeholder="Untitled metric"
@@ -333,7 +333,7 @@ export const ExperimentMetricRow = ({
             }
             onChange={handleKindChange}
             items={kindGroups}
-            size="md"
+            size="sm"
             renderSelectedItem={() => (
               <span className={metricKindTriggerLabelStyle}>
                 {getMetricSummaryLabel(metric, sdcpn)}
@@ -383,7 +383,7 @@ export const ExperimentMetricRow = ({
                     value={metric.placeId}
                     onChange={(placeId) => updateMetric({ placeId })}
                     items={placeOptions}
-                    size="md"
+                    size="sm"
                   />
                 </div>
               ) : null}
@@ -399,7 +399,7 @@ export const ExperimentMetricRow = ({
                         updateMetric({ transitionId })
                       }
                       items={transitionOptions}
-                      size="md"
+                      size="sm"
                     />
                   </div>
                   <div className={fieldStyle}>
@@ -412,7 +412,7 @@ export const ExperimentMetricRow = ({
                         updateMetric({ transitionMode })
                       }
                       items={transitionModeOptions}
-                      size="md"
+                      size="sm"
                     />
                   </div>
                 </>

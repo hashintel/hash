@@ -58,12 +58,12 @@ export const PlaceInitialStateContent: React.FC = () => {
     <Form.Field
       className={stateFieldStyle}
       label={hasSimulationFrames ? "Current tokens" : "Initial tokens"}
-      size="md"
+      size="sm"
       disabled
     >
       <Tooltip content="Configure initial tokens in Simulation Settings">
         <NumberInput
-          size="md"
+          size="sm"
           min={0}
           value={tokenCount}
           onChange={() => {}}
