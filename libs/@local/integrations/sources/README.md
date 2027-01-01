@@ -6,8 +6,9 @@ The work ends at the tables. It transforms nothing and maps nothing to entities.
 
 Each vendor has a README that says what is collected, how changes are found and what is left out, and one generated page with a diagram of its tables and every column:
 
-| Vendor | API | Collects | About | Tables |
-| ------ | --- | -------- | ----- | ------ |
+| Vendor | API     | Collects    | About                              | Tables                                |
+| ------ | ------- | ----------- | ---------------------------------- | ------------------------------------- |
+| Linear | GraphQL | A workspace | [README](vendors/linear/README.md) | [tables.md](vendors/linear/tables.md) |
 
 ## What it guarantees
 
@@ -30,7 +31,7 @@ flowchart LR
 - **Tables, columns and types:** from the vendor's GraphQL schema or OpenAPI file.
 - **No OpenAPI file:** another format is converted first, as for Google's Discovery documents.
 - **No description in one file:** a Python file of the vendor's folder builds one from what the vendor does publish, as for Slack. Everything after the pin step reads it like any other.
-- **`vendor.yaml`:** the one file a person writes. It holds what the description does not state, such as the API address, how the key is sent, the field that holds the last change, and tables to leave out.
+- **`vendor.yaml`:** the one file a person writes. It holds what the description does not state, such as the API address, how the key is sent, the field that holds the last change, and what to leave out.
 - **The source file:** generated from both. It is versioned and never edited by hand.
 - **Fetching, paging, cursors and loading:** dlt.
 
@@ -57,7 +58,7 @@ Every step is a command of `sources.py` and is the same for every vendor. `uv ru
 - **Everything else in the folder is generated** and never edited by hand.
 - **Steps 2 to 7 need no key.** Step 8 calls the vendor's API with a real key and runs locally.
 - **Collecting reads the source file and not `vendor.yaml`.** A tenant brings the rest: a secret, the values that fill placeholders such as `{owner}`, and where to start.
-- **In step 4** a person names the tables to leave out under `skip`. For a REST source a person also names the tables and declares the references.
+- **In step 4** a person names the tables to leave out under `skip`. A GraphQL source can leave out a single column there as well, as `table.column`. For a REST source a person also names the tables and declares the references.
 
 ## Choosing how a table is filled
 

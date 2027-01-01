@@ -1,0 +1,35 @@
+case: A collection that follows another at once writes nothing. The row at a cursor is returned again and is not written again.
+
+clock: 1797350000
+select: [teams, customers]
+
+expect:
+  rows:
+    teams: 5
+    customers: 4
+
+# The second collection asks each list for the rows with a change at or after the time of its
+# newest row. Linear answers with that row. dlt keeps which rows it has written at a cursor's
+# last value, so it is not written again.
+again:
+  expect:
+    requests:
+      /graphql: 2
+    rows:
+      teams: 0
+      customers: 0
+    # Both cursors stay. Nothing was written, so dlt leaves the state as the first collection
+    # wrote it.
+    state:
+      teams:
+        incremental:
+          updated_at:
+            initial_value: "1970-01-01T00:00:00.000Z"
+            start_value: "1970-01-01T00:00:00.000Z"
+            last_value: "2026-12-14T09:29:43.522Z"
+      customers:
+        incremental:
+          updated_at:
+            initial_value: "1970-01-01T00:00:00.000Z"
+            start_value: "1970-01-01T00:00:00.000Z"
+            last_value: "2026-11-26T11:56:46.940Z"
