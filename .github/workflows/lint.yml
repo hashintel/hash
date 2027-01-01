@@ -42,11 +42,6 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           rust: false
 
-      - name: Check Vercel build inputs
-        run: |
-          node scripts/vercel-inputs.mjs
-          node --test scripts/vercel-ignore.test.mjs
-
       - name: Determine changed packages
         id: packages
         run: |
@@ -354,6 +349,10 @@ jobs:
             echo 'ℹ️ ℹ️ ℹ️'
             exit 1
           fi
+
+      - name: Test Vercel build selection
+        if: ${{ success() || failure() }}
+        run: node --test scripts/vercel-ignore.test.mjs
 
       - name: Run yarn lint:constraints
         if: ${{ success() || failure() }}

@@ -1,5 +1,5 @@
 {
-  "ignoreCommand": "node ../../../scripts/vercel-ignore.mjs",
+  "ignoreCommand": "node ../../../scripts/vercel-ignore.mjs build:storybook",
   "github": {
     "silent": true,
     "autoJobCancelation": true

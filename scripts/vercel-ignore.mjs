@@ -2,8 +2,11 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
+const root = new URL("../", import.meta.url);
+
 function git(...args) {
   return execFileSync("git", args, {
+    cwd: root,
     encoding: "utf8",
     timeout: 15000,
     stdio: ["ignore", "pipe", "pipe"],
@@ -12,7 +15,8 @@ function git(...args) {
 
 export function comparisonBase(env, run = git) {
   const previous = env.VERCEL_GIT_PREVIOUS_SHA;
-  if (previous && /^[a-f0-9]{40}$/u.test(previous)) {
+  if (previous) {
+    if (!/^[a-f0-9]{40}$/u.test(previous)) return null;
     if (previous === run("rev-parse", "HEAD").trim()) return null;
     try {
       return run("rev-parse", "--verify", previous + "^{commit}").trim();
@@ -40,22 +44,45 @@ export function comparisonBase(env, run = git) {
   }
 }
 
-export function affected(name, files) {
-  const directories = JSON.parse(
-    readFileSync(new URL("./vercel-inputs.json", import.meta.url), "utf8"),
-  )[name];
-  if (!directories?.length) throw new Error("Missing Vercel project inputs");
+function inputDirectories(name, task) {
+  const suffix = "/docs/task-dependencies.json";
+  const paths = git("ls-files", "-z", "--", "**" + suffix)
+    .split("\0")
+    .filter(Boolean);
+  const packages = new Map();
+  for (const path of paths) {
+    const doc = JSON.parse(readFileSync(new URL(path, root), "utf8"));
+    packages.set(doc.package, {
+      ...doc,
+      directory: path.slice(0, -suffix.length),
+    });
+  }
+
+  const build = packages.get(name)?.tasks[task];
+  if (!build) throw new Error(`Missing task dependencies for ${name}#${task}`);
+
+  const inputs = new Set([name]);
+  for (const input of inputs) {
+    for (const dependency of packages.get(input).dependencies) {
+      inputs.add(dependency);
+    }
+  }
+  // The generator expands task edges outside the package graph into affectedBy.
+  for (const input of build.affectedBy ?? []) {
+    inputs.add(input);
+  }
+  return [...inputs].map((input) => packages.get(input).directory);
+}
+
+export function affected(name, files, task = "build") {
+  const directories = inputDirectories(name, task);
   return files.some((file) => {
-    if (
-      file === "README.md" ||
-      file === "AGENTS.md" ||
-      file.startsWith(".changeset/") ||
-      file.startsWith("tests/")
-    )
-      return false;
+    if (directories.some((directory) => file.startsWith(directory + "/")))
+      return true;
     return (
-      !/^(?:apps|libs)\//u.test(file) ||
-      directories.some((directory) => file.startsWith(directory + "/"))
+      file !== "README.md" &&
+      file !== "AGENTS.md" &&
+      !/^(?:apps|libs|tests|\.changeset)\//u.test(file)
     );
   });
 }
@@ -76,7 +103,7 @@ function shouldBuild() {
     .split("\0")
     .filter(Boolean);
   if (!files.length) return true;
-  const changed = affected(name, files);
+  const changed = affected(name, files, process.argv[2]);
   console.log(name, changed ? "changed" : "unchanged", "since", base);
   return changed;
 }

@@ -40,29 +40,58 @@ test("unknown production history and missing Git refs cannot skip a build", () =
   );
 });
 
-test("include direct and transitive inputs and root changes", () => {
+test("follow direct and transitive dependencies and root changes", () => {
   assert.ok(
     affected("@apps/hash-frontend", ["apps/hash-frontend/vercel.json"]),
   );
   assert.ok(
-    affected("@apps/petrinaut-docs", [
-      "libs/@local/petrinaut-optimizer-core/python/pyproject.toml",
-    ]),
-  );
-  assert.ok(
-    affected("@hashintel/ds-components", [
-      "libs/@hashintel/ds-helpers/index.ts",
-    ]),
+    affected("@apps/petrinaut-docs", ["libs/@hashintel/ds-helpers/index.ts"]),
   );
   assert.ok(affected("@apps/petrinaut-website", ["yarn.lock"]));
   assert.equal(
     affected("@apps/petrinaut-website", ["apps/hash-frontend/src/index.ts"]),
     false,
   );
-  assert.throws(() => affected("unknown", ["apps/example/package.json"]));
+});
+
+test("include Rust and Python inputs from the build task's affectedBy list", () => {
+  assert.ok(
+    affected("@apps/hash-frontend", [
+      "libs/@local/graph/api/openapi/openapi.json",
+    ]),
+  );
+  const optimizer = [
+    "libs/@local/petrinaut-optimizer-core/python/pyproject.toml",
+  ];
+  assert.ok(affected("@apps/petrinaut-docs", optimizer));
+  assert.ok(affected("@apps/petrinaut-website", optimizer));
+});
+
+test("Storybook follows shared helpers and skips unrelated packages", () => {
+  const storybook = (files) =>
+    affected("@hashintel/ds-components", files, "build:storybook");
+  assert.ok(storybook(["libs/@hashintel/ds-helpers/index.ts"]));
+  assert.equal(storybook(["libs/@hashintel/petrinaut/src/index.ts"]), false);
+  assert.equal(
+    storybook(["libs/@local/graph/store/rust/src/entity/store.rs"]),
+    false,
+  );
+});
+
+test("unknown projects and tasks cannot skip a build", () => {
+  const files = ["apps/example/package.json"];
+  assert.throws(() => affected("unknown", files), /Missing task dependencies/);
+  assert.throws(
+    () => affected("@hashintel/ds-components", files, "unknown"),
+    /Missing task dependencies/,
+  );
 });
 
 test("a missing previous deployment cannot hide a revert", () => {
+  assert.equal(
+    comparisonBase({ ...preview, VERCEL_GIT_PREVIOUS_SHA: "invalid" }),
+    null,
+  );
   const env = { ...preview, VERCEL_GIT_PREVIOUS_SHA: previous };
   assert.equal(
     comparisonBase(env, (_, arg) => {
