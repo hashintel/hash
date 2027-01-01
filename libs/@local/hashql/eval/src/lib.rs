@@ -3,6 +3,7 @@
 //! ## Workspace dependencies
 #![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![expect(clippy::indexing_slicing, unsafe_code)]
+#![expect(uncommon_codepoints, reason = "used by the zerocopy derive")]
 #![feature(
     // Language Features
     coverage_attribute,
@@ -10,16 +11,16 @@
 
     // Library Features
     allocator_ext,
+    array_try_map,
     const_cmp,
     const_convert,
-    derive_const,
     const_trait_impl,
+    derive_const,
     get_mut_unchecked,
     impl_trait_in_assoc_type,
     iter_array_chunks,
     maybe_uninit_fill,
     try_blocks,
-    array_try_map,
 )]
 #![cfg_attr(test, feature(
     // Library Features

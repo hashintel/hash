@@ -55,15 +55,6 @@ use hashql_mir::{
     },
 };
 
-pub use self::{
-    authorization::AuthorizationPatch,
-    continuation::ContinuationField,
-    parameters::{Parameter, ParameterId, ParameterValue, Parameters, TemporalAxis},
-    prepared::{
-        PatchPreparedQuery, PatchPreparedQueryLayer, PreparedQueries, PreparedQuery,
-        PreparedQueryPatch,
-    },
-};
 use self::{
     continuation::ContinuationColumn, filter::GraphReadFilterCompiler,
     parameters::AuxiliaryParameters, projections::Projections, types::traverse_struct,
@@ -92,13 +83,23 @@ mod compare;
 mod continuation;
 pub(crate) mod error;
 mod filter;
-mod parameters;
+pub(crate) mod parameters;
 mod prepared;
 mod projections;
 #[cfg(test)]
 pub(crate) mod tests;
 mod traverse;
 mod types;
+
+pub use self::{
+    authorization::AuthorizationPatch,
+    continuation::ContinuationField,
+    parameters::{Parameter, ParameterId, ParameterKind, ParameterValue, Parameters, TemporalAxis},
+    prepared::{
+        PatchPreparedQuery, PatchPreparedQueryLayer, PreparedQueries, PreparedQuery,
+        PreparedQueryPatch,
+    },
+};
 
 /// Mutable compilation state accumulated while building a single SQL query.
 ///
