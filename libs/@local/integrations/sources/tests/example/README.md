@@ -7,6 +7,7 @@ A made-up vendor: the API of a library, written by hand in [`api.yaml`](api.yaml
 - **A change to the shared code that alters a result shows here.** The check on the definitions compares this folder's source file byte for byte, as for every vendor.
 - **A new mechanism in the shared code gets a case here,** in `api.yaml` and `vendor.yaml`.
 - **What the generate step refuses is listed in [`refusals.yaml`](refusals.yaml).** Each case is a small change to this folder's settings or description, with the message the step has to end with. A new refusal in the shared code gets a case there.
+- **What the check has to find in a `types` block is listed in [`faults.yaml`](faults.yaml).** `vendor.yaml` maps four tables to entity types, with one of every way a column and a reference can be mapped. Each case is a small change to that block, with the issue the check has to give. A new check of the block gets a case there.
 - **What a collection does with an answer that cannot be recorded when it is wanted has a case here,** in [`cases`](cases). The answers are written by hand in `cases/answers.json`, because there is no API to record them from. The two cases show `throttled`: a request that is sent again, and one with the same status code that is not.
 - **Every step runs without a network.** `describe.py` returns `api.yaml`, so `pin`, `inventory`, `generate`, `tables` and `check --live` read no address.
 
