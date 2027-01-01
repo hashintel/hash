@@ -2,7 +2,7 @@
 
 A tour explains a net in steps, on the canvas. Each step has a short text and can be about some objects of the net, such as a place and the transition that takes its tokens.
 
-A tour starts from a [plugin](visual-settings.md#plugins) that offers one, when you ask for it there. A tour changes nothing in the net, so it also works while the net is read-only.
+A tour starts from a [plugin](visual-settings.md#plugins) that offers one, when you ask for it there. Petrinaut AI [offers tours in its answers](ai-assistant.md#tours-from-chat). A tour changes nothing in the net, so it also works while the net is read-only.
 
 ## Follow a tour
 

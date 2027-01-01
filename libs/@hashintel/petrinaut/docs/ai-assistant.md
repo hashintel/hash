@@ -434,7 +434,8 @@ Select **Show me** to start from the first step, or select any step to start
 there. The editor opens the canvas, moves to the objects of each step and
 explains them in a card beside them. Move with **Next** and **Back** or the
 arrow keys, and end the tour with **Done**, **Escape** or the card's close
-button. The canvas then goes back to where it was, unless you moved it.
+button. The canvas then goes back to where it was, unless you moved it. See
+[Tours](tours.md) for the card and its keys.
 
 Windows you have open, such as an experiment's results, stay open during a tour.
 The editor shows the objects of each step beside them.
