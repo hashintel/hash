@@ -2,7 +2,8 @@ import { globSync } from "node:fs";
 import path from "node:path";
 
 import { defineConfig } from "tsdown";
-import svgr from "vite-plugin-svgr";
+
+import { svgPlugins } from "./scripts/svg-plugins.ts";
 
 const componentEntries = Object.fromEntries(
   globSync("./src/components/*/*.tsx", {
@@ -69,6 +70,6 @@ export default defineConfig({
   inputOptions: { resolve: { mainFields: ["browser", "module", "main"] } },
   outDir: "dist",
   platform: "neutral",
-  plugins: [svgr({ include: "**/*.svg" })],
+  plugins: svgPlugins(),
   tsconfig: "./tsconfig.json",
 });

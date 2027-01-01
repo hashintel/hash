@@ -1,6 +1,6 @@
 import {
   faListTree,
-  FontAwesomeIcon,
+  HashInlineIcon,
   ListRegularIcon,
 } from "@hashintel/design-system";
 
@@ -54,7 +54,7 @@ export const viewLayouts: Record<
     label: "Nested",
     tooltip: "Nested List",
     iconName: "listTree",
-    icon: <FontAwesomeIcon icon={{ icon: faListTree }} />,
+    icon: <HashInlineIcon icon={faListTree} />,
   },
   Flat: {
     label: "Flat",

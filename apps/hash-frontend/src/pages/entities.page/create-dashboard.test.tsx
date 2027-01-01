@@ -60,7 +60,11 @@ vi.mock("../../shared/ui/modal", () => ({
 }));
 vi.mock("@hashintel/design-system", async () => {
   const mui = await import("@mui/material");
-  return { FontAwesomeIcon: () => null, TextField: mui.TextField };
+  return {
+    HashInlineIcon: () => null,
+    HashSvgIcon: () => null,
+    TextField: mui.TextField,
+  };
 });
 
 const webId = "00000000-0000-4000-8000-000000000001" as WebId;

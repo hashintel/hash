@@ -401,6 +401,15 @@ jobs:
             exit 1
           fi
 
+      - name: Check icon asset mappings and generated SVGs
+        if: ${{ success() || failure() }}
+        run: |
+          node --test scripts/icon-assets.test.mjs
+          yarn workspace @hashintel/ds-components codegen
+          yarn workspace @hashintel/ds-icons build:lib
+          git diff --exit-code -- libs/@hashintel/ds-icons/src/static/artwork.json
+          yarn check:icon-assets
+
       - name: Validate Agent Skills
         if: ${{ success() || failure() }}
         run: |

@@ -12,6 +12,35 @@ const CustomIcon = (props: SVGProps<SVGSVGElement>) => (
 );
 
 describe("IconProvider", () => {
+  it.each(["flask", "bug"] as const)(
+    "keeps %s references local to each copy",
+    (name) => {
+      const markup = renderToStaticMarkup(
+        <>
+          <div hidden>
+            <Icon name={name} size="sm" />
+          </div>
+          <Icon name={name} size="sm" />
+        </>,
+      );
+      const ids = Array.from(
+        markup.matchAll(/ id="([^"]+)"/g),
+        (match) => match[1],
+      );
+      expect(ids).toHaveLength(2);
+      expect(new Set(ids).size).toBe(2);
+      expect(
+        Array.from(markup.matchAll(/url\(#([^)]+)\)/g), (match) => match[1]),
+      ).toEqual(ids);
+    },
+  );
+
+  it("reserves the twelve spokes for the bars variant", () => {
+    const bars = renderToStaticMarkup(<LoadingSpinner variant="bars" />);
+    expect(bars.match(/<rect /g)).toHaveLength(12);
+    expect(renderToStaticMarkup(<LoadingSpinner />)).not.toContain("<rect ");
+  });
+
   it("preserves checked and indeterminate checkbox indicators with an icon pack", () => {
     const markup = renderToStaticMarkup(
       <IconProvider
@@ -32,7 +61,7 @@ describe("IconProvider", () => {
     expect(markup).not.toContain("data-custom");
     expect(markup).toContain('data-state="checked"');
     expect(markup).toContain('data-state="indeterminate"');
-    expect(markup).toContain('d="M20 6 9 17l-5-5"');
+    expect(markup).toContain('d="m5 12 4.5 4.5L19 7"');
     expect(markup).toContain('d="M5 12h14"');
   });
 

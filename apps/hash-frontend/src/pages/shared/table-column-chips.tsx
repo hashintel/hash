@@ -8,10 +8,10 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { SortableContext, useSortable } from "@dnd-kit/sortable";
-import PushPinOutlined from "@mui/icons-material/PushPinOutlined";
 import { Box, Portal, Stack } from "@mui/material";
 import { useRef, useState } from "react";
 
+import { HashSvgIcon } from "@hashintel/design-system";
 import { Chip } from "@hashintel/ds-components";
 
 type Column = { id: string; title: string };
@@ -88,7 +88,7 @@ const ColumnChip = ({
           locked
             ? { iconName: "lockClosed" }
             : frozen.has(id)
-              ? { children: <PushPinOutlined sx={{ fontSize: 12 }} /> }
+              ? { children: <HashSvgIcon icon="pin" sx={{ fontSize: 12 }} /> }
               : undefined
         }
         aria-description={frozen.has(id) ? `Frozen. ${hint}` : hint}

@@ -1,12 +1,11 @@
 import { useQuery } from "@apollo/client";
-import { faChartColumn } from "@fortawesome/free-solid-svg-icons";
 import { Box, Skeleton, Typography } from "@mui/material";
 import { useRouter } from "next/router";
 import { useMemo } from "react";
 
 import { getRoots } from "@blockprotocol/graph/stdlib";
 import { extractEntityUuidFromEntityId } from "@blockprotocol/type-system";
-import { FontAwesomeIcon } from "@hashintel/design-system";
+import { HashInlineIcon } from "@hashintel/design-system";
 import { deserializeQueryEntitySubgraphResponse } from "@local/hash-graph-sdk/entity";
 import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
@@ -25,6 +24,8 @@ import type {
 } from "../../../../../graphql/api-types.gen";
 import type { WebId } from "@blockprotocol/type-system";
 import type { Dashboard } from "@local/hash-isomorphic-utils/system-types/dashboard";
+
+const faChartColumn = { icon: "chartBarSimple" } as const;
 
 const dashboardNameBaseUrl =
   "https://blockprotocol.org/@blockprotocol/types/property-type/name/" satisfies keyof Dashboard["properties"];
@@ -119,7 +120,7 @@ export const DashboardList = ({ webId }: { webId: WebId }) => {
             key={entityId}
             title={title}
             href={href}
-            icon={<FontAwesomeIcon icon={faChartColumn} />}
+            icon={<HashInlineIcon icon={faChartColumn} />}
             active={currentPath === href}
             tooltipTitle={title}
           />

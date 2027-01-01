@@ -24,6 +24,20 @@ const symbolsWithCutouts: HashIconName[] = [
 ];
 
 describe("filled icon artwork", () => {
+  it.each(["shapesThree", "rectanglesOffset", "fileCertificate"] as const)(
+    "fills the closed bodies in %s",
+    (name) => {
+      const { container, rerender } = render(
+        <HashIcon name={name} variant="outline" />,
+      );
+      const body = () =>
+        container.querySelector("g[fill='currentColor'] :is(rect, circle)");
+      expect(body()).toBeNull();
+      rerender(<HashIcon name={name} variant="filled" />);
+      expect(body()).not.toBeNull();
+    },
+  );
+
   it.each(["listTree", "diagramSubtask"] as const)(
     "fills only closed nodes in %s and leaves its connectors unfilled",
     (name) => {

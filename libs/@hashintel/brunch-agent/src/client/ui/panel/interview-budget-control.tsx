@@ -1,11 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  PiGauge,
-  PiLightning,
-  PiMagnifyingGlass,
-  PiPower,
-  PiStack,
-} from "react-icons/pi";
 
 import {
   getInterviewBudget,
@@ -16,6 +9,7 @@ import {
 } from "@hashintel/brunch-agent";
 import { BaseTooltip, Button, Popover } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
+import { StaticHashIcon } from "@hashintel/ds-icons/static";
 
 import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
 
@@ -23,12 +17,12 @@ const lastStop = interviewBudgetLevels.length - 1;
 const stopPercent = (index: number) => (index / lastStop) * 100;
 
 const icons = {
-  off: PiPower,
-  quick: PiLightning,
-  standard: PiGauge,
-  thorough: PiMagnifyingGlass,
-  deep: PiStack,
-};
+  off: "power",
+  quick: "lightning",
+  standard: "gauge",
+  thorough: "search",
+  deep: "layer",
+} as const;
 const levelTheme = {
   off: css({
     "--budget-color": "token(colors.neutral.s100)",
@@ -73,7 +67,6 @@ export const InterviewBudgetControl = ({
     triggerRef.current?.focus();
   }, [open]);
   const config = interviewBudgetLevelsConfig[level];
-  const CurrentIcon = icons[level];
   const selectedIndex = interviewBudgetLevels.indexOf(level);
   const previewLevel = hovered ?? level;
   const preview = interviewBudgetLevelsConfig[previewLevel];
@@ -115,7 +108,7 @@ export const InterviewBudgetControl = ({
         aria-haspopup="dialog"
         tooltip={`Interview length · ${config.name}`}
         tooltipOptions={{ disableTooltip: open }}
-        prefix={<CurrentIcon size={15} />}
+        prefix={<StaticHashIcon name={icons[level]} size={15} />}
         onClick={() => {
           setHovered(null);
           setOpen(!open);
@@ -333,7 +326,7 @@ export const InterviewBudgetControl = ({
                   left: `calc(14px + (100% - 28px) * ${selectedIndex / lastStop})`,
                 }}
               >
-                <CurrentIcon size={14} />
+                <StaticHashIcon name={icons[level]} size={14} />
               </span>
             </div>
             <div
@@ -410,13 +403,13 @@ export const InterviewBudgetNote = ({
 }: {
   level: InterviewBudgetLevel;
 }) => {
-  const CurrentIcon = icons[level];
   const config = interviewBudgetLevelsConfig[level];
   return (
     <div
       className={`${levelTheme[level]} ${css({ display: "flex", alignItems: "center", gap: "2", paddingX: "3", paddingY: "0.5", fontSize: "xxs", lineHeight: "[16px]", color: "var(--budget-color)" })}`}
     >
-      <CurrentIcon
+      <StaticHashIcon
+        name={icons[level]}
         size={12}
         aria-hidden="true"
         className={css({ flexShrink: 0 })}
