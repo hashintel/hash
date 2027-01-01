@@ -89,11 +89,7 @@
       {
         "patterns": [
           {
-            "group": [
-              "@local/*",
-              "!@local/petrinaut-optimizer-core",
-              "!@local/petrinaut-optimizer-core/**"
-            ],
+            "group": ["@local/*"],
             "message": "You cannot use unpublished local packages in a published package."
           },
           {

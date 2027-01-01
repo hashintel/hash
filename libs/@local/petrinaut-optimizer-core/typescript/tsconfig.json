@@ -1,0 +1,10 @@
+{
+  "extends": ["@tsconfig/bases/recommended", "@local/tsconfig/policy.json"],
+  "compilerOptions": {
+    "isolatedModules": true,
+    "lib": ["ESNext"],
+    "module": "preserve",
+    "noEmit": true
+  },
+  "include": ["src"]
+}

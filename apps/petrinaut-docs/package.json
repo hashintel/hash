@@ -18,6 +18,7 @@
     "@hashintel/petrinaut": "workspace:*",
     "@hashintel/petrinaut-core": "workspace:*",
     "@local/archinaut": "workspace:*",
+    "@local/petrinaut-optimizer-core": "workspace:*",
     "@local/tsconfig": "workspace:*",
     "@tsconfig/bases": "catalog:",
     "@types/node": "catalog:",

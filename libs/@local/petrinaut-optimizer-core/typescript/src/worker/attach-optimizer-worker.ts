@@ -4,8 +4,7 @@
  * `createRunner` supplies the study runner, so a test drives the protocol with
  * a fake of each.
  */
-import type { WorkerThreadRuntime } from "../../../environment/environment";
-import type { PetrinautOptimizationTrialOutcome } from "../../index";
+import type { WorkerThreadRuntime } from "../environment";
 import type {
   OptimizerInitMessage,
   OptimizerStudySummary,
@@ -16,6 +15,7 @@ import type {
   OptimizerStudyCallbacks,
   OptimizerStudyRunner,
 } from "./study-runner";
+import type { PetrinautOptimizationTrialOutcome } from "@hashintel/petrinaut-core/optimization";
 
 export type OptimizerRunnerFactory = (
   init: Pick<OptimizerInitMessage, "pyodide" | "pythonSources">,

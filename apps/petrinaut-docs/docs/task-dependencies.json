@@ -5,6 +5,7 @@
     "@hashintel/petrinaut",
     "@hashintel/petrinaut-core",
     "@local/archinaut",
+    "@local/petrinaut-optimizer-core",
     "@local/tsconfig"
   ],
   "tasks": {
@@ -40,9 +41,6 @@
       "persistent": true,
       "env": [
         "PORT"
-      ],
-      "affectedBy": [
-        "petrinaut-optimizer-core"
       ]
     },
     "doc:architecture": {
@@ -75,7 +73,8 @@
       "dependsOn": [
         "@apps/petrinaut-website#build",
         "@hashintel/petrinaut#build",
-        "@hashintel/petrinaut-core#build"
+        "@hashintel/petrinaut-core#build",
+        "@local/petrinaut-optimizer-core#build"
       ],
       "affectedBy": [
         "petrinaut-optimizer-core"
@@ -87,9 +86,6 @@
       ],
       "env": [
         "TEST_COVERAGE"
-      ],
-      "affectedBy": [
-        "petrinaut-optimizer-core"
       ]
     }
   }
