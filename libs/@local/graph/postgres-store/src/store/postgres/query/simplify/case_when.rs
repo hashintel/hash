@@ -5,8 +5,7 @@ use super::{
     connective::Connective,
 };
 use crate::store::postgres::query::{
-    Constant, Expression, ExpressionFallibility, ExpressionKind, ExpressionNullability,
-    ExpressionVolatility, SimplifierMode,
+    Constant, Expression, ExpressionKind, ExpressionNullability, SimplifierMode,
 };
 
 /// Working representation of a `CASE` expression during simplification.
@@ -256,7 +255,7 @@ impl Case {
                 || (!self.computes_rest(arms.as_slice())
                     && seen.iter().any(|earlier| {
                         earlier.info.nullability == ExpressionNullability::NonNull
-                            && earlier.info.volatility != ExpressionVolatility::Volatile
+                            && !earlier.info.is_volatile()
                             && are_complementary(earlier, &condition)
                     }));
 
@@ -266,7 +265,7 @@ impl Case {
             }
 
             // CASE WHEN c THEN x WHEN c THEN y ... => CASE WHEN c THEN x ...
-            if condition.info.volatility != ExpressionVolatility::Volatile
+            if !condition.info.is_volatile()
                 && seen.contains(&condition)
                 && is_droppable
                 && !is_computed_unselected(&result)
@@ -274,9 +273,7 @@ impl Case {
                 continue;
             }
 
-            if !arms.as_slice().is_empty()
-                && condition.info.volatility != ExpressionVolatility::Volatile
-            {
+            if !arms.as_slice().is_empty() && !condition.info.is_volatile() {
                 seen.push(condition.clone());
             }
 
@@ -285,8 +282,8 @@ impl Case {
             let merges_previous = matches!(
                 self.arms.last(),
                 Some((_, previous_result)) if *previous_result == result
-            ) && result.info.volatility != ExpressionVolatility::Volatile
-                && condition.info.fallible == ExpressionFallibility::Infallible;
+            ) && !result.info.is_volatile()
+                && condition.info.is_infallible();
 
             if merges_previous && let Some((previous_condition, previous_result)) = self.arms.pop()
             {
@@ -453,7 +450,7 @@ impl Case {
             (second_condition, second_result),
         ] = self.arms.as_slice()
             && self.else_result.is_none()
-            && first_condition.info.volatility != ExpressionVolatility::Volatile
+            && !first_condition.info.is_volatile()
             && are_complementary(first_condition, second_condition)
             && let (Some(&Constant::Boolean(first_value)), Some(&Constant::Boolean(second_value))) =
                 (first_result.as_constant(), second_result.as_constant())
@@ -528,7 +525,7 @@ impl Case {
                 )] if matches!(
                     conditions.as_slice(),
                     [(inner_condition, _)]
-                        if inner_condition.info.fallible == ExpressionFallibility::Infallible
+                        if inner_condition.info.is_infallible()
                 )
             );
 

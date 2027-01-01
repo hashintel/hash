@@ -17,20 +17,10 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
 }
 ==================== Island (entry: bb0, target: postgres) =====================
 
-(
-    ROW(
-        COALESCE(
-            NOT (
-                CASE
-                    WHEN
-                        JSONB_TYPEOF(($1::jsonb)) = 'boolean'::text
-                        THEN (($1::jsonb)::bool)
-                END
-            ),
-            FALSE
-        ),
-        NULL,
-        NULL,
-        NULL
-    )::continuation
+NOT(
+    CASE
+        WHEN
+            JSONB_TYPEOF(($1::jsonb)) = 'boolean'::text
+            THEN (($1::jsonb)::bool)
+    END
 )

@@ -11,54 +11,10 @@ use hashql_core::{
     },
     heap::Heap,
     id::IdVec,
+    iter::ExactSize,
 };
 
 use super::basic_block::{BasicBlock, BasicBlockId, BasicBlockSlice, BasicBlockVec};
-
-/// Adapter that adds [`ExactSizeIterator`] semantics to an iterator with known length.
-struct ExactSizeAdapter<I> {
-    iter: I,
-    len: usize,
-}
-
-impl<I> Iterator for ExactSizeAdapter<I>
-where
-    I: Iterator,
-{
-    type Item = I::Item;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        let item = self.iter.next()?;
-        self.len -= 1;
-
-        Some(item)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        (self.len, Some(self.len))
-    }
-}
-
-impl<I> DoubleEndedIterator for ExactSizeAdapter<I>
-where
-    I: DoubleEndedIterator,
-{
-    fn next_back(&mut self) -> Option<Self::Item> {
-        let item = self.iter.next_back()?;
-        self.len -= 1;
-
-        Some(item)
-    }
-}
-
-impl<I> ExactSizeIterator for ExactSizeAdapter<I>
-where
-    I: Iterator,
-{
-    fn len(&self) -> usize {
-        self.len
-    }
-}
 
 /// Internal transparent wrapper that provides graph trait implementations for basic block slices.
 ///
@@ -107,16 +63,16 @@ impl<'heap> DirectedGraph for BasicBlocksGraph<'heap> {
     }
 
     fn iter_edges(&self) -> impl ExactSizeIterator<Item = Self::Edge<'_>> + DoubleEndedIterator {
-        ExactSizeAdapter {
-            iter: self.0.iter_enumerated().flat_map(|(id, block)| {
+        ExactSize::new(
+            self.0.iter_enumerated().flat_map(|(id, block)| {
                 block
                     .terminator
                     .kind
                     .successor_blocks()
                     .map(move |succ| (id, succ))
             }),
-            len: self.edge_count(),
-        }
+            self.edge_count(),
+        )
     }
 }
 

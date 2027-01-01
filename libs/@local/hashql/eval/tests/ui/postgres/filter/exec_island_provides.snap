@@ -57,7 +57,7 @@ CROSS JOIN LATERAL
         SELECT
             (
                 ROW(
-                    NULL,
+                    (NULL::bool),
                     1,
                     ARRAY[8]::int4 [],
                     ARRAY[

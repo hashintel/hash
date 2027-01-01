@@ -8,8 +8,10 @@
 //! Filter bodies compile island by island. An island is a group of MIR basic blocks assigned to the
 //! Postgres backend ([`TargetId::Postgres`]).
 //!
-//! Each compiled island becomes a `CROSS JOIN LATERAL` subquery returning a single composite
-//! `continuation` value:
+//! Pure-filter islands (every reachable path ends in [`TerminatorKind::Return`] or
+//! [`TerminatorKind::Unreachable`], with zero exits) inline their boolean predicate directly into
+//! the outer `WHERE` clause. Islands with exits become a `CROSS JOIN LATERAL` subquery returning a
+//! single composite `continuation` value:
 //!
 //! - `filter` (`bool`): tri-state predicate (`NULL` passthrough, `TRUE` keep, `FALSE` reject).
 //! - `block` (`int`): target basic block when control leaves the island.
@@ -55,8 +57,11 @@ use hashql_mir::{
 };
 
 use self::{
-    continuation::ContinuationColumn, filter::GraphReadFilterCompiler,
-    parameters::AuxiliaryParameters, projections::Projections, types::traverse_struct,
+    continuation::ContinuationColumn,
+    filter::{CompiledFilter, GraphReadFilterCompiler},
+    parameters::AuxiliaryParameters,
+    projections::Projections,
+    types::traverse_struct,
 };
 use crate::context::CodeGenerationContext;
 
@@ -205,7 +210,7 @@ where
         env: Local,
         island: &IslandNode,
         provides: &mut TraversalPathBitMap,
-    ) -> Option<Expression> {
+    ) -> Option<CompiledFilter> {
         provides.insert(island.provides());
 
         match island.kind() {
@@ -214,17 +219,17 @@ where
         }
 
         // TODO: we might want a longer lived graph read filter compiler here
-        let expression = self.scratch.scoped(|alloc| {
+        let filter = self.scratch.scoped(|alloc| {
             let mut compiler = GraphReadFilterCompiler::new(self.context, body, env, &alloc);
 
-            let expression = compiler.compile_body(db, island);
+            let filter = compiler.compile_body(db, island);
             let mut diagnostics = compiler.into_diagnostics();
 
             self.context.diagnostics.append(&mut diagnostics);
-            expression
+            filter
         });
 
-        Some(expression)
+        Some(filter)
     }
 
     fn compile_graph_read_filter(
@@ -246,33 +251,42 @@ where
         let islands = residual.islands.find(TargetId::Postgres);
 
         for (island_id, island) in islands {
-            let Some(expression) =
+            let Some(compiled) =
                 self.compile_graph_read_filter_island(db, body, env, island, provides)
             else {
                 continue;
             };
 
-            let continuation_alias = continuation::ContinuationAlias {
-                body: def,
-                island: island_id,
-            };
-            let subquery = SimpleSelect::builder()
-                .selects(vec![SelectExpression::Expression {
-                    expression,
-                    output_name: Some(ContinuationColumn::Entry.identifier()),
-                }])
-                .build();
+            match compiled {
+                CompiledFilter::Predicate(predicate) => {
+                    db.conditions.push(predicate);
+                }
+                CompiledFilter::Continuation(expression) => {
+                    // unique within the statement: reify lowers every filter of a `GraphRead`
+                    // from a closure literal into a body of its own.
+                    let continuation_alias = continuation::ContinuationAlias {
+                        body: def,
+                        island: island_id,
+                    };
+                    let subquery = SimpleSelect::builder()
+                        .selects(vec![SelectExpression::Expression {
+                            expression,
+                            output_name: Some(ContinuationColumn::Entry.identifier()),
+                        }])
+                        .build();
 
-            let subquery = query::FromItem::Subquery {
-                lateral: true,
-                statement: Box::new(subquery.into()),
-                alias: Some(continuation_alias.table_ref().name),
-                column_aliases: Vec::new(),
-            };
+                    let subquery = query::FromItem::Subquery {
+                        lateral: true,
+                        statement: Box::new(subquery.into()),
+                        alias: Some(continuation_alias.table_ref().name),
+                        column_aliases: Vec::new(),
+                    };
 
-            db.laterals.push(subquery);
-            db.conditions.push(continuation_alias.filter_condition());
-            db.continuation_aliases.push(continuation_alias);
+                    db.laterals.push(subquery);
+                    db.conditions.push(continuation_alias.filter_condition());
+                    db.continuation_aliases.push(continuation_alias);
+                }
+            }
         }
     }
 

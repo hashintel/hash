@@ -107,4 +107,25 @@ impl ExpressionInfo {
 
         is_infallible && keeps_cardinality
     }
+
+    /// Reports whether the expression may return `NULL` values.
+    #[inline]
+    #[must_use]
+    pub const fn is_nullable(&self) -> bool {
+        self.nullability.is_nullable()
+    }
+
+    /// Reports whether the expression is volatile.
+    #[inline]
+    #[must_use]
+    pub const fn is_volatile(&self) -> bool {
+        matches!(self.volatility, ExpressionVolatility::Volatile)
+    }
+
+    /// Reports whether the expression is infallible.
+    #[inline]
+    #[must_use]
+    pub const fn is_infallible(&self) -> bool {
+        matches!(self.fallible, ExpressionFallibility::Infallible)
+    }
 }

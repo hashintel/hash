@@ -19,17 +19,5 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
 }
 ==================== Island (entry: bb0, target: postgres) =====================
 
-(
-    ROW(
-        COALESCE(
-            JSONB_EXTRACT_PATH(
-                "entity_editions_0_0_1"."properties", ($1::text)
-            )
-            = ($2::jsonb),
-            FALSE
-        ),
-        NULL,
-        NULL,
-        NULL
-    )::continuation
-)
+jsonb_extract_path("entity_editions_0_0_1"."properties", ($1::text))
+= ($2::jsonb)

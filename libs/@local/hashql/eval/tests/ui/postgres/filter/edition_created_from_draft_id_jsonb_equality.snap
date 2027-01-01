@@ -19,15 +19,4 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
 }
 ==================== Island (entry: bb0, target: postgres) =====================
 
-(
-    ROW(
-        COALESCE(
-            "entity_editions_0_0_1"."provenance" -> 'createdFromDraftId'
-            = ($1::jsonb),
-            FALSE
-        ),
-        NULL,
-        NULL,
-        NULL
-    )::continuation
-)
+"entity_editions_0_0_1"."provenance" -> 'createdFromDraftId' = ($1::jsonb)

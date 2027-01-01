@@ -481,6 +481,13 @@ impl ExpressionNullability {
             (Self::NonNull | Self::Null, _) => self,
         }
     }
+
+    /// Returns `true` if the expression can evaluate to `NULL`.
+    #[inline]
+    #[must_use]
+    pub const fn is_nullable(self) -> bool {
+        matches!(self, Self::Nullable | Self::Null)
+    }
 }
 
 impl From<Nullability> for ExpressionNullability {

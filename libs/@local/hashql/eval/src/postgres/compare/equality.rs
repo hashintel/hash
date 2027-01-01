@@ -67,7 +67,7 @@ fn null_guard(operands: [&Expression; 2]) -> Option<Expression> {
     Expression::disjunction(
         operands
             .into_iter()
-            .filter(|operand| operand.info.nullability != ExpressionNullability::NonNull)
+            .filter(|operand| operand.info.is_nullable())
             .map(|operand| is_null(operand.clone()))
             .collect(),
     )

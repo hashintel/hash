@@ -1,0 +1,27 @@
+// Nested `if` in a filter whose inner arms both leave Postgres. Option equality is not placed in
+// Postgres, and the interpreter evaluates either comparison. Every entity but Alice reaches the
+// inner `if`. No seeded edition is archived, and only the friend-of link is seeded with a
+// confidence.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["if",
+        ["!=",
+          "vertex.metadata.record_id.entity_id.entity_uuid",
+          ["input", "alice_uuid", "::graph::types::knowledge::entity::EntityUuid"]
+        ],
+        ["if",
+          "vertex.metadata.archived",
+          ["!=", "vertex.metadata.provenance.edition.archived_by_id", ["None"]],
+          ["==",
+            "vertex.metadata.confidence",
+            ["Some", ["::graph::types::knowledge::entity::Confidence", { "#literal": 0.7 }]]
+          ]
+        ],
+        { "#literal": false }
+      ]
+    ]
+  ]
+]

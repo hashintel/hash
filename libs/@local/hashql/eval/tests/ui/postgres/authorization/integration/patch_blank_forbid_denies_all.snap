@@ -19,10 +19,7 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
 }
 ===================================== SQL ======================================
 
-SELECT
-    ("continuation_0_0"."row")."block" AS "continuation_0_0_block",
-    ("continuation_0_0"."row")."locals" AS "continuation_0_0_locals",
-    ("continuation_0_0"."row")."values" AS "continuation_0_0_values"
+SELECT 1 AS "placeholder"
 FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
 INNER JOIN "entity_edition_cache" AS "entity_edition_cache_0_0_2"
     ON
@@ -74,22 +71,6 @@ CROSS JOIN LATERAL (
         "ee"."entity_edition_id"
         = "entity_temporal_metadata_0_0_0"."entity_edition_id"
 ) AS "entity_editions_0_0_1"
-CROSS JOIN LATERAL
-    (
-        SELECT
-            (
-                ROW(
-                    COALESCE(
-                        JSONB_EXTRACT_PATH("entity_editions_0_0_1"."properties", ($3::text))
-                        = ($4::jsonb),
-                        FALSE
-                    ),
-                    NULL,
-                    NULL,
-                    NULL
-                )::continuation
-            ) AS "row"
-    ) AS "continuation_0_0"
 WHERE
     (FALSE)
     AND (
@@ -97,7 +78,10 @@ WHERE
         AND (
             "entity_temporal_metadata_0_0_0"."decision_time" && ($2::tstzrange)
         )
-        AND (("continuation_0_0"."row")."filter" IS NOT FALSE)
+        AND (
+            JSONB_EXTRACT_PATH("entity_editions_0_0_1"."properties", ($3::text))
+            = ($4::jsonb)
+        )
     )
 
 ============================= Compiled Parameters ==============================

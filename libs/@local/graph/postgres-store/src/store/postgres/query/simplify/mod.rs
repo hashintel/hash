@@ -205,10 +205,9 @@
 use crate::store::postgres::query::{
     BinaryExpression, BinaryOperator, ColumnReference, Constant, Expression, ExpressionCardinality,
     ExpressionCollation, ExpressionKind, ExpressionNullability, ExpressionReferences,
-    ExpressionType, ExpressionVolatility, Fold, Function, PostgresType, QuantifiedExpression,
-    QuantifiedOperand, SelectQuantifier, SelectStatement, SimpleSelect, SortBy, Statement,
-    TextFormat, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,
-    fold,
+    ExpressionType, Fold, Function, PostgresType, QuantifiedExpression, QuantifiedOperand,
+    SelectQuantifier, SelectStatement, SimpleSelect, SortBy, Statement, TextFormat, TextLiteral,
+    UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator, fold,
 };
 
 mod analysis;
@@ -639,7 +638,7 @@ impl Simplifier {
         // COALESCE(x, x) => x
         if (skips_fallback
             || self.is_removable_null(&fallback)
-            || (primary == fallback && primary.info.volatility != ExpressionVolatility::Volatile))
+            || (primary == fallback && !primary.info.is_volatile()))
             && keeps_type(&primary, &fallback)
         {
             return common_type.coerce(primary, self.mode);
@@ -652,8 +651,7 @@ impl Simplifier {
             ExpressionKind::Function(Function::Coalesce(_, inner_fallback))
                 if (inner_fallback.info.nullability == ExpressionNullability::NonNull
                     && !is_computed_unselected(&fallback))
-                    || (**inner_fallback == fallback
-                        && inner_fallback.info.volatility != ExpressionVolatility::Volatile)
+                    || (**inner_fallback == fallback && !inner_fallback.info.is_volatile())
         ) && keeps_type(&primary, &fallback);
 
         if collapses_nested

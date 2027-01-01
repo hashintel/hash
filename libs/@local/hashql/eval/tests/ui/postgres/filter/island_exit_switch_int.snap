@@ -37,38 +37,80 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> ? {
 }
 ==================== Island (entry: bb0, target: postgres) =====================
 
-CASE
-    WHEN
+(
+    ROW(
         CASE
             WHEN
-                jsonb_typeof(($10::jsonb)) = 'boolean'::text
-                THEN (($10::jsonb)::bool)
-        END IS NULL
-        THEN (row(FALSE, NULL, NULL, NULL)::continuation)
-    WHEN
-        NOT (
-            CASE
-                WHEN
-                    jsonb_typeof(($10::jsonb)) = 'boolean'::text
-                    THEN (($10::jsonb)::bool)
-            END
-        )
-        THEN
-            (
-                row(
-                    NULL, 2, ARRAY[]::int4 [], ARRAY[]::jsonb []
-                )::continuation
-            )
-    WHEN
+                CASE
+                    WHEN
+                        JSONB_TYPEOF(($10::jsonb)) = 'boolean'::text
+                        THEN (($10::jsonb)::bool)
+                END
+                THEN "entity_editions_0_0_1"."archived"
+            WHEN
+                NOT (
+                    CASE
+                        WHEN
+                            JSONB_TYPEOF(($10::jsonb)) = 'boolean'::text
+                            THEN (($10::jsonb)::bool)
+                    END
+                )
+                THEN (NULL::bool)
+            ELSE FALSE
+        END,
         CASE
             WHEN
-                jsonb_typeof(($10::jsonb)) = 'boolean'::text
-                THEN (($10::jsonb)::bool)
+                CASE
+                    WHEN
+                        JSONB_TYPEOF(($10::jsonb)) = 'boolean'::text
+                        THEN (($10::jsonb)::bool)
+                END
+                THEN NULL
+            WHEN
+                NOT (
+                    CASE
+                        WHEN
+                            JSONB_TYPEOF(($10::jsonb)) = 'boolean'::text
+                            THEN (($10::jsonb)::bool)
+                    END
+                )
+                THEN 2
+        END,
+        CASE
+            WHEN
+                CASE
+                    WHEN
+                        JSONB_TYPEOF(($10::jsonb)) = 'boolean'::text
+                        THEN (($10::jsonb)::bool)
+                END
+                THEN NULL
+            WHEN
+                NOT (
+                    CASE
+                        WHEN
+                            JSONB_TYPEOF(($10::jsonb)) = 'boolean'::text
+                            THEN (($10::jsonb)::bool)
+                    END
+                )
+                THEN ARRAY[]::int4 []
+        END,
+        CASE
+            WHEN
+                CASE
+                    WHEN
+                        JSONB_TYPEOF(($10::jsonb)) = 'boolean'::text
+                        THEN (($10::jsonb)::bool)
+                END
+                THEN NULL
+            WHEN
+                NOT (
+                    CASE
+                        WHEN
+                            JSONB_TYPEOF(($10::jsonb)) = 'boolean'::text
+                            THEN (($10::jsonb)::bool)
+                    END
+                )
+                THEN ARRAY[]::jsonb []
         END
-        THEN
-            (
-                row(
-                    "entity_editions_0_0_1"."archived", NULL, NULL, NULL
-                )::continuation
-            )
-END
+    )::continuation
+)

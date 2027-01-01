@@ -17,21 +17,11 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Integer {
 }
 ==================== Island (entry: bb0, target: postgres) =====================
 
-(
-    ROW(
-        COALESCE(
-            -(
-                CASE
-                    WHEN
-                        JSONB_TYPEOF(($1::jsonb)) = 'number'::text
-                        THEN (($1::jsonb)::numeric)
-                END
-            )
-            != 0,
-            FALSE
-        ),
-        NULL,
-        NULL,
-        NULL
-    )::continuation
+-(
+    CASE
+        WHEN
+            jsonb_typeof(($1::jsonb)) = 'number'::text
+            THEN (($1::jsonb)::numeric)
+    END
 )
+!= 0

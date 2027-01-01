@@ -1,10 +1,12 @@
 //! Continuation state for resuming interpreter execution after a database round-trip.
 //!
-//! When a compiled query returns continuation columns (target block, locals, values), they arrive
-//! as flat nullable fields in the result row. [`PartialPostgresState`] accumulates those fields
-//! during hydration. [`PostgresState`] holds the validated, decoded form and flushes it into a
-//! [`CallStack`] to resume interpretation at the target basic block with the decoded local
-//! bindings.
+//! Queries with Postgres islands that can exit back to the interpreter project continuation
+//! columns (`block`, `locals`, `values`) as flat nullable fields in each result row. Pure-filter
+//! islands inline directly into `WHERE` and omit continuation columns.
+//!
+//! [`PartialPostgresState`] accumulates continuation fields during hydration. [`PostgresState`]
+//! holds the validated, decoded form and flushes it into a [`CallStack`] to resume interpretation
+//! at the target basic block with its live local bindings.
 //!
 //! [`CallStack`]: hashql_mir::interpret::CallStack
 
@@ -29,15 +31,13 @@ use crate::{
     postgres::{ColumnDescriptor, ContinuationField},
 };
 
-/// In-progress continuation state being assembled from result row columns.
+/// In-progress continuation state assembled from result row columns.
 ///
-/// Each continuation is identified by a `(body, island)` pair. As columns are
-/// encountered during hydration, [`hydrate`](Self::hydrate) populates the
-/// target block, locals, and values fields. Once all columns for a row have
-/// been processed, [`finish_in`](Self::finish_in) validates completeness and
-/// decodes the JSON values into typed [`Value`]s, producing a
-/// [`PostgresState`] (or `None` if the continuation target was `NULL`,
-/// indicating no resumption is needed).
+/// A `(body, island)` pair identifies each continuation. During row hydration, [`Self::hydrate`]
+/// populates the target block, locals, and values fields for each column. After hydration visits
+/// all columns for a row, [`Self::finish_in`] validates completeness and decodes the JSON values
+/// into typed [`Value`]s. It yields a [`PostgresState`], or `None` when a `NULL` continuation
+/// target means no host resumption is needed.
 ///
 /// [`Value`]: hashql_mir::interpret::value::Value
 pub(crate) struct PartialPostgresState<A: Allocator> {
@@ -214,9 +214,11 @@ impl<A: Allocator> PartialPostgresState<A> {
     }
 }
 
-/// Validated continuation state ready to be applied to a [`CallStack`].
+/// Validated continuation state ready for [`Self::flush`] into a [`CallStack`].
 ///
-/// Contains the target [`BasicBlockId`] to jump to and the decoded local variable bindings. Call [`flush`](Self::flush) to write these into the callstack's current frame, advancing execution to the continuation point.
+/// Contains the target [`BasicBlockId`] to jump to and the decoded local variable bindings. Call
+/// [`Self::flush`] to write these into the callstack's current frame and advance execution to the
+/// continuation point.
 ///
 /// [`CallStack`]: hashql_mir::interpret::CallStack
 #[derive(Debug)]
