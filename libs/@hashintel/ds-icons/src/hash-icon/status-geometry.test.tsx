@@ -76,6 +76,7 @@ describe("workflow status symbols", () => {
   });
 
   it.each([
+    ["statusBuilding", "circleEllipsis"],
     ["statusDone", "circleCheck"],
     ["statusCanceled", "circleClose"],
     ["statusDuplicate", "statusDuplicate"],

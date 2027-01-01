@@ -799,7 +799,7 @@ export const descriptions = {
   ellipsisVertical:
     "Three vertical dots represent additional actions in a narrow space.",
   circleEllipsis:
-    "Three dots inside a circle represent a more-actions control.",
+    "Three dots inside a circle represent more actions or a build in progress.",
   collapse: "Four inward-pointing arrows represent reducing an expanded view.",
   lockOpen: "An open padlock represents an unlocked or editable state.",
   lockClosed: "A closed padlock represents a locked or restricted state.",

@@ -185,8 +185,9 @@ it inherit the text color. Give a standalone icon an accessible label.
 The progress names run from `statusProgress0` to `statusProgress100` in steps
 of five. The inner sector starts at twelve o’clock and fills clockwise. Both
 styles keep the gap between the sector and the ring. At 100% the sector fills
-the center. Use the check mark for Done and the cross for both Canceled and
-Can’t reproduce.
+the center. Use the filled ellipsis for Building when the amount of work
+remaining is unknown. Use the check mark for Done and the cross for both
+Canceled and Can’t reproduce.
 
 | Component                    | Artwork for `HashIcon` and `StaticHashIcon` |
 | ---------------------------- | ------------------------------------------- |
@@ -198,6 +199,7 @@ Can’t reproduce.
 | `StatusChangesRequestedIcon` | `statusProgress50`                          |
 | `StatusReadyForReviewIcon`   | `statusProgress65`                          |
 | `StatusReadyToMergeIcon`     | `statusProgress85`                          |
+| `StatusBuildingIcon`         | `circleEllipsis` with `variant="filled"`    |
 | `StatusDoneIcon`             | `circleCheck` with `variant="filled"`       |
 | `StatusCanceledIcon`         | `circleClose` with `variant="filled"`       |
 | `StatusDuplicateIcon`        | `statusDuplicate` with `variant="filled"`   |

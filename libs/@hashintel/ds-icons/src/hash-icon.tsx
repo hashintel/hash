@@ -1050,6 +1050,7 @@ export const StatusPausedIcon = StatusProgress35Icon;
 export const StatusChangesRequestedIcon = StatusProgress50Icon;
 export const StatusReadyForReviewIcon = StatusProgress65Icon;
 export const StatusReadyToMergeIcon = StatusProgress85Icon;
+export const StatusBuildingIcon = createIcon("circleEllipsis", "filled");
 export const StatusDoneIcon = createIcon("circleCheck", "filled");
 export const StatusCanceledIcon = createIcon("circleClose", "filled");
 export const TerminalIcon = createIcon("terminal");
@@ -1823,6 +1824,7 @@ export const hashIconPack = {
   statusChangesRequested: StatusChangesRequestedIcon,
   statusReadyForReview: StatusReadyForReviewIcon,
   statusReadyToMerge: StatusReadyToMergeIcon,
+  statusBuilding: StatusBuildingIcon,
   statusDone: StatusDoneIcon,
   statusCanceled: StatusCanceledIcon,
   terminal: TerminalIcon,
