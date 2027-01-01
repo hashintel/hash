@@ -4,6 +4,7 @@ import { Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
 import { useIsSelected } from "../../../../../../../react/state/editor-context";
+import { useObjectView } from "../../../../../../object-views/use-object-view";
 import { ConstraintVerdictMark } from "./constraint-verdict-mark";
 import { entityIcons } from "./entity-groups";
 import { EntityRowMenu } from "./entity-row-menu";
@@ -198,12 +199,14 @@ const EntityRowBody: React.FC<EntityRowProps> = ({
   menuMounted,
   showMenu,
 }) => {
+  const viewRef = useObjectView({ type, id });
   const selected = useIsSelected(id);
   const TypeIcon = entityIcons[type];
   const Mark = rowMarks[type];
 
   return (
     <div
+      ref={viewRef}
       id={elementId}
       role="option"
       aria-selected={selected}

@@ -19,6 +19,8 @@ import {
   type EditorContextValue,
   useEditorActions,
 } from "../../../../../react/state/editor-context";
+import { createObjectViewRegistry } from "../../../../object-views/object-view-registry";
+import { ObjectViewsContext } from "../../../../object-views/use-object-view";
 import { makeExperiment } from "../../panels/SimulateView/experiments/experiments-story-fixtures";
 import { DEFAULT_METRIC_VIEW_SETTINGS } from "../../panels/SimulateView/experiments/results/metric-timeline/view-state";
 import { EditorWindows } from "../editor-windows";
@@ -201,6 +203,45 @@ const cardWindow: OpenWindowOf<"experiment-card"> = {
 const cardLabel = `Infected of ${experiment.name}`;
 
 describe("a metric card's window", () => {
+  test("registers the chart as a view of the metric of the net it measures, as the results do", () => {
+    const measuring = makeExperiment(1, {
+      metricSpecs: [
+        {
+          kind: "expression",
+          id: "infected",
+          modelMetricId: "infected-share",
+          label: "Infected",
+          code: "return 1;",
+        },
+        {
+          kind: "expression",
+          id: "written-here",
+          label: "Mine",
+          code: "return 2;",
+        },
+      ],
+    });
+    const objectViews = createObjectViewRegistry();
+    render(
+      <ObjectViewsContext value={objectViews}>
+        {editorWith([experimentWindow, cardWindow], [measuring])}
+      </ObjectViewsContext>,
+    );
+
+    const views = objectViews.elementsOf({
+      type: "metric",
+      id: "infected-share",
+    });
+    expect(
+      views.map((element) =>
+        element.closest("[role=dialog]")?.getAttribute("aria-label"),
+      ),
+    ).toEqual([measuring.name, `Infected of ${measuring.name}`]);
+    expect(
+      objectViews.elementsOf({ type: "metric", id: "written-here" }),
+    ).toEqual([]);
+  });
+
   test("shows the one metric, named with its experiment, and its plot fills the window", () => {
     render(editorWith([cardWindow], [experiment]));
     const window = screen.getByRole("dialog", { name: cardLabel });

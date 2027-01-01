@@ -17,6 +17,7 @@ import {
   windowKey,
 } from "../../../../../../../react/state/open-windows";
 import { useRevealInEditor } from "../../../../../../../react/state/use-reveal-in-editor";
+import { useObjectView } from "../../../../../../object-views/use-object-view";
 import {
   WindowBar,
   WindowCloseButton,
@@ -175,6 +176,7 @@ const ExperimentCardWindowContent = ({
   const { updateWindow } = useEditorActions();
   const settings = window.view;
   const view = describeMetricView(settings, tile.outputType);
+  const viewRef = useObjectView(tile.item);
 
   return (
     <>
@@ -194,7 +196,7 @@ const ExperimentCardWindowContent = ({
           </>
         }
       />
-      <div className={cardBodyStyle}>
+      <div ref={viewRef} className={cardBodyStyle}>
         <div className={cardPlotStyle}>
           <ExperimentMetricTimeline
             frames={tile.frames}

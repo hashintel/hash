@@ -2,6 +2,7 @@ import { memo } from "react";
 
 import { css, cx } from "@hashintel/ds-helpers/css";
 
+import { useObjectView } from "../../../../../../object-views/use-object-view";
 import { focusRoleClass } from "../../../../styles/focus";
 
 import type { ArcShape } from "./arc-shapes";
@@ -75,6 +76,7 @@ const ArcItemComponent: React.FC<ArcItemProps> = ({
   describedBy,
 }) => (
   <g
+    ref={useObjectView({ type: "arc", id: shape.id })}
     // The classes of an edge of React Flow, in the order it writes them.
     className={cx(
       "arc-item react-flow__edge react-flow__edge-default",

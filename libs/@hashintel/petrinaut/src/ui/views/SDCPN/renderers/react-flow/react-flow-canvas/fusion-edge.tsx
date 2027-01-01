@@ -5,6 +5,7 @@ import {
   useInternalNode,
 } from "@xyflow/react";
 
+import { useObjectView } from "../../../../../object-views/use-object-view";
 import { problemStrokeColor } from "../../../../../shared/problem-severity";
 import { arcHaloColor } from "../../../styles/focus";
 import { ARC_STROKE_WIDTH } from "./arc-head";
@@ -55,10 +56,13 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
           targetY,
           targetPosition,
         });
+  const view = useObjectView(
+    data ? { type: "fusion", id: data.fusionId } : null,
+  );
   const strokeColor = problemStrokeColor(data?.severity) ?? fusionColor;
 
   return (
-    <>
+    <g ref={view}>
       <LineUnderlay
         path={path}
         selected={selected}
@@ -97,6 +101,6 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
           strokeWidth={ARC_STROKE_WIDTH}
         />
       </g>
-    </>
+    </g>
   );
 };

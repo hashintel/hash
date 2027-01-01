@@ -1,6 +1,7 @@
 import { Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
+import { useObjectView } from "../../../../../object-views/use-object-view";
 import { usePlaceTokenLabel } from "../../../canvas-frame-store-context";
 import { nodeFocusStyle } from "../../../styles/focus";
 import { placeBorderColor, placeFillColor } from "../../../styles/type-colors";
@@ -70,6 +71,7 @@ export const PlaceNode: React.FC<NodeProps<PlaceNodeType>> = ({
 }: NodeProps<PlaceNodeType>) => {
   // A frame re-renders this place only when its own count moves.
   const tokenLabel = usePlaceTokenLabel(id);
+  const viewRef = useObjectView({ type: "place", id });
 
   const showStateTooltip =
     data.hasVisualizer &&
@@ -91,6 +93,7 @@ export const PlaceNode: React.FC<NodeProps<PlaceNodeType>> = ({
     <>
       {showStateTooltip && <PlaceStateTooltip nodeId={id} />}
       <NodeCard
+        ref={viewRef}
         cardClassName={`${nodeCardStyle} ${placeCardStyle} ${nodeFocusStyle({ focus })}`}
         cardStyle={
           {

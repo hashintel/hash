@@ -8,7 +8,7 @@
 import { HelpTooltip } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 /**
  * How a card reads its state. `paused` is a frozen look, `muted` a
@@ -180,6 +180,7 @@ type ChartCardProps = {
   className?: string;
   /** Marks the card as the place a window of this key came out of. */
   "data-window-origin"?: string;
+  ref?: Ref<HTMLDivElement>;
   children: ReactNode;
 };
 
@@ -194,9 +195,11 @@ export const ChartCard = ({
   tone = "default",
   className,
   "data-window-origin": windowOrigin,
+  ref,
   children,
 }: ChartCardProps) => (
   <div
+    ref={ref}
     className={cx(rootStyle, className)}
     data-chart-card
     data-tone={tone}
