@@ -1990,6 +1990,17 @@
               "type": "boolean"
             },
             "style": "simple"
+          },
+          {
+            "description": "Whether entities in the response include only the fields fetched during query evaluation.\n\nBy default, entities include every field except `encodings`.\n\nQuery evaluation also operates on these partial entities. Comparing two entities checks\nonly their fetched fields, and two distinct entities compare equal when no fields were\nfetched for either.",
+            "in": "header",
+            "name": "Partial-Entities",
+            "schema": {
+              "default": false,
+              "description": "Whether entities in the response include only the fields fetched during query evaluation.\n\nBy default, entities include every field except `encodings`.\n\nQuery evaluation also operates on these partial entities. Comparing two entities checks\nonly their fetched fields, and two distinct entities compare equal when no fields were\nfetched for either.",
+              "type": "boolean"
+            },
+            "style": "simple"
           }
         ],
         "requestBody": {

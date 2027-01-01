@@ -410,7 +410,13 @@ mod tests {
         >,
     ) -> Result<Json<QueryResponse>, QueryRejection> {
         let heap = Heap::new();
-        let (compiled, sources) = Compilation::compile(&heap, &mut Scratch::new(), source, inputs);
+        let (compiled, sources) = Compilation::compile(
+            &heap,
+            &mut Scratch::new(),
+            source,
+            inputs,
+            options.entity_fields(),
+        );
 
         status_to_response(run(compiled), &sources, options)
     }
@@ -422,6 +428,7 @@ mod tests {
             &CompilationOutputOptions {
                 interactive: false,
                 json_compat,
+                partial_entities: false,
             },
             |_| {
                 Ok(Success {
@@ -465,6 +472,7 @@ mod tests {
                 &CompilationOutputOptions {
                     interactive,
                     json_compat: false,
+                    partial_entities: false,
                 },
                 |compiled| {
                     let mut failure = compiled.err().expect("the query should fail to compile");
@@ -489,6 +497,7 @@ mod tests {
             &CompilationOutputOptions {
                 interactive,
                 json_compat: false,
+                partial_entities: false,
             },
             |compiled| Err(compiled.err().expect("the value should be refused").into()),
         ) else {
