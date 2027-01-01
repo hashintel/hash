@@ -81,8 +81,6 @@ export const theme = EditorView.theme({
   "&.cm-editor": {
     fontFamily: "var(--fonts-mono, 'JetBrains Mono Variable', monospace)",
     fontSize: "13px",
-    // No ligature: `<=`, `>=` and `<>` are read as the characters they are.
-    fontVariantLigatures: "none",
     borderRadius: "8px",
     border: "1px solid var(--colors-neutral-a40)",
     backgroundColor: "var(--colors-neutral-s00)",

@@ -7,6 +7,13 @@
  * Each face pins the font's weight axis at one value, and the browser matches
  * a CSS weight to the nearest face: 400 renders at 410, 500 at 450, and 600
  * and above at 600.
+ *
+ * HASH Mono also has a width axis, which its faces leave free: `font-stretch`
+ * from 90% to 100% narrows the character cell from 620 to 558 units.
+ * "HASH Mono Code" is the same font with that axis pinned at 90% and the
+ * features for code on: operators such as `=>` drawn as one sign (`dlig`), a
+ * centred asterisk and a true minus (`ss20`), and a dotted zero (`ss15`).
+ * Text set in it has that width and those features with no style of its own.
  */
 
 @font-face {
@@ -61,6 +68,7 @@
   font-family: "HASH Mono";
   font-style: normal;
   font-weight: 410;
+  font-stretch: 90% 100%;
   font-display: swap;
   src: url("./hash-sans/HASHMono-Variable.woff2") format("woff2");
 }
@@ -69,6 +77,7 @@
   font-family: "HASH Mono";
   font-style: normal;
   font-weight: 450;
+  font-stretch: 90% 100%;
   font-display: swap;
   src: url("./hash-sans/HASHMono-Variable.woff2") format("woff2");
 }
@@ -77,6 +86,7 @@
   font-family: "HASH Mono";
   font-style: normal;
   font-weight: 600;
+  font-stretch: 90% 100%;
   font-display: swap;
   src: url("./hash-sans/HASHMono-Variable.woff2") format("woff2");
 }
@@ -85,6 +95,7 @@
   font-family: "HASH Mono";
   font-style: italic;
   font-weight: 410;
+  font-stretch: 90% 100%;
   font-display: swap;
   src: url("./hash-sans/HASHMono-VariableItalic.woff2") format("woff2");
 }
@@ -93,6 +104,7 @@
   font-family: "HASH Mono";
   font-style: italic;
   font-weight: 450;
+  font-stretch: 90% 100%;
   font-display: swap;
   src: url("./hash-sans/HASHMono-VariableItalic.woff2") format("woff2");
 }
@@ -101,6 +113,85 @@
   font-family: "HASH Mono";
   font-style: italic;
   font-weight: 600;
+  font-stretch: 90% 100%;
+  font-display: swap;
+  src: url("./hash-sans/HASHMono-VariableItalic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "HASH Mono Code";
+  font-style: normal;
+  font-weight: 410;
+  font-stretch: 90%;
+  font-feature-settings:
+    "dlig" 1,
+    "ss20" 1,
+    "ss15" 1;
+  font-display: swap;
+  src: url("./hash-sans/HASHMono-Variable.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "HASH Mono Code";
+  font-style: normal;
+  font-weight: 450;
+  font-stretch: 90%;
+  font-feature-settings:
+    "dlig" 1,
+    "ss20" 1,
+    "ss15" 1;
+  font-display: swap;
+  src: url("./hash-sans/HASHMono-Variable.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "HASH Mono Code";
+  font-style: normal;
+  font-weight: 600;
+  font-stretch: 90%;
+  font-feature-settings:
+    "dlig" 1,
+    "ss20" 1,
+    "ss15" 1;
+  font-display: swap;
+  src: url("./hash-sans/HASHMono-Variable.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "HASH Mono Code";
+  font-style: italic;
+  font-weight: 410;
+  font-stretch: 90%;
+  font-feature-settings:
+    "dlig" 1,
+    "ss20" 1,
+    "ss15" 1;
+  font-display: swap;
+  src: url("./hash-sans/HASHMono-VariableItalic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "HASH Mono Code";
+  font-style: italic;
+  font-weight: 450;
+  font-stretch: 90%;
+  font-feature-settings:
+    "dlig" 1,
+    "ss20" 1,
+    "ss15" 1;
+  font-display: swap;
+  src: url("./hash-sans/HASHMono-VariableItalic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "HASH Mono Code";
+  font-style: italic;
+  font-weight: 600;
+  font-stretch: 90%;
+  font-feature-settings:
+    "dlig" 1,
+    "ss20" 1,
+    "ss15" 1;
   font-display: swap;
   src: url("./hash-sans/HASHMono-VariableItalic.woff2") format("woff2");
 }

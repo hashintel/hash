@@ -1,4 +1,4 @@
-import { CODE_FONT_FAMILY } from "../shared/ui-constants";
+import { CODE_FONT_FAMILY, CODE_FONT_FEATURES } from "../shared/ui-constants";
 
 import type { MonacoContextValue } from "./context";
 import type { editor } from "monaco-editor";
@@ -50,6 +50,7 @@ export const warmEditor = (monaco: MonacoContextValue["monaco"]) => {
           language: "typescript",
           theme: "petrinaut-light",
           fontFamily: CODE_FONT_FAMILY,
+          fontLigatures: CODE_FONT_FEATURES,
           fontSize: 12,
           minimap: { enabled: false },
           dimension: { width: 600, height: 480 },

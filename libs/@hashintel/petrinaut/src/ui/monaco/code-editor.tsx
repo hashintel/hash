@@ -3,7 +3,7 @@ import { use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Tooltip } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
-import { CODE_FONT_FAMILY } from "../shared/ui-constants";
+import { CODE_FONT_FAMILY, CODE_FONT_FEATURES } from "../shared/ui-constants";
 import { AssistantPrompt } from "./code-editor/assistant-prompt";
 import { FocusOnRequest } from "./code-editor/focus-on-request";
 import { MonacoContext } from "./context";
@@ -164,7 +164,7 @@ const placeholderStyle = css({
   top: "[6px]",
   left: "[12px]",
   fontSize: "xs",
-  fontFamily: "['JetBrains Mono Variable', monospace]",
+  fontFamily: "['HASH Mono Code', 'JetBrains Mono Variable', monospace]",
   color: "neutral.s80",
   pointerEvents: "none",
   zIndex: "[1]",
@@ -368,6 +368,7 @@ const CodeEditorInner: React.FC<
         minimap: { enabled: false },
         scrollBeyondLastLine: false,
         fontFamily: CODE_FONT_FAMILY,
+        fontLigatures: CODE_FONT_FEATURES,
         fontSize: 12,
         lineHeight: SINGLE_LINE_HEIGHT,
         lineNumbers: "off",
@@ -404,6 +405,7 @@ const CodeEditorInner: React.FC<
         minimap: { enabled: false },
         scrollBeyondLastLine: false,
         fontFamily: CODE_FONT_FAMILY,
+        fontLigatures: CODE_FONT_FEATURES,
         fontSize: 12,
         lineNumbers: "off",
         folding: true,

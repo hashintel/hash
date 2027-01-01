@@ -1,6 +1,6 @@
 import { GRID_SIZE } from "@hashintel/petrinaut-core";
 
-export { CODE_FONT_FAMILY } from "./fonts";
+export { CODE_FONT_FAMILY, CODE_FONT_FEATURES } from "./fonts";
 
 /** UI-related constants for the Petrinaut editor. */
 

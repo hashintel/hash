@@ -1,4 +1,4 @@
-import "@local/brand-fonts/hash-sans.css";
+import "@local/brand-fonts/hash-sans-code.css";
 import "../src/ui/index.css";
 import { useRef } from "react";
 
