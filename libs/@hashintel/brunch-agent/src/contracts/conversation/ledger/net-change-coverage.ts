@@ -1,13 +1,14 @@
 /**
  * Which recorded net changes a reflection names, and the list of those none
- * does, in the one shape the commit receipt and the end-of-turn signal share.
+ * does, in the shape the commit receipt gives.
  */
 
 import * as v from "valibot";
 
-import { namesId, storedIdForms } from "../../hosts/petrinaut/net-element-ids";
+import { storedIdForms } from "../../hosts/petrinaut/net-element-ids";
 import { netElementKinds } from "../../hosts/petrinaut/petrinaut-tool-effects";
 import {
+  addressNamesElement,
   isSameElement,
   netElementKey,
   parentChainOf,
@@ -15,7 +16,6 @@ import {
   recordedNetChanges,
   type RecordedElementChange,
   type RecordedNetChange,
-  type RecordedUnestablishedChange,
   type ScopedNetElement,
 } from "../../hosts/petrinaut/recorded-net-changes";
 import { turnIdsOf } from "./turns";
@@ -32,12 +32,11 @@ export interface NetChangeCoverage {
 /**
  * Whether a reflection names a change, given the conversation's turns. It
  * does when it was recorded in the change's turn or a later one and one of its
- * addresses names the ID of the element or of any parent along the chain
- * Petrinaut stores it on: an arc's transition, a type element's type, the
- * component either sits in. An address carries only an ID, so where elements
- * of two kinds share it, the reflection names changes to both; the changes
- * keep their own kind, so no net is needed and a removed element is matched
- * too. A change with no established element is named by none.
+ * addresses names the element, by `addressNamesElement`, or any parent along
+ * the chain Petrinaut stores it on: an arc's transition, a type element's
+ * type, the component either sits in. The changes keep their own kind and
+ * parent, so no net is needed and a removed element is matched too. A change
+ * with no established element is named by none.
  */
 export const reflectionNamesChangeWith = (options: {
   /** Turn IDs in conversation order. */
@@ -49,12 +48,15 @@ export const reflectionNamesChangeWith = (options: {
   return (reflection, change) => {
     const { element } = change;
     if (element === undefined) return false;
-    const via = [element, ...parentChainOf(change.parent)];
+    const via = [
+      { ...element, parent: change.parent },
+      ...parentChainOf(change.parent),
+    ];
     return (
       positionOf(reflection.turn === "" ? undefined : reflection.turn) >=
         positionOf(change.turn?.id) &&
       (reflection.netElements ?? []).some((address) =>
-        via.some((candidate) => namesId(address.id, candidate.id)),
+        via.some((candidate) => addressNamesElement(address, candidate)),
       )
     );
   };
@@ -129,9 +131,9 @@ const unexplainedCallSchema = v.object({
 
 /**
  * Net elements a turn changed that no reflection names, as a commit's receipt
- * and the end-of-turn signal both give them. An element stored on a parent is
- * counted under it rather than listed, with its ID beside the count: an arc
- * under its transition, a type element under its type.
+ * gives them. An element stored on a parent is counted under it rather than
+ * listed, with its ID beside the count: an arc under its transition, a type
+ * element under its type.
  */
 export const unexplainedChangesSchema = v.array(
   v.union([unexplainedElementSchema, unexplainedCallSchema]),
@@ -168,7 +170,7 @@ const endedAs = (
 ): RecordedElementChange["change"] =>
   last === "removed" ? "removed" : first === "added" ? "added" : "updated";
 
-/** The list a receipt or the end-of-turn signal gives for unexplained changes. */
+/** The list a receipt gives for unexplained changes. */
 export const unexplainedChangesOf = (
   changes: readonly RecordedNetChange[],
 ): UnexplainedChanges => {
@@ -244,7 +246,9 @@ export const unexplainedChangesOf = (
  * Whether a list stands for a change, as a test made once for the list. An
  * entry stands for a change by its element, its call, or, for an element
  * stored on a parent, the parent's entry when it gives the element's ID; a
- * count alone stands for no element. An entry stands for its own element only
+ * count alone stands for no element. A call's entry stands for every change
+ * the call made: a recorded list can give the call alone where history now
+ * shows its elements. An entry stands for its own element only
  * when it gives that element's change: a parent listed only for what is
  * stored on it covers those elements, not a change to itself.
  */
@@ -285,8 +289,9 @@ export const listsChange = (
     }
   }
   return (change) => {
+    if (calls.has(change.toolCallId)) return true;
     const { element } = change;
-    if (element === undefined) return calls.has(change.toolCallId);
+    if (element === undefined) return false;
     const fields = countFieldsOf(element.kind);
     if (fields !== undefined && change.parent !== undefined)
       return (
@@ -299,7 +304,7 @@ export const listsChange = (
 };
 
 /** History up to a tool call, without it or anything after it. */
-export const historyBeforeCall = (
+const historyBeforeCall = (
   history: LedgerHistory,
   toolCallId: string,
 ): LedgerHistory => {
@@ -327,7 +332,7 @@ export const historyBeforeCall = (
 /**
  * What a commit's receipt lists: the changes of its turn, settled before it,
  * that no reflection names, counting its own. A change still running beside
- * the commit has no result yet, so the end of the turn lists it instead.
+ * the commit has no result yet, so the receipt leaves it out.
  */
 export const receiptUnexplainedChanges = (input: {
   readonly history: LedgerHistory;
@@ -349,25 +354,11 @@ export const turnUnexplainedChanges = (input: {
   readonly reflections: readonly ReflectionRecord[];
   /** Absent for changes made before any turn opened. */
   readonly turnId: string | undefined;
-}): (RecordedElementChange | RecordedUnestablishedChange)[] =>
-  turnUnexplainedAmong({
-    changes: recordedNetChanges(input.history),
+}): readonly RecordedNetChange[] =>
+  netChangeCoverage({
+    changes: recordedNetChanges(input.history).filter(
+      (change) => change.turn?.id === input.turnId,
+    ),
     reflections: input.reflections,
-    turnId: input.turnId,
     turns: turnIdsOf(input.history),
-  });
-
-/** `turnUnexplainedChanges` over changes already derived from history. */
-export const turnUnexplainedAmong = (input: {
-  readonly changes: readonly RecordedNetChange[];
-  readonly reflections: readonly ReflectionRecord[];
-  readonly turnId: string | undefined;
-  /** Turn IDs in conversation order. */
-  readonly turns: readonly string[];
-}): (RecordedElementChange | RecordedUnestablishedChange)[] => [
-  ...netChangeCoverage({
-    changes: input.changes.filter((change) => change.turn?.id === input.turnId),
-    reflections: input.reflections,
-    turns: input.turns,
-  }).unexplained,
-];
+  }).unexplained;

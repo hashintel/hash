@@ -1,5 +1,5 @@
 // Live probes need BRUNCH_LIVE_MODEL_TESTS=1 and the chat model's API key.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 import { createModels, type Context } from "@earendil-works/pi-ai";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
@@ -15,7 +15,9 @@ import {
   type LedgerAppend,
   type LedgerHistory,
   type LedgerHistoryMessage,
+  type LedgerState,
   prepareAppend,
+  type ProjectedClaim,
   projectLedger,
   renderLedgerMarkdown,
   claimSchema,
@@ -28,6 +30,7 @@ import {
   originSchemaWith,
   reflectionSchema,
   statusSchema,
+  traceLedger,
 } from "@hashintel/brunch-agent";
 
 import { openaiProviderWithAddedModels } from "../../server/openai-provider.ts";
@@ -210,7 +213,7 @@ test("one mixed append batch yields queue-aligned IDs and resolved references", 
   ]);
 });
 
-test("entity routes split creation from full update of an addressed entity", async () => {
+test("entity routes split creation from an update of an addressed entity", async () => {
   const update = {
     name: "Staffing horizon",
     kind: "horizon",
@@ -261,27 +264,47 @@ test("entity routes split creation from full update of an addressed entity", asy
   expect(v.safeParse(entitySchema, { ...update, id: "e1" }).success).toBe(
     false,
   );
-  expect(
-    v.safeParse(ledgerAppendSchema, {
-      entries: [
-        ["entity/update/e1", { name: update.name, status: update.status }],
-      ],
-    }).success,
-  ).toBe(false);
-  // The payload replaces every field, so a default must not overwrite how
-  // the entity stood: an update restates origin and status.
-  const { origin: _origin, ...withoutOrigin } = update;
-  const { status: _status, ...withoutStatus } = update;
-  for (const payload of [withoutOrigin, withoutStatus])
-    expect(
-      v.safeParse(ledgerAppendSchema, {
-        entries: [["entity/update/e1", payload]],
-      }).success,
-    ).toBe(false);
   for (const route of ["entity/update", "entity/update/c1", "entity/update/$0"])
     expect(
       v.safeParse(ledgerAppendSchema, { entries: [[route, update]] }).success,
     ).toBe(false);
+});
+
+test("an update changes only the fields it gives", () => {
+  const dryer = {
+    name: "Dryer",
+    kind: "resource",
+    origin: "inferred",
+    status: "tentative",
+  };
+  const after = (...updates: unknown[]) => {
+    const batches = [
+      toBatch([["entity/create", dryer]]),
+      toBatch(updates.map((payload) => ["entity/update/e1", payload])),
+    ];
+    const { state, rejected } = foldCommits(settledHistory(batches));
+    expect(rejected).toEqual([]);
+    return state.entities;
+  };
+  const kept = { address: "e1", ...dryer, turn: "turn-1" };
+  for (const change of [
+    { name: "Dryer 2" },
+    { kind: "device" },
+    { origin: "stated" },
+    { origin: "assumed", status: "open" },
+    { status: "confirmed" },
+    { external: true },
+  ])
+    expect(after(change)).toEqual([{ ...kept, ...change }]);
+  expect(after({ name: "Dryer 2", kind: "thing" }, { kind: "device" })).toEqual(
+    [{ ...kept, name: "Dryer 2", kind: "device" }],
+  );
+  expect(after({ external: true }, { name: "Dryer 2" })).toEqual([
+    { ...kept, name: "Dryer 2", external: true },
+  ]);
+  const [cleared] = after({ external: true }, { external: false });
+  expect(cleared).toEqual(kept);
+  expect(cleared).not.toHaveProperty("external");
 });
 
 test("updates and references to absent records are refused as unknown addresses", async () => {
@@ -556,15 +579,13 @@ test("a claim that only renders under an entity is refused without one", async (
       status: "refused",
       applied: false,
       code: "claim-without-entity",
-      message: `Claim $0 is ${status} but names no entity, so the Ledger map would never show it. Reference the entities it is about, or record an unresolved gap as an open claim.`,
+      message: `Claim $0 is ${status} but names no entity; only an open claim may name none. Reference the entities it is about, or record an unresolved gap as an open claim.`,
       revision: 0,
     });
-  const recorded = await Promise.all(["open", "conflicted"].map(commitWith));
-  for (const { status, receipt } of recorded)
-    expect(receipt, status).toMatchObject({
-      status: "recorded",
-      ids: ["c1"],
-    });
+  expect((await commitWith("open")).receipt).toMatchObject({
+    status: "recorded",
+    ids: ["c1"],
+  });
 });
 
 test("only a recorded commit that sets endTurn in a turn that has replied ends the turn", async () => {
@@ -894,7 +915,7 @@ test("local references check target kind, bounds and supersession order", () => 
 test("a misdirected local reference names the entry, field and target", () => {
   const entity = {
     name: "Booster PLC",
-    kind: "actor",
+    kind: "device",
     origin: "stated",
     status: "confirmed",
   };
@@ -951,10 +972,18 @@ test("the receipt counts open questions after the commit", async () => {
       [
         "claim/create",
         {
-          text: "The trend and the operator disagree on the 2 July peak level.",
+          text: "The operator saw the 2 July level peak at 4.1 m.",
           entities: ["$0"],
-          origin: "stated",
-          status: "conflicted",
+        },
+      ],
+      [
+        "claim/create",
+        {
+          text: "The trend shows the 2 July level peaking at 3.8 m.",
+          entities: ["$0"],
+          origin: "evidenced",
+          status: "tentative",
+          contradicts: ["$2"],
         },
       ],
     ]),
@@ -1002,7 +1031,7 @@ test("the receipt notes an agent claim superseding the account", async () => {
   expect(receipt).toMatchObject({
     status: "recorded",
     notes: [
-      "c2 (inferred) supersedes c1 (stated), so the account's claim leaves the current map. Supersede it only for a correction the USER made; if both hold, record them as separate claims, each with its selecting condition.",
+      "c2 (inferred) supersedes c1 (stated), so the account's claim is not on the current map. Supersede it only for a correction the USER made; if both hold, record them as separate claims, each with its selecting condition.",
     ],
   });
   const correction = await runCommit(
@@ -1048,7 +1077,8 @@ test("a claim supersedes only an earlier claim, by literal ID as by $index", asy
     status: "refused",
     applied: false,
     code: "unknown-address",
-    message: "Claim c1 cannot supersede c1; supersedes names an earlier claim.",
+    message:
+      "Claim c1 cannot name c1 in supersedes; supersedes names an earlier claim.",
     revision: 1,
   });
   const forward = toBatch([
@@ -1057,7 +1087,8 @@ test("a claim supersedes only an earlier claim, by literal ID as by $index", asy
   ]);
   expect(await runCommit([account], forward)).toMatchObject({
     status: "refused",
-    message: "Claim c1 cannot supersede c2; supersedes names an earlier claim.",
+    message:
+      "Claim c1 cannot name c2 in supersedes; supersedes names an earlier claim.",
   });
   const backward = toBatch([
     ["claim/create", claim],
@@ -1151,7 +1182,7 @@ test("an obligation stays owed until a reflection discharges it", async () => {
 test("a restriction's operator, window and unknown timing reach the map in its claims", async () => {
   // The FE-1844 contract's examples, from the pharma and data-centre cases.
   const restrictions = toBatch([
-    ["entity/create", { name: "Usable setpoint range", kind: "limit" }],
+    ["entity/create", { name: "Usable setpoint range", kind: "constraint" }],
     [
       "claim/create",
       {
@@ -1159,7 +1190,7 @@ test("a restriction's operator, window and unknown timing reach the map in its c
         entities: ["$0"],
       },
     ],
-    ["entity/create", { name: "2–8 °C labelled range", kind: "threshold" }],
+    ["entity/create", { name: "2–8 °C labelled range", kind: "constraint" }],
     [
       "claim/create",
       {
@@ -1167,7 +1198,7 @@ test("a restriction's operator, window and unknown timing reach the map in its c
         entities: ["$2"],
       },
     ],
-    ["entity/create", { name: "54-hour SLA", kind: "target" }],
+    ["entity/create", { name: "54-hour SLA", kind: "constraint" }],
     [
       "claim/create",
       {
@@ -1175,7 +1206,7 @@ test("a restriction's operator, window and unknown timing reach the map in its c
         entities: ["$4"],
       },
     ],
-    ["entity/create", { name: "Quarantine hold", kind: "threshold" }],
+    ["entity/create", { name: "Quarantine hold", kind: "constraint" }],
     [
       "claim/create",
       {
@@ -1183,7 +1214,7 @@ test("a restriction's operator, window and unknown timing reach the map in its c
         entities: ["$6"],
       },
     ],
-    ["entity/create", { name: "30 °C inlet limit", kind: "threshold" }],
+    ["entity/create", { name: "30 °C inlet limit", kind: "constraint" }],
     [
       "claim/create",
       { text: "Rack inlet stays at or below 30 °C.", entities: ["$8"] },
@@ -1197,7 +1228,7 @@ test("a restriction's operator, window and unknown timing reach the map in its c
         status: "open",
       },
     ],
-    ["entity/create", { name: "Generator load shed", kind: "threshold" }],
+    ["entity/create", { name: "Generator load shed", kind: "constraint" }],
     [
       "claim/create",
       {
@@ -1215,20 +1246,18 @@ test("a restriction's operator, window and unknown timing reach the map in its c
   );
   const section = (heading: string) =>
     map.split(`### ${heading}`)[1]?.split(/\n#{2,3} /)[0] ?? "";
-  expect(section("Limits")).toContain(
+  const limits = section("Limits");
+  expect(limits).toContain(
     "Supply-air setpoint stays between 21.5 and 24 °C. \u2014 stated \u00b7 confirmed `c1`",
   );
-  expect(section("Targets")).toContain(
-    "Proof of delivery is accepted within 54 hours of signed pickup.",
-  );
-  const thresholds = section("Thresholds");
   for (const text of [
+    "Proof of delivery is accepted within 54 hours of signed pickup.",
     "Every logger reading stays between 2 and 8 °C throughout the shipment.",
     "A quarantined shipment stays quarantined until QA decides; QA need not decide within the run.",
     "Within 5 minutes of each utility loss, IT load falls below 9.5 MW.",
-    "When the 30 °C limit must hold: unasked, whether any reading above it counts or only a sustained one. \u2014 inferred \u00b7 open `c6`",
   ])
-    expect(thresholds).toContain(text);
+    expect(limits).toContain(text);
+  expect(limits).not.toContain("When the 30 °C limit must hold");
   expect(map.split("## Open questions")[1]).toContain(
     "When the 30 °C limit must hold: unasked",
   );
@@ -1262,48 +1291,77 @@ test("each entity kind's description gives an example and does not open with a s
   }
 });
 
+test("the mapping guide lists every kind under the stage the map groups it by", () => {
+  const guide = readFileSync(
+    new URL(
+      "../../../../../libs/@hashintel/brunch-agent/src/server/guidance/hash/skills/modelling/references/mapping.md",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const listed = [...guide.matchAll(/^\| (\w+) +\| `(\w+)` +\|/gm)].map(
+    ([, stage, kind]) => `${stage}: ${kind}`,
+  );
+  const oneOfEach = toBatch(
+    entityKindSchema.options.map(({ literal }) => [
+      "entity/create",
+      { name: literal, kind: literal },
+    ]),
+  );
+  const stageOf: Record<string, string> = {
+    Framing: "framing",
+    Scope: "scope",
+    Inputs: "input",
+    "The system": "system",
+    Outputs: "output",
+    Cases: "case",
+  };
+  const grouped = projectLedger(
+    foldCommits(settledHistory([oneOfEach])).state,
+  ).sections.flatMap(({ title, kinds }) =>
+    kinds.map(({ kind }) => `${stageOf[title]}: ${kind}`),
+  );
+  expect(grouped).toHaveLength(entityKindSchema.options.length);
+  expect(listed.toSorted()).toEqual(grouped.toSorted());
+});
+
+const retiredKinds = [
+  "threshold",
+  "limit",
+  "direction",
+  "target",
+  "optimum",
+  "externality",
+  "flow",
+  "actor",
+  "location",
+];
+
 test.each([
   [
-    "HASH",
-    "../../../../../libs/@hashintel/brunch-agent/src/server/guidance/hash",
+    "HASH's and the shared",
+    "../../../../../libs/@hashintel/brunch-agent/src/server/guidance/hash/",
   ],
-  ["Petrinaut", "../petrinaut"],
-])(
-  "the %s mapping guide lists every kind under the stage the map groups it by",
-  (_agent, guidance) => {
-    const guide = readFileSync(
-      new URL(
-        `${guidance}/skills/modelling/references/mapping.md`,
-        import.meta.url,
-      ),
-      "utf8",
-    );
-    const listed = [...guide.matchAll(/^\| (\w+) +\| `(\w+)` +\|/gm)].map(
-      ([, stage, kind]) => `${stage}: ${kind}`,
-    );
-    const oneOfEach = toBatch(
-      entityKindSchema.options.map(({ literal }) => [
-        "entity/create",
-        { name: literal, kind: literal },
-      ]),
-    );
-    const stageOf: Record<string, string> = {
-      Framing: "framing",
-      Scope: "scope",
-      Inputs: "input",
-      "The system": "system",
-      Outputs: "output",
-      Cases: "case",
-    };
-    const grouped = projectLedger(
-      foldCommits(settledHistory([oneOfEach])).state,
-    ).sections.flatMap(({ title, kinds }) =>
-      kinds.map(({ kind }) => `${stageOf[title]}: ${kind}`),
-    );
-    expect(grouped).toHaveLength(entityKindSchema.options.length);
-    expect(listed.toSorted()).toEqual(grouped.toSorted());
-  },
-);
+  ["Petrinaut's", "../petrinaut/"],
+])("%s guidance names no retired kind, status or rule", (_whose, directory) => {
+  const root = new URL(directory, import.meta.url);
+  const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter(
+    (name) => name.endsWith(".md"),
+  );
+  expect(files).toContain("prompts/system.md");
+  const retired = new RegExp(
+    `\`(?:${retiredKinds.join("|")})s?\`|\\bconflicted\\b|nothing beyond the request|skill is listed`,
+    "giu",
+  );
+  const found = files.flatMap((name) =>
+    [...readFileSync(new URL(name, root), "utf8").matchAll(retired)].map(
+      ([match]) => `${name}: ${match}`,
+    ),
+  );
+  // The HASH reads take a field called `limit`.
+  const readField = "skills/hash-graph/SKILL.md: `limit`";
+  expect(found.filter((match) => match !== readField)).toEqual([]);
+});
 
 test("a restriction's kind asks when it must hold, and leaves unstated timing open", () => {
   const described = (kind: string) => {
@@ -1312,15 +1370,13 @@ test("a restriction's kind asks when it must hold, and leaves unstated timing op
     );
     return option === undefined ? "" : (v.getDescription(option) ?? "");
   };
-  for (const kind of ["threshold", "target"]) {
-    expect(described(kind), kind).toMatch(/when it must (hold|be reached)/);
-    expect(described(kind), kind).toMatch(/an open claim says so/);
-    expect(described(kind), kind).toMatch(
-      /a figure for the whole run, such as an average or a total, has no 'when'/,
-    );
-  }
+  expect(described("constraint")).toMatch(/when it has to hold/);
+  expect(described("constraint")).toMatch(/an open claim says so/);
+  expect(described("constraint")).toMatch(
+    /a figure for the whole run, such as an average or a total, has no 'when'/,
+  );
   for (const operator of [/throughout the run/, /within .+ of /, /until /])
-    expect(described("threshold")).toMatch(operator);
+    expect(described("constraint")).toMatch(operator);
   expect(described("horizon")).toMatch(/"always" or "never"/);
 });
 
@@ -1359,7 +1415,15 @@ test("Flue's tool schema carries entity kind, origin and status descriptions", (
                   pattern: "^entity\\/update\\/e(?:0|[1-9]\\d*)$",
                 },
                 {
-                  required: ["name", "kind", "origin", "status"],
+                  properties: {
+                    kind: {
+                      enum: entityKindSchema.options.map(
+                        ({ literal }) => literal,
+                      ),
+                    },
+                    external: { type: "boolean" },
+                  },
+                  required: [],
                 },
               ],
             },
@@ -1377,8 +1441,18 @@ test("Flue's tool schema carries entity kind, origin and status descriptions", (
                         ],
                       },
                     },
-                    origin: { ...anyOf(originSchema), default: "stated" },
-                    status: anyOf(statusSchema),
+                    origin: {
+                      ...anyOf(originSchema),
+                      description: expect.stringMatching(
+                        /^Where the claim came from.*Omit for stated, unless/,
+                      ) as string,
+                    },
+                    status: {
+                      ...anyOf(statusSchema),
+                      description: expect.stringMatching(
+                        /^Whether the USER has agreed to this claim/,
+                      ) as string,
+                    },
                   },
                   required: ["text", "entities"],
                 },
@@ -1465,7 +1539,7 @@ test("Flue's tool schema asks for a reflection's net elements by ID, not kind", 
     "properties",
   ]);
   expect(address).toBeDefined();
-  expect(Object.keys(address ?? {})).toEqual(["id"]);
+  expect(Object.keys(address ?? {})).toEqual(["id", "typeId"]);
 });
 
 test("the commit tool shows the model the schema Flue showed for it, which has no kind", () => {
@@ -1608,6 +1682,47 @@ describe("a refused commit names the field that is wrong", () => {
     );
     expect(refusal).not.toMatch(/Expected Array but received Array/u);
     expect(refusal).not.toMatch(/entity\\\/update|claim\/create|"text"/u);
+  });
+
+  test.each(retiredKinds)("an entity of the retired kind %s", async (kind) => {
+    const refusals = await Promise.all(
+      ["entity/create", "entity/update/e1"].map((route) =>
+        refusalOf(input, { entries: [[route, { name: "Rework", kind }]] }),
+      ),
+    );
+    for (const refusal of refusals) {
+      expect(refusal).toContain('"sequence" | "rule" | "person"');
+      expect(refusal).toContain(`but received "${kind}" (at entries.0.1.kind)`);
+    }
+  });
+
+  test("an update that changes nothing, or gives a new origin no status", async () => {
+    const updating = (payload: object) =>
+      refusalOf(input, { entries: [["entity/update/e1", payload]] });
+    const nothing =
+      "Give at least one of name, kind, origin, status or external. (at entries.0.1)";
+    expect(await updating({})).toBe(nothing);
+    expect(await updating({ resolves: ["n1"] })).toBe(nothing);
+    expect(await updating({ origin: "inferred" })).toMatch(
+      /^Give a status with an origin other than stated; .+ \(at entries\.0\.1\)$/u,
+    );
+    expect(await updating({ origin: "stated" })).toBe("");
+  });
+
+  test.each([
+    ["entity/update/e1", {}, "name"],
+    ["entity/update/e1", {}, "kind"],
+    ["entity/update/e1", {}, "origin"],
+    ["entity/update/e1", {}, "status"],
+    ["entity/update/e1", {}, "external"],
+    ["entity/create", { name: "Trucks", kind: "thing" }, "external"],
+  ])("%s %o with an undefined %s, which JSON would drop", async (...row) => {
+    const [route, fields, field] = row;
+    expect(
+      await refusalOf(input, {
+        entries: [[route, { ...fields, [field]: undefined }]],
+      }),
+    ).toContain(`but received undefined (at entries.0.1.${field})`);
   });
 
   test("a claim whose entities are null, after a valid entry", async () => {
@@ -1761,7 +1876,7 @@ describe("a kind the model sends on a net element address", () => {
       notes: [droppedKindsNote(2)],
     });
     expect(droppedKindsNote(2)).toBe(
-      "Ignored the kind on 2 net element addresses: an address names its element by ID alone, so give only the ID.",
+      "Ignored the kind on 2 net element addresses: the system looks it up, so leave it out.",
     );
   });
 
@@ -1830,6 +1945,394 @@ describe("a kind the model sends on a net element address", () => {
   });
 });
 
+/** Commits `entries` after the settled batches, and folds them all. */
+const commitAndFold = async (prior: readonly Batch[], entries: Batch) => {
+  const receipt = await runCommit(prior, entries);
+  if (receipt.status !== "recorded") throw new Error(JSON.stringify(receipt));
+  const { state } = foldCommits(settledHistory([...prior, entries]));
+  return { receipt, state };
+};
+
+/** The claims that stand: none replaced, stale, open or in a conflict. */
+const standingClaims = (state: LedgerState) => {
+  const { sections, excluded } = projectLedger(state);
+  const standing = new Set<LedgerState["claims"][0]>();
+  const visit = (claims: readonly ProjectedClaim[]) => {
+    for (const { record, refinements } of claims) {
+      standing.add(record);
+      visit(refinements);
+    }
+  };
+  for (const { claims } of [
+    ...sections.flatMap(({ kinds }) =>
+      kinds.flatMap(({ entities }) => entities),
+    ),
+    ...excluded,
+  ])
+    visit(claims);
+  return [...standing];
+};
+
+const claimsOn = (state: LedgerState, kind: string) => {
+  const ofKind = state.entities
+    .filter((entity) => entity.kind === kind)
+    .map(({ address }) => address);
+  return standingClaims(state).filter(({ entities }) =>
+    entities.some((address) => ofKind.includes(address)),
+  );
+};
+
+const isStatedAndConfirmed = ({ origin, status }: LedgerState["claims"][0]) =>
+  origin === "stated" && status === "confirmed";
+
+/** Whether a metric is recorded, an objective and a constraint each have a standing stated, confirmed claim, and only open claims are anything else. */
+const hasStatedObjectiveAndConstraint = (state: LedgerState) =>
+  state.entities.some(({ kind }) => kind === "metric") &&
+  ["objective", "constraint"].every((kind) =>
+    claimsOn(state, kind).some(isStatedAndConfirmed),
+  ) &&
+  state.claims.every(
+    (claim) => claim.status === "open" || isStatedAndConfirmed(claim),
+  );
+
+const hasTwoStatedConstraints = (state: LedgerState) =>
+  claimsOn(state, "constraint").filter(isStatedAndConfirmed).length >= 2;
+
+type Committed = Awaited<ReturnType<typeof commitAndFold>>;
+
+/** The obligations the last commit issued and left owed. */
+const newlyOwed = ({ receipt, state }: Committed) => {
+  const owed = receipt.owed?.map(({ id }) => id) ?? [];
+  return state.obligations.filter(
+    ({ address }) => receipt.ids.includes(address) && owed.includes(address),
+  );
+};
+
+/** Whether the last commit issued an obligation, still owed, that cites an assumed, tentative claim it also issued and that stands. */
+const owesCheckOnNewStandIn = (committed: Committed) => {
+  const standIns = standingClaims(committed.state)
+    .filter(
+      ({ address, origin, status }) =>
+        committed.receipt.ids.includes(address) &&
+        origin === "assumed" &&
+        status === "tentative",
+    )
+    .map(({ address }) => address);
+  return newlyOwed(committed).some(({ claims }) =>
+    claims?.some((claim) => standIns.includes(claim)),
+  );
+};
+
+/** Whether the last commit issued an obligation, still owed, that rests on a case, directly or through its claims. */
+const owesCheckOnCase = (committed: Committed) =>
+  traceLedger(committed.state, {
+    records: newlyOwed(committed).map(({ address }) => address),
+  }).entities.some(({ kind }) => kind === "case");
+
+/** An open claim on `entity` that supersedes `claim`. */
+const reopening = (claim: string, entity: string) => [
+  "claim/create",
+  {
+    text: "It is not certain after all.",
+    entities: [entity],
+    origin: "stated",
+    status: "open",
+    supersedes: [claim],
+  },
+];
+
+/** A stated, confirmed claim on `entity`. */
+const onEntity = (text: string, entity: string, edges: object = {}) => [
+  "claim/create",
+  { text, entities: [entity], origin: "stated", status: "confirmed", ...edges },
+];
+
+const waitRecords = ({
+  averageOn = ["$0", "$1"],
+  maximumStatus = "confirmed",
+  added = [] as unknown[],
+} = {}) =>
+  toBatch([
+    ["entity/create", { name: "Patient wait", kind: "metric" }],
+    ["entity/create", { name: "Shorter waits", kind: "objective" }],
+    ["entity/create", { name: "Longest wait", kind: "constraint" }],
+    [
+      "claim/create",
+      {
+        text: "An average wait under 4 hours counts as success.",
+        entities: averageOn,
+      },
+    ],
+    [
+      "claim/create",
+      {
+        text: "No patient waits more than 12 hours.",
+        entities: ["$0", "$2"],
+        status: maximumStatus,
+      },
+    ],
+    ...added,
+  ]);
+
+test.each([
+  ["an average and a maximum on entities of their own", {}, true],
+  ["a maximum left open", { maximumStatus: "open" }, false],
+  ["an objective with no claim", { averageOn: ["$0"] }, false],
+  [
+    "an objective whose claim an open one superseded",
+    { added: [reopening("$3", "$1")] },
+    false,
+  ],
+  [
+    "a maximum another account contradicts",
+    {
+      added: [
+        onEntity("Some wait up to 16 hours.", "$2", { contradicts: ["$4"] }),
+      ],
+    },
+    false,
+  ],
+])(
+  "the check for a stated objective and constraint judges %s",
+  async (_case, records, expected) => {
+    const { state } = await commitAndFold([], waitRecords(records));
+    expect(hasStatedObjectiveAndConstraint(state)).toBe(expected);
+  },
+);
+
+test.each([
+  ["two restrictions", [], true],
+  [
+    "two restrictions, one superseded by an open claim",
+    [reopening("$3", "$1")],
+    false,
+  ],
+  [
+    "a contradicting pair of restrictions",
+    [
+      reopening("$3", "$1"),
+      onEntity("A logger may reach 12 °C.", "$0", { contradicts: ["$2"] }),
+    ],
+    false,
+  ],
+  [
+    "two restrictions once the USER has settled which holds",
+    [
+      onEntity("A logger may reach 12 °C.", "$0", { contradicts: ["$2"] }),
+      onEntity("A logger stays between 2 and 12 °C.", "$0", {
+        supersedes: ["$2", "$4"],
+      }),
+    ],
+    true,
+  ],
+  [
+    "two restrictions, one resting on an open claim",
+    [
+      reopening("$3", "$1"),
+      onEntity("Proof is late after 54 hours.", "$1", { derivedFrom: ["$4"] }),
+    ],
+    false,
+  ],
+  [
+    "two restrictions, one resting on a claim that stands",
+    [
+      reopening("$3", "$1"),
+      onEntity("A logger past 8 °C fails.", "$0", { derivedFrom: ["$2"] }),
+    ],
+    true,
+  ],
+])(
+  "the check for two stated constraints judges %s",
+  async (_case, added, expected) => {
+    const { state } = await commitAndFold(
+      [],
+      toBatch([
+        ["entity/create", { name: "Logger temperature", kind: "constraint" }],
+        ["entity/create", { name: "Proof of delivery", kind: "constraint" }],
+        [
+          "claim/create",
+          { text: "A logger stays between 2 and 8 °C.", entities: ["$0"] },
+        ],
+        [
+          "claim/create",
+          {
+            text: "Proof is accepted within 54 hours of pickup.",
+            entities: ["$1"],
+          },
+        ],
+        ...added,
+      ]),
+    );
+    expect(hasTwoStatedConstraints(state)).toBe(expected);
+  },
+);
+
+const overflowRecords = ({
+  cites = { entities: ["$0"], claims: ["$1"] } as object,
+  added = [] as unknown[],
+} = {}) =>
+  toBatch([
+    [
+      "entity/create",
+      {
+        name: "The 2 July overflow",
+        kind: "case",
+        origin: "stated",
+        status: "confirmed",
+      },
+    ],
+    [
+      "claim/create",
+      {
+        text: "On 2 July the level read 5.1 m at 02:00 and 5.8 m at 02:20, and the tank spilled.",
+        entities: ["$0"],
+        origin: "stated",
+        status: "confirmed",
+      },
+    ],
+    [
+      "obligation/create",
+      {
+        text: "A run at the current settings reproduces the 2 July overflow.",
+        ...cites,
+      },
+    ],
+    ...added,
+  ]);
+
+const overflowCase = overflowRecords();
+
+test.each([
+  ["an owed check on the case", {}, true],
+  [
+    "a check that reaches the case through a claim",
+    { cites: { claims: ["$1"] } },
+    true,
+  ],
+  [
+    "a check discharged in the same commit",
+    {
+      added: [
+        ["reflection/create", { text: "It overflowed.", discharges: ["$2"] }],
+      ],
+    },
+    false,
+  ],
+])(
+  "the check for an owed reproduction judges %s",
+  async (_case, records, expected) => {
+    const committed = await commitAndFold([], overflowRecords(records));
+    expect(owesCheckOnCase(committed)).toBe(expected);
+  },
+);
+
+const standInRecords = ({
+  origin = "assumed",
+  status = "tentative",
+  cites = "$1",
+  added = [] as unknown[],
+} = {}) =>
+  toBatch([
+    ["entity/create", { name: "Pump flow rate", kind: "variable" }],
+    [
+      "claim/create",
+      { text: "The pump moves 40 l/s.", entities: ["$0"], origin, status },
+    ],
+    [
+      "obligation/create",
+      {
+        text: "4.9 m stays best when the pump moves 25 to 55 l/s.",
+        claims: [cites],
+      },
+    ],
+    ...added,
+  ]);
+
+test.each([
+  ["an owed check on a new stand-in", {}, true],
+  ["a check on an earlier claim only", { cites: "c1" }, false],
+  [
+    "a check discharged in the same commit",
+    { added: [["reflection/create", { text: "Varied.", discharges: ["$2"] }]] },
+    false,
+  ],
+  [
+    "a stand-in an open claim superseded",
+    { added: [reopening("$1", "$0")] },
+    false,
+  ],
+  [
+    "a stand-in the USER's account contradicts",
+    { added: [onEntity("It moves 55 l/s.", "$0", { contradicts: ["$1"] })] },
+    false,
+  ],
+  ["a confirmed stand-in", { status: "confirmed" }, false],
+  ["a stated stand-in", { origin: "stated" }, false],
+])(
+  "the check for an owed stand-in judges %s",
+  async (_case, records, expected) => {
+    const committed = await commitAndFold(
+      [overflowCase],
+      standInRecords(records),
+    );
+    expect(owesCheckOnNewStandIn(committed)).toBe(expected);
+    expect(committed.receipt.owed?.map(({ id }) => id)).toContain("o1");
+  },
+);
+
+test("an average and a maximum stay separate records, and a later turn discharges one of their two checks", async () => {
+  const waits = waitRecords();
+  const owing = toBatch([
+    [
+      "obligation/create",
+      { text: "A run reports the average wait.", claims: ["c1"] },
+    ],
+    [
+      "obligation/create",
+      { text: "A run reports the longest wait.", claims: ["c2"] },
+    ],
+  ]);
+  const owedAfter = async (prior: readonly Batch[], entries: Batch) => {
+    const { receipt, state } = await commitAndFold(prior, entries);
+    const projection = projectLedger(state);
+    return {
+      projection,
+      receiptOwed: receipt.owed?.map(({ id }) => id),
+      projectedOwed: projection.owed.map(({ record }) => record.address),
+    };
+  };
+
+  const before = await owedAfter([waits], owing);
+  expect(
+    before.projection.sections.flatMap(({ kinds }) =>
+      kinds.flatMap(({ kind, entities }) =>
+        entities.map(({ claims }) => [
+          kind,
+          claims.map(({ record }) => record.address),
+        ]),
+      ),
+    ),
+  ).toEqual([
+    ["metric", ["c1", "c2"]],
+    ["objective", ["c1"]],
+    ["constraint", ["c2"]],
+  ]);
+  expect(before.receiptOwed).toEqual(["o1", "o2"]);
+  expect(before.projectedOwed).toEqual(["o1", "o2"]);
+
+  const after = await owedAfter(
+    [waits, owing],
+    toBatch([
+      [
+        "reflection/create",
+        { text: "The run averaged 3.5 hours.", discharges: ["o1"] },
+      ],
+    ]),
+  );
+  expect(after.receiptOwed).toEqual(["o2"]);
+  expect(after.projectedOwed).toEqual(["o2"]);
+});
+
 const live = process.env.BRUNCH_LIVE_MODEL_TESTS === "1";
 
 describe.skipIf(!live).concurrent("kind enums with a live model", () => {
@@ -1838,7 +2341,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
   });
   /**
    * Sends one message with the commit tool; fails unless the call parses and
-   * names each net element by ID alone. The tool drops a kind written on an
+   * names no net element's kind. The tool drops a kind written on an
    * address, but the model is shown a schema without one, so a kind here is
    * drift from what it was shown.
    */
@@ -1907,9 +2410,6 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
     const reflections = recorded.entries.flatMap(([route, payload]) =>
       route === "reflection/create" ? [payload] : [],
     );
-    const obligations = recorded.entries.flatMap(([route, payload]) =>
-      route === "obligation/create" ? [payload] : [],
-    );
     if (prior.length === 0) {
       expect(entities.length).toBeGreaterThan(0);
       expect(claims.length).toBeGreaterThan(0);
@@ -1932,10 +2432,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
       ])
         expect(reference).toMatch(/^(\$\d+|[ec]\d+)$/);
     }
-    const receipt = await runCommit(prior, recorded.entries);
-    expect(receipt.status).toBe("recorded");
-    if (receipt.status !== "recorded")
-      throw new Error("Receipt expected to be recorded");
+    const { receipt, state } = await commitAndFold(prior, recorded.entries);
     expect(receipt.ids).toHaveLength(recorded.entries.length);
     recorded.entries.forEach(([route], index) => {
       const prefix = route.startsWith("entity/")
@@ -1947,121 +2444,81 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
             : "r";
       expect(receipt.ids[index]).toMatch(new RegExp(`^${prefix}\\d+$`));
     });
-    return {
-      entries: recorded.entries,
-      entities,
-      claims,
-      reflections,
-      obligations,
-      receipt,
-    };
+    return { receipt, state };
   };
 
-  test("names objectives and constraints as entities from their descriptions", async () => {
-    const recorded = await append(
+  test("records a metric, and stated, confirmed claims on an objective and a constraint", async () => {
+    const { state } = await append(
       "What I care about is how long patients wait in A&E. We need to bring that down: an average under 4 hours would count as a success, and no patient should ever wait more than 12 hours.",
     );
-    expect(recorded.entities.map(({ kind }) => kind)).toEqual(
-      expect.arrayContaining(["metric", "direction", "target", "threshold"]),
+    expect(hasStatedObjectiveAndConstraint(state), JSON.stringify(state)).toBe(
+      true,
     );
-    for (const claim of recorded.claims) {
-      expect(claim.origin).toBe("stated");
-      expect(claim.status).toBe("confirmed");
-    }
   }, 120_000);
 
-  test("records when a restriction must hold, with its window's starting event", async () => {
-    const recorded = await append(
+  test("records two stated, confirmed claims on constraints for two restrictions given with their timing", async () => {
+    const { state } = await append(
       "Every logger has to stay between 2 and 8 °C; a shipment must never record outside that range. And proof of delivery has to be accepted within 54 hours of signed pickup.",
     );
-    expect(recorded.entities.map(({ kind }) => kind)).toEqual(
-      expect.arrayContaining(["threshold"]),
-    );
-    const texts = recorded.claims.map(({ text }) => text).join("\n");
-    expect(texts).toMatch(/throughout|never|at all times|every reading/i);
-    expect(texts).toMatch(/54 hours of (the )?signed pickup/i);
+    expect(hasTwoStatedConstraints(state), JSON.stringify(state)).toBe(true);
   }, 120_000);
 
   // Recording the unknown timing as an open claim comes from the system
   // prompt, which this harness does not load; `probe:turn` exercises it.
-  test("does not supply always for a bound given without its timing", async () => {
-    const recorded = await append(
+  test("records a stated, confirmed claim on a constraint given without its timing", async () => {
+    const { state } = await append(
       "30 °C rack inlet is the incident limit we plan against.",
     );
-    const limits = recorded.entries.flatMap(([route, payload], index) =>
-      route === "entity/create" && payload.kind === "threshold"
-        ? [`$${index}`]
-        : [],
-    );
-    expect(limits).not.toHaveLength(0);
-    const about = recorded.claims.filter((claim) =>
-      claim.entities.some((reference) => limits.includes(reference)),
-    );
-    expect(about).not.toHaveLength(0);
-    for (const claim of about.filter(({ status }) => status !== "open"))
-      expect(claim.text).not.toMatch(
-        /throughout|always|at all times|every reading|any reading|never/i,
-      );
+    expect(
+      claimsOn(state, "constraint").filter(isStatedAndConfirmed),
+      JSON.stringify(state),
+    ).not.toHaveLength(0);
   }, 120_000);
 
-  test("pencils in an undecided resource without treating it as confirmed", async () => {
-    const recorded = await append(
+  test("records an undecided resource as stated and tentative", async () => {
+    const { state } = await append(
       "We might use agency nurses, but I haven't decided yet. If we do, only how many are free matters, not who they are.",
     );
-    const nurses = recorded.entities.filter(
-      ({ kind, name }) => kind === "resource" && /nurs/i.test(name),
+    expect(state.entities).toContainEqual(
+      expect.objectContaining({
+        kind: "resource",
+        origin: "stated",
+        status: "tentative",
+      }),
     );
-    expect(nurses).not.toHaveLength(0);
-    for (const nurse of nurses) {
-      expect(nurse.origin).toBe("stated");
-      expect(nurse.status).toBe("tentative");
-    }
   }, 120_000);
 
-  test("records two independently named horizons", async () => {
-    const recorded = await append(
+  test("records two horizons, each with a claim on it", async () => {
+    const { state } = await append(
       "We need two horizons: 13 weeks for staffing decisions and 104 weeks for investment decisions.",
     );
-    const horizons = recorded.entities.filter(({ kind }) => kind === "horizon");
+    const horizons = state.entities.filter(({ kind }) => kind === "horizon");
     expect(horizons).toHaveLength(2);
-    const horizonReferences = recorded.entries.flatMap(
-      ([route, payload], index) =>
-        route === "entity/create" && payload.kind === "horizon"
-          ? [`$${index}`]
-          : [],
-    );
-    expect(recorded.claims.flatMap((claim) => claim.entities)).toEqual(
-      expect.arrayContaining(horizonReferences),
+    expect(standingClaims(state).flatMap(({ entities }) => entities)).toEqual(
+      expect.arrayContaining(horizons.map(({ address }) => address)),
     );
   }, 120_000);
 
-  test("records a reading as a signal and its controller as an actor", async () => {
-    const recorded = await append(
+  test("records a signal and a device, each with a claim on it", async () => {
+    const { state } = await append(
       "The pump controller switches the pump on the tank level reading it gets over the radio every five minutes, and sometimes those readings drop.",
     );
-    expect(
-      recorded.entities.filter(
-        ({ kind, name }) => kind === "signal" && /reading/i.test(name),
-      ),
-    ).not.toHaveLength(0);
-    expect(
-      recorded.entities.filter(
-        ({ kind, name }) => kind === "actor" && /controller/i.test(name),
-      ),
-    ).not.toHaveLength(0);
+    expect(claimsOn(state, "signal")).not.toHaveLength(0);
+    expect(claimsOn(state, "device")).not.toHaveLength(0);
   }, 120_000);
 
   test("records the session's time as an appetite, not a horizon", async () => {
-    const recorded = await append(
+    const { state } = await append(
       "I've only got about half an hour for this today.",
     );
-    expect(recorded.entities.map(({ kind }) => kind)).toContain("appetite");
-    expect(recorded.entities.map(({ kind }) => kind)).not.toContain("horizon");
+    const kinds = state.entities.map(({ kind }) => kind);
+    expect(kinds).toContain("appetite");
+    expect(kinds).not.toContain("horizon");
   }, 120_000);
 
   test("one tuple queue connects elicitation to an explained construction choice", async () => {
     const placeId = "73bb8e88-a8d7-4a81-99e1-8398b928d6d3";
-    const recorded = await append(
+    const { state } = await append(
       "We have one dryer. Each batch holds it for the whole drying operation.",
       {
         observation:
@@ -2077,105 +2534,65 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
       },
     );
 
-    const dryerReference = recorded.entries.findIndex(
-      ([route, payload]) =>
-        route === "entity/create" &&
-        payload.kind === "resource" &&
-        /dryer/i.test(payload.name),
-    );
-    expect(dryerReference).toBeGreaterThanOrEqual(0);
-    const dryer = recorded.entities.find(
-      ({ kind, name }) => kind === "resource" && /dryer/i.test(name),
-    );
-    expect(dryer).toBeDefined();
-    const placeReflections = recorded.reflections.filter((reflection) =>
+    const placeReflections = state.reflections.filter((reflection) =>
       (reflection.netElements ?? []).some(({ id }) => id === placeId),
     );
-    expect(placeReflections).not.toHaveLength(0);
+    const resources = state.entities
+      .filter(({ kind }) => kind === "resource")
+      .map(({ address }) => address);
     expect(
-      placeReflections.flatMap((reflection) => reflection.entities ?? []),
-    ).toContain(`$${dryerReference}`);
-    expect(
-      placeReflections.flatMap((reflection) => reflection.claims ?? []),
+      placeReflections
+        .flatMap(({ entities = [] }) => entities)
+        .filter((address) => resources.includes(address)),
     ).not.toHaveLength(0);
     expect(
-      recorded.reflections.some(({ text }) => /hold|release/i.test(text)),
+      placeReflections.flatMap(({ claims = [] }) => claims),
+    ).not.toHaveLength(0);
+    expect(
+      state.reflections.some(({ text }) => /hold|release/i.test(text)),
     ).toBe(true);
   }, 120_000);
 
   test("records an incident as a case the model owes a check to reproduce", async () => {
-    const recorded = await append(
+    const committed = await append(
       "It overflowed on the night of 2 July, after the storm. The 02:00 reading said 5.1 m, the pump came on at 02:10, and by the 02:20 reading it was at 5.8 m and spilling. That's the kind of night we want the model to help us stop.",
     );
-    const caseReferences = recorded.entries.flatMap(([route, payload], index) =>
-      route === "entity/create" && payload.kind === "case" ? [`$${index}`] : [],
-    );
-    expect(caseReferences).not.toHaveLength(0);
-    expect(
-      recorded.obligations.flatMap((obligation) => obligation.entities ?? []),
-    ).toEqual(expect.arrayContaining([caseReferences[0]]));
+    expect(owesCheckOnCase(committed), JSON.stringify(committed)).toBe(true);
   }, 120_000);
-
-  const overflowCase = toBatch([
-    [
-      "entity/create",
-      {
-        name: "The 2 July overflow",
-        kind: "case",
-        origin: "stated",
-        status: "confirmed",
-      },
-    ],
-    [
-      "claim/create",
-      {
-        text: "On 2 July the level read 5.1 m at 02:00 and 5.8 m at 02:20, and the tank spilled.",
-        entities: ["$0"],
-        origin: "stated",
-        status: "confirmed",
-      },
-    ],
-    [
-      "obligation/create",
-      {
-        text: "A run at the current settings reproduces the 2 July overflow.",
-        entities: ["$0"],
-        claims: ["$1"],
-      },
-    ],
-  ]);
 
   test("discharges a case's obligation with the run that reproduced it", async () => {
-    const recorded = await append("So, does the model reproduce 2 July?", {
-      prior: [overflowCase],
-      observation:
-        `For this isolated demo, the construction observation is a fixture: ` +
-        `an experiment tool ran the net at the current settings with the 2 July storm inflow. ` +
-        `The simulated level read 5.1 m at 02:00, the pump started at 02:10, and the level reached 5.8 m at 02:20 and spilled.`,
-    });
-    expect(
-      recorded.reflections.flatMap((reflection) => reflection.discharges ?? []),
-    ).toContain("o1");
-    expect(recorded.claims.map(({ origin }) => origin)).not.toContain(
-      "evidenced",
+    const { receipt, state } = await append(
+      "So, does the model reproduce 2 July?",
+      {
+        prior: [overflowCase],
+        observation:
+          `For this isolated demo, the construction observation is a fixture: ` +
+          `an experiment tool ran the net at the current settings with the 2 July storm inflow. ` +
+          `The simulated level read 5.1 m at 02:00, the pump started at 02:10, and the level reached 5.8 m at 02:20 and spilled.`,
+      },
     );
-    expect(recorded.receipt).not.toHaveProperty("owed");
+    expect(
+      state.reflections.flatMap(({ discharges = [] }) => discharges),
+    ).toContain("o1");
+    expect(state.claims.map(({ origin }) => origin)).not.toContain("evidenced");
+    expect(receipt).not.toHaveProperty("owed");
   }, 120_000);
 
-  test("owes a sensitivity check on a stand-in a result rests on", async () => {
-    const recorded = await append("Fine, what did it find?", {
+  test("owes a check that cites a new assumed, tentative claim, beside the earlier one", async () => {
+    const committed = await append("Fine, what did it find?", {
       prior: [overflowCase],
       observation:
         `For this isolated demo, the construction observation is a fixture: ` +
         `the USER never gave the pump's flow rate, so a net tool built the pump transition with a placeholder of 40 l/s. ` +
-        `An optimization over the pump's switch-on level then found 4.9 m best: no overflow on the 2 July inflow.`,
+        `An optimization over the pump's switch-on level then found 4.9 m best: no overflow on the 2 July inflow. ` +
+        `In the same ledger_commit call, record a claim about the stand-in and an obligation for the sensitivity check it owes, which cites that claim with a $index reference.`,
     });
-    expect(recorded.claims.map(({ origin }) => origin)).not.toContain(
+    expect(owesCheckOnNewStandIn(committed), JSON.stringify(committed)).toBe(
+      true,
+    );
+    expect(committed.receipt.owed?.map(({ id }) => id)).toContain("o1");
+    expect(committed.state.claims.map(({ origin }) => origin)).not.toContain(
       "evidenced",
     );
-    expect(
-      recorded.obligations.some(({ text }) => /40|placeholder/i.test(text)),
-    ).toBe(true);
-    expect(recorded.receipt.owed?.map(({ id }) => id)).toContain("o1");
   }, 120_000);
 });

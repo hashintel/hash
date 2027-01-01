@@ -50,8 +50,6 @@ process.env.OTEL_SDK_DISABLED = "true";
 delete process.env.HASH_OTLP_ENDPOINT;
 process.env.BRUNCH_DEV_DB_PATH = join(directory, "conversation.db");
 process.env.BRUNCH_CHAT_MODEL = "openai/gpt-5.5-2026-04-23";
-// Scripted turns here end without a commit; the commit check has its own test.
-process.env.BRUNCH_COMMIT_CHECK = "false";
 process.env.BRUNCH_TEST_KEEP_RECENT_TOKENS = "200";
 
 const faux = fauxProvider({ provider: "openai" });
@@ -449,7 +447,7 @@ assert.partialDeepStrictEqual(
     revision: 2,
     ids: ["c2", "r1"],
     notes: [
-      "Ignored the kind on 1 net element address: an address names its element by ID alone, so give only the ID.",
+      "Ignored the kind on 1 net element address: the system looks it up, so leave it out.",
     ],
   },
   "A later call in the same turn sees the earlier accepted commit, and a kind on an address is dropped with a note.",
@@ -472,7 +470,7 @@ assert.partialDeepStrictEqual(
 assert.partialDeepStrictEqual(
   observed.reflections,
   [{ address: "r1", netElements: [{ id: "loading-bay" }] }],
-  "The fold reads the address by ID alone.",
+  "The fold reads the address without its kind.",
 );
 assert.deepEqual(
   (observed.reflections as { netElements?: unknown[] }[])[0]?.netElements,
@@ -497,7 +495,10 @@ assert(
   beforeRestart.includes("Three people load a hazardous truck."),
   beforeRestart,
 );
-assert(beforeRestart.includes("superseded `c1`"), beforeRestart);
+assert(
+  !beforeRestart.includes("Two people load each truck."),
+  `A superseded claim leaves the map: ${beforeRestart}`,
+);
 assert.equal(
   mapOf(observed.compile2),
   beforeRestart,
@@ -562,7 +563,10 @@ assert(
   ),
   afterCompaction,
 );
-assert(afterCompaction.includes("superseded `c2`"), afterCompaction);
+assert(
+  !afterCompaction.includes("Three people load a hazardous truck."),
+  `A superseded claim leaves the map: ${afterCompaction}`,
+);
 assert.partialDeepStrictEqual(
   observed.stringEnd,
   { isError: true },

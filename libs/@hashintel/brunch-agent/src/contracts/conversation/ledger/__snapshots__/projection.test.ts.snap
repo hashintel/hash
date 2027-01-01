@@ -17,20 +17,12 @@ exports[`the worked example renders the approved markdown structure 1`] = `
   - The measure is average waiting time from joining the queue to answer, over the peak window, reported weekly. — stated · confirmed \`c1\`
   - Six agents are on today's weekday morning peak block. — stated · confirmed \`c3\`
   - The phone-system export shows about 50 calls an hour in the peak, arriving unevenly; off-peak is closer to 15. — evidenced · confirmed \`c5\`
-    - ~~About 45 calls an hour arrive during the peak.~~ — superseded \`c4\`
-  - Is there a pattern inside the two-hour block beyond “it builds after ten”? — stated · open \`c11\`
 
 ## Inputs
 
 ### Levers \`lever\`
 
 - **Agents on the block** — stated · confirmed \`e4\`
-  - Staffing is a whole number of agents from two to eight; eight seats and licences is the cap, two is the floor the team leads will accept. — stated · confirmed \`c2\`
-  - Is the current six one agent too many on the peak block? — stated · conflicted \`c10\`
-
-### Limits \`limit\`
-
-- **Seat and licence cap** — stated · confirmed \`e5\`
   - Staffing is a whole number of agents from two to eight; eight seats and licences is the cap, two is the floor the team leads will accept. — stated · confirmed \`c2\`
 
 ## The system
@@ -39,20 +31,14 @@ exports[`the worked example renders the approved markdown structure 1`] = `
 
 - **Callers** — stated · confirmed \`e8\`
   - The phone-system export shows about 50 calls an hour in the peak, arriving unevenly; off-peak is closer to 15. — evidenced · confirmed \`c5\`
-    - ~~About 45 calls an hour arrive during the peak.~~ — superseded \`c4\`
   - Calls come in at random around the rate and handle times vary around six minutes — the team's working assumption, not something measured. — assumed · tentative \`c7\`
-  - Is there a pattern inside the two-hour block beyond “it builds after ten”? — stated · open \`c11\`
-
-### Locations \`location\`
-
-- **The queue** — stated · confirmed \`e9\`
-  - Callers start hanging up after about eight to ten minutes on hold; the export shows when they left, not why. — stated · tentative \`c9\`
 
 ### Resources \`resource\`
 
+- **The queue** — stated · confirmed \`e9\`
+  - Callers start hanging up after about eight to ten minutes on hold; the export shows when they left, not why. — stated · tentative \`c9\`
 - **Agents on the phones** — stated · confirmed \`e10\`
   - Six agents are on today's weekday morning peak block. — stated · confirmed \`c3\`
-  - Is the current six one agent too many on the peak block? — stated · conflicted \`c10\`
 
 ### Activities \`activity\`
 
@@ -72,12 +58,14 @@ exports[`the worked example renders the approved markdown structure 1`] = `
 - **Average waiting time** — stated · confirmed \`e2\`
   - The measure is average waiting time from joining the queue to answer, over the peak window, reported weekly. — stated · confirmed \`c1\`
 
-### Aims \`direction\`
+### Aims \`objective\`
 
 - **Keep peak waiting time low** — stated · confirmed \`e3\`
 
-### Thresholds \`threshold\`
+### Limits \`constraint\`
 
+- **Seat and licence cap** — stated · confirmed \`e5\`
+  - Staffing is a whole number of agents from two to eight; eight seats and licences is the cap, two is the floor the team leads will accept. — stated · confirmed \`c2\`
 - **The ten-minute promise** — stated · confirmed \`e6\`
   - No caller waits more than ten minutes — a hard rule, not a preference to trade off. — stated · confirmed \`c8\`
 
@@ -86,7 +74,7 @@ exports[`the worked example renders the approved markdown structure 1`] = `
 - Is the current six one agent too many on the peak block? \`c10\`
   - Accounts disagree and nobody has said which holds. Concerns: Agents on the block, Agents on the phones.
 - Is there a pattern inside the two-hour block beyond “it builds after ten”? \`c11\`
-  - It matters and nobody knows yet. Concerns: Weekday morning peak, Callers.
+  - It matters and is not settled yet. Concerns: Weekday morning peak, Callers.
 
 ## Checks still owed
 

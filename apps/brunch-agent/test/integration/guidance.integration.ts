@@ -1,6 +1,11 @@
-/** Exercises native skill activation, packaged resources and the Ledger tools through the built app. */
+/**
+ * Exercises the Petrinaut agent's guidance and Ledger tools through the built
+ * app's Petrinaut route: each of its three skills activates with its
+ * instructions and resource names, and one shared and one Petrinaut-only
+ * resource of each skill that has resources reads back whole.
+ */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,6 +20,10 @@ import {
 import { createFlueClient } from "@flue/sdk";
 
 import { agentOwnershipHeaders } from "@hashintel/brunch-agent";
+import {
+  activateHashSkill,
+  readHashSkillResource,
+} from "@hashintel/brunch-agent/agent/hash-guidance";
 import { installFauxProvider } from "@local/pi-faux-providers/install-faux-provider";
 
 import { flueConversationId } from "../../src/shared/conversation/identity.ts";
@@ -28,6 +37,62 @@ process.env.BRUNCH_DB_KIND = "sqlite";
 process.env.BRUNCH_CHAT_MODEL = "openai/gpt-5.5-2026-04-23";
 process.env.BRUNCH_STEP_A_ACCOUNTING = "";
 delete process.env.HASH_OTLP_ENDPOINT;
+
+/** One file of the skills only the Petrinaut agent reads. */
+const ownFile = (path: string) =>
+  readFileSync(
+    new URL(`../../src/agents/petrinaut/skills/${path}`, import.meta.url),
+    "utf8",
+  );
+const skills = [
+  {
+    name: "eliciting",
+    instructions: activateHashSkill("eliciting")?.instructions,
+    resources: [],
+  },
+  {
+    name: "modelling",
+    instructions: ownFile("modelling/instructions.md"),
+    resources: [
+      "references/checks.md",
+      "references/experiment-configuration.md",
+      "references/mapping.md",
+    ],
+  },
+  {
+    name: "petrinaut",
+    instructions: ownFile("petrinaut/instructions.md"),
+    resources: [
+      "references/docs.md",
+      "references/examples.md",
+      "references/experiments.md",
+      "references/expressions.md",
+    ],
+  },
+];
+/** A shared resource, then a Petrinaut-only one, of each skill that has them. */
+const resources = [
+  {
+    skill: "modelling",
+    name: "references/mapping.md",
+    text: readHashSkillResource("modelling", "references/mapping.md"),
+  },
+  {
+    skill: "modelling",
+    name: "references/experiment-configuration.md",
+    text: ownFile("modelling/references/experiment-configuration.md"),
+  },
+  {
+    skill: "petrinaut",
+    name: "references/expressions.md",
+    text: readHashSkillResource("petrinaut", "references/expressions.md"),
+  },
+  {
+    skill: "petrinaut",
+    name: "references/experiments.md",
+    text: ownFile("petrinaut/references/experiments.md"),
+  },
+];
 
 const faux = fauxProvider({ provider: "openai" });
 installFauxProvider(faux.provider);
@@ -44,37 +109,61 @@ const toolResult = (context: TranscriptContext, id: string) => {
 let completed = false;
 faux.setResponses([
   (context) => {
-    assert(
-      getCurrentSystemPrompt(context.messages).includes("modelling"),
-      "The modelling skill must be discoverable before activation",
-    );
+    const system = getCurrentSystemPrompt(context.messages);
+    for (const { name } of skills)
+      assert(
+        system.includes(name),
+        `The ${name} skill must be discoverable before activation`,
+      );
     return fauxAssistantMessage(
-      [
-        fauxToolCall(
-          "activate_skill",
-          { name: "modelling" },
-          { id: "activate" },
+      skills.map(({ name }) =>
+        fauxToolCall("activate_skill", { name }, { id: `activate-${name}` }),
+      ),
+      { stopReason: "toolUse" },
+    );
+  },
+  (context) => {
+    const advertised = new Map<string, string>();
+    for (const { name, instructions, resources: expected } of skills) {
+      const activation = toolResult(context, `activate-${name}`);
+      assert(
+        instructions && activation.includes(instructions.trim()),
+        `Activating ${name} must give its instructions: ${activation}`,
+      );
+      const listed = [
+        ...activation.matchAll(
+          /^- (?<resource>\S+) → read_skill_resource (?<path>\/\.flue\/packaged-skills\/[^\s"<>]+)/gmu,
         ),
-      ],
-      { stopReason: "toolUse" },
-    );
-  },
-  (context) => {
-    const activation = toolResult(context, "activate");
-    const path = activation.match(
-      /\/\.flue\/packaged-skills\/[^\s"<>]+\/references\/mapping\.md/u,
-    )?.[0];
-    assert(
-      path,
-      `Activation must advertise a native resource path: ${activation}`,
-    );
+      ].map(({ groups }) => ({
+        resource: groups?.resource ?? "",
+        path: groups?.path ?? "",
+      }));
+      assert.deepEqual(
+        listed.map(({ resource }) => resource).toSorted(),
+        expected,
+        `Activating ${name} must name its resources: ${activation}`,
+      );
+      for (const { resource, path } of listed)
+        advertised.set(`${name}/${resource}`, path);
+    }
     return fauxAssistantMessage(
-      [fauxToolCall("read_skill_resource", { path }, { id: "resource" })],
+      resources.map(({ skill, name }) =>
+        fauxToolCall(
+          "read_skill_resource",
+          { path: advertised.get(`${skill}/${name}`) ?? "" },
+          { id: `read-${skill}/${name}` },
+        ),
+      ),
       { stopReason: "toolUse" },
     );
   },
   (context) => {
-    toolResult(context, "resource");
+    for (const { skill, name, text } of resources)
+      assert(
+        text &&
+          toolResult(context, `read-${skill}/${name}`).includes(text.trim()),
+        `${skill}/${name} must read back whole`,
+      );
     const commitTool = getCurrentTools(context.messages).find(
       ({ name }) => name === "ledger_commit",
     );

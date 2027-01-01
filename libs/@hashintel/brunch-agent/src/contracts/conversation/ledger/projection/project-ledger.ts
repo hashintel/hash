@@ -5,7 +5,13 @@ import {
   type EntityKind,
   type EntityStage,
 } from "../elicitation/entity-kinds";
-import { questionStatuses } from "../shared/epistemics";
+import {
+  add,
+  compileClaims,
+  type CompiledClaims,
+  type ReplacedClaim,
+  type StaleReason,
+} from "./compile-claims";
 
 import type {
   ClaimRecord,
@@ -32,19 +38,27 @@ export const openComments = (ledger: LedgerState): CommentRecord[] =>
 
 export interface ProjectedClaim {
   record: ClaimRecord;
-  /** Superseded ancestors, oldest first. */
-  history: ClaimRecord[];
+  /** What it is to the question it is shown under, such as a partial answer; empty when it needs no saying. */
+  lead: string;
+  /** The earlier claims it stands in place of, oldest first; worked out when read, so a spread of the claim works it out too. */
+  readonly history: readonly ReplacedClaim[];
+  /** Why it is stale; empty when it isn't. */
+  stale: readonly StaleReason[];
+  /** The claims shown beneath it that refine it. */
+  refinements: ProjectedClaim[];
 }
 
 export interface ProjectedEntity {
   record: EntityRecord;
+  /** The claims about it that stand, each nested under one it refines if that is here too. */
   claims: ProjectedClaim[];
   /**
-   * Reflections on how the net represents this entity: those naming it or one
-   * of its current claims or the claims they replaced, in recording order. Renderers choose whether to
-   * show them; the model's Markdown does not.
+   * Reflections on how the net represents this entity: those naming it, a claim
+   * about it that nothing replaced, standing or in question, or a claim one of
+   * those replaced, in recording order. Renderers choose whether to
+   * show them; the model's Markdown does not, so they are worked out when read.
    */
-  reflections: ReflectionRecord[];
+  readonly reflections: ReflectionRecord[];
 }
 
 export interface ProjectedKindGroup {
@@ -59,9 +73,13 @@ export interface ProjectedSection {
   kinds: ProjectedKindGroup[];
 }
 
+/** One item under Open questions. */
 export interface ProjectedQuestion {
-  claim: ClaimRecord;
-  prompt: string;
+  kind: "open" | "conflicted" | "conflict" | "stale";
+  /** Every account of a conflict; otherwise the one claim in question. */
+  claims: ProjectedClaim[];
+  /** Tentative claims proposed to reconcile a conflict. */
+  candidates: ProjectedClaim[];
   context: string;
 }
 
@@ -87,8 +105,9 @@ export interface LedgerProjection {
   /**
    * Reflections placed nowhere above: under no entity, no claim's entity and
    * no obligation they discharge. Those citing only net elements are here.
+   * Worked out when read, from every entity's reflections.
    */
-  otherReflections: ReflectionRecord[];
+  readonly otherReflections: ReflectionRecord[];
 }
 
 const stageTitles: Record<EntityStage, string> = {
@@ -107,23 +126,29 @@ const kindLabels: Record<EntityKind, string> = {
   horizon: "Time spans",
   boundary: "Boundaries",
   lever: "Levers",
-  limit: "Limits",
-  optimum: "Best settings",
   thing: "Items",
-  signal: "Signals",
-  location: "Locations",
   resource: "Resources",
+  variable: "Changing quantities",
+  signal: "Signals",
   activity: "Activities",
-  actor: "People and devices",
-  rule: "Policies",
   event: "Events",
-  flow: "Routes",
+  sequence: "Routes",
+  rule: "Policies",
+  person: "People",
+  device: "Devices",
   metric: "Measures",
-  direction: "Aims",
-  target: "Targets",
-  threshold: "Thresholds",
-  externality: "External effects",
+  objective: "Aims",
+  constraint: "Limits",
   case: "Occurrences to reproduce",
+};
+
+/** Computes a value on its first read and keeps it. */
+const once = <Value extends object>(compute: () => Value) => {
+  let value: Value | undefined;
+  return () => {
+    value ??= compute();
+    return value;
+  };
 };
 
 const addressNumber = (address: string) => Number(address.slice(1));
@@ -134,55 +159,54 @@ const addressNumber = (address: string) => Number(address.slice(1));
  * the ones about it, and renderers decide whether to show them.
  */
 export const projectLedger = (ledger: LedgerState): LedgerProjection => {
-  const supersededBy = new Map<string, string>();
-  for (const claim of ledger.claims)
-    for (const earlier of claim.supersedes ?? [])
-      supersededBy.set(earlier, claim.address);
-
-  const claimByAddress = new Map(
-    ledger.claims.map((claim) => [claim.address, claim]),
-  );
-  const currentClaims = ledger.claims.filter(
-    (claim) => !supersededBy.has(claim.address),
-  );
-
-  const historyOf = (claim: ClaimRecord): ClaimRecord[] => {
-    const ancestors: ClaimRecord[] = [];
-    const walk = (record: ClaimRecord) => {
-      for (const earlier of record.supersedes ?? []) {
-        const ancestor = claimByAddress.get(earlier);
-        if (ancestor) {
-          walk(ancestor);
-          ancestors.push(ancestor);
-        }
-      }
-    };
-    walk(claim);
-    return ancestors;
-  };
+  const compiled = compileClaims(ledger.claims);
+  const projectClaim = (record: ClaimRecord): ProjectedClaim => ({
+    record,
+    lead: "",
+    get history() {
+      return compiled.historyOf(record);
+    },
+    stale: compiled.stale.get(record.address) ?? [],
+    refinements: [],
+  });
+  const claims = compiled.current.map(projectClaim);
+  const claimsAbout = new Map<string, ProjectedClaim[]>();
+  for (const claim of claims)
+    for (const entity of new Set(claim.record.entities))
+      add(claimsAbout, entity, claim);
 
   const projectEntity = (record: EntityRecord): ProjectedEntity => {
-    const claims = currentClaims.filter((claim) =>
-      claim.entities.includes(record.address),
-    );
-    const projected = claims.map((claim) => ({
-      record: claim,
-      history: historyOf(claim),
-    }));
-    const claimAddresses = new Set(
-      projected.flatMap(({ record: claim, history }) =>
-        [claim, ...history].map(({ address }) => address),
-      ),
-    );
-    return {
-      record,
-      claims: projected,
-      reflections: ledger.reflections.filter(
+    const about = claimsAbout.get(record.address) ?? [];
+    const shown = new Map<string, ProjectedClaim>();
+    const top: ProjectedClaim[] = [];
+    for (const claim of about) {
+      const { address, refines = [] } = claim.record;
+      if (!compiled.standing.has(address)) continue;
+      const here = projectClaim(claim.record);
+      const base = refines.find((earlier) => shown.has(earlier));
+      (shown.get(base ?? "")?.refinements ?? top).push(here);
+      shown.set(address, here);
+    }
+    const reflections = once(() => {
+      const claimAddresses = new Set(
+        about.flatMap(({ record: claim, history }) => [
+          claim.address,
+          ...history.map(({ record: earlier }) => earlier.address),
+        ]),
+      );
+      return ledger.reflections.filter(
         (reflection) =>
           reflection.entities?.includes(record.address) === true ||
           reflection.claims?.some((claim) => claimAddresses.has(claim)) ===
             true,
-      ),
+      );
+    });
+    return {
+      record,
+      claims: top,
+      get reflections() {
+        return reflections();
+      },
     };
   };
 
@@ -213,13 +237,10 @@ export const projectLedger = (ledger: LedgerState): LedgerProjection => {
     }))
     .filter((section) => section.kinds.length > 0);
 
-  const questions = currentClaims
-    .filter((claim) => questionStatuses.has(claim.status))
-    .map((claim) => projectQuestion(claim, ledger));
-
-  const nameOf = (address: string) =>
-    ledger.entities.find((entity) => entity.address === address)?.name ??
-    address;
+  const names = new Map(
+    ledger.entities.map(({ address, name }) => [address, name]),
+  );
+  const nameOf = (address: string) => names.get(address) ?? address;
   const owed = owedObligations(ledger).map((record) => ({
     record,
     concerns: (record.entities ?? []).map(nameOf),
@@ -239,53 +260,87 @@ export const projectLedger = (ledger: LedgerState): LedgerProjection => {
         ];
   });
 
-  const placed = new Set(
-    [
-      ...sections.flatMap((section) =>
-        section.kinds.flatMap((group) => group.entities),
-      ),
-      ...excluded,
-    ]
-      .flatMap((entity) => entity.reflections)
-      .concat(met.flatMap((obligation) => obligation.dischargedBy))
-      .map((reflection) => reflection.address),
-  );
+  const otherReflections = once(() => {
+    const placed = new Set(
+      [
+        ...sections.flatMap((section) =>
+          section.kinds.flatMap((group) => group.entities),
+        ),
+        ...excluded,
+      ]
+        .flatMap((entity) => entity.reflections)
+        .concat(met.flatMap((obligation) => obligation.dischargedBy))
+        .map((reflection) => reflection.address),
+    );
+    return ledger.reflections.filter(
+      (reflection) => !placed.has(reflection.address),
+    );
+  });
 
   return {
     title: ledger.title,
     sections,
     excluded,
-    questions,
+    questions: projectQuestions(claims, compiled, nameOf),
     owed,
     met,
     openComments: openComments(ledger),
-    otherReflections: ledger.reflections.filter(
-      (reflection) => !placed.has(reflection.address),
-    ),
+    get otherReflections() {
+      return otherReflections();
+    },
   };
 };
 
-const projectQuestion = (
-  claim: ClaimRecord,
-  ledger: LedgerState,
-): ProjectedQuestion => {
-  const names = claim.entities
-    .map(
-      (address) =>
-        ledger.entities.find((entity) => entity.address === address)?.name ??
-        address,
-    )
-    .join(", ");
-  const concerns = names === "" ? "" : ` Concerns: ${names}.`;
-  if (claim.status === "conflicted")
-    return {
-      claim,
-      prompt: claim.text,
-      context: `Accounts disagree and nobody has said which holds.${concerns}`,
-    };
-  return {
-    claim,
-    prompt: claim.text,
-    context: `It matters and nobody knows yet.${concerns}`,
-  };
+const questionContexts: Record<ProjectedQuestion["kind"], string> = {
+  open: "It matters and is not settled yet.",
+  conflicted: "Accounts disagree and nobody has said which holds.",
+  conflict: "Accounts disagree and nobody has said which holds.",
+  stale: "It rests on a claim that does not stand.",
+};
+
+/** Each claim that nothing replaced and that does not stand, once: an item of its own, or part of one. */
+const projectQuestions = (
+  claims: readonly ProjectedClaim[],
+  { conflicts, stale, ...compiled }: CompiledClaims,
+  nameOf: (address: string) => string,
+): ProjectedQuestion[] => {
+  const items = compiled.questions.map((record) => ({
+    record,
+    claims: [] as ProjectedClaim[],
+    candidates: [] as ProjectedClaim[],
+    concerns: new Set<string>(),
+  }));
+  const itemOf = new Map(items.map((item) => [item.record.address, item]));
+  const byAddress = new Map(
+    claims.map((claim) => [claim.record.address, claim]),
+  );
+  for (const claim of claims) {
+    const { address, entities } = claim.record;
+    const answered = compiled.answers.get(address);
+    const item = itemOf.get(compiled.shownWith(address));
+    // Only a claim that stands has none.
+    if (item === undefined) continue;
+    if (answered !== undefined) {
+      const base = byAddress.get(answered);
+      if (base?.record.status === "open") claim.lead = "Partial answer: ";
+      base?.refinements.push(claim);
+    } else if (compiled.candidates.has(address)) {
+      claim.lead = "Proposed reconciliation: ";
+      item.candidates.push(claim);
+    } else item.claims.push(claim);
+    itemOf.set(address, item);
+    for (const entity of entities) item.concerns.add(nameOf(entity));
+  }
+  return items.map(({ record: { address, status }, concerns, ...item }) => {
+    const kind = conflicts.has(address)
+      ? "conflict"
+      : stale.has(address)
+        ? "stale"
+        : status === "open"
+          ? "open"
+          : "conflicted";
+    const names = [...concerns].join(", ");
+    const context = `${questionContexts[kind]}${names && ` Concerns: ${names}.`}`;
+    return { ...item, kind, context };
+  });
 };

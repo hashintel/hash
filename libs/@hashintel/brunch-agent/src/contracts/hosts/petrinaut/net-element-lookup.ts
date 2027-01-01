@@ -6,6 +6,7 @@ import {
 
 import { storedIdForms } from "./net-element-ids";
 import { netElementKinds, type NetElementKind } from "./petrinaut-tool-effects";
+import { addressNamesElement } from "./recorded-net-changes";
 
 import type { NetElementAddress } from "../../conversation/ledger/construction/reflections";
 import type { NetStructure } from "./net-readers";
@@ -98,10 +99,28 @@ const indexNetElements = (net: NetStructure): NetElementLookup => {
       }
     }
   }
+  /** By a type element's stored ID: the types holding one. */
+  const holders = Map.groupBy(
+    [net, ...(net.components ?? [])].flatMap(({ types }) =>
+      types.flatMap((type) =>
+        type.elements.map(({ id }) => ({ id, typeId: type.id })),
+      ),
+    ),
+    ({ id }) => id,
+  );
   return (address) => {
-    const found = [...storedIdForms(address.id)].flatMap(
-      (form) => index.get(form) ?? [],
-    );
+    const found = [...storedIdForms(address.id)]
+      .flatMap((form) => index.get(form) ?? [])
+      .filter(
+        (element) =>
+          address.typeId === undefined ||
+          holders.get(element.id)?.some(({ typeId }) =>
+            addressNamesElement(address, {
+              ...element,
+              parent: { kind: "type", id: typeId },
+            }),
+          ),
+      );
     // Forms that name different stored IDs each add their elements; order them
     // as the index does.
     return found.length < 2
@@ -118,14 +137,11 @@ const lookups = new WeakMap<NetStructure, NetElementLookup>();
 
 /**
  * The lookup over one net's elements, a document's net or the structure a
- * read shows, indexed once per net object. An address
- * carries only an ID, which may be one the model invented, and it names every
- * element whose stored ID is one of that ID's `storedIdForms`, the same rule
- * `namesId` applies. Petrinaut refuses an action that gives an ID the
- * document holds to another object, but keeps an ID two objects already
- * share, and it checks no ID when it loads a stored document, a file or a
- * share link: a place and a transition, or two places, can hold one ID. The
- * address names each of them, and no kind is preferred.
+ * read shows, indexed once per net object. An address names elements by the
+ * rule of `addressNamesElement`, and its IDs may be ones the model invented.
+ * Two objects can hold one ID: Petrinaut accepts one ID for elements of two
+ * types, and keeps an ID that objects in a document or file it loads share.
+ * An address without a `typeId` names each of them, and no kind is preferred.
  * Elements of one kind holding one ID are found once, as the editor selects
  * them by kind and ID.
  *
@@ -142,13 +158,3 @@ export const netElementLookupOf = (net: NetStructure): NetElementLookup => {
   lookups.set(net, lookup);
   return lookup;
 };
-
-/** Whether an address names the element: the lookup finds it for the address. */
-export const addressNamesElement = (
-  lookup: NetElementLookup,
-  address: NetElementAddress,
-  element: NetElement,
-): boolean =>
-  lookup(address).some(
-    ({ kind, id }) => kind === element.kind && id === element.id,
-  );

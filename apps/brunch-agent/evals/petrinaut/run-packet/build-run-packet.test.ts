@@ -2,7 +2,6 @@ import { expect, test } from "vitest";
 
 import { petrinautContextualUserMessageBody } from "@hashintel/brunch-agent";
 
-import { commitCheckSignalType } from "../../../src/agents/petrinaut/commit-check.ts";
 import { buildRunPacket, type StreamEvent } from "./build-run-packet.ts";
 import { renderRunPacket } from "./render-run-packet.ts";
 
@@ -272,7 +271,7 @@ test("counts the address kinds the model wrote into Ledger commits, per exchange
   expect(buildRunPacket(input).summary.ledgerDroppedAddressKinds).toBe(0);
 });
 
-test("counts the exchanges the commit check spoke in, and the steps that followed it", () => {
+test("counts the exchanges a recorded commit-check signal spoke in, and the steps that followed it", () => {
   const signal = (signalType: string) =>
     event("signal", 10_000, { signalType, tagName: signalType });
   const packet = buildRunPacket({
@@ -280,7 +279,7 @@ test("counts the exchanges the commit check spoke in, and the steps that followe
     events: input.events.flatMap((streamEvent) =>
       streamEvent.type === "assistant_message_started" &&
       streamEvent.payload.turnId === "turn-2"
-        ? [signal(commitCheckSignalType), signal("instructions"), streamEvent]
+        ? [signal("brunch.commit-check"), signal("instructions"), streamEvent]
         : [streamEvent],
     ),
   });

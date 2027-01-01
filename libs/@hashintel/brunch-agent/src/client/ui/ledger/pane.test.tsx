@@ -144,13 +144,13 @@ test("renders accepted commits as a document whose records carry their addresses
   expect(document.querySelector('[data-ledger-address="e1"]')).not.toBeNull();
 });
 
-test("shows a threshold's stated timing beside the timing nobody has given yet", () => {
+test("shows a constraint's stated timing under it, and the timing nobody has given under Open questions", () => {
   const entries = [
     [
       "entity/create",
       {
         name: "30 °C inlet limit",
-        kind: "threshold",
+        kind: "constraint",
         origin: "stated",
         status: "confirmed",
       },
@@ -184,11 +184,11 @@ test("shows a threshold's stated timing beside the timing nobody has given yet",
   );
   const sectionUnder = (name: string) =>
     screen.getByRole("heading", { name }).closest("section")?.textContent ?? "";
-  const thresholds = sectionUnder("Thresholds");
-  expect(thresholds).toContain(
+  const limits = sectionUnder("Limits");
+  expect(limits).toContain(
     "Rack inlet stays at or below 30 °C throughout the incident.",
   );
-  expect(thresholds).toContain("When the 30 °C limit must hold: unasked");
+  expect(limits).not.toContain("When the 30 °C limit must hold: unasked");
   const questions = sectionUnder("Open questions");
   expect(questions).toContain("When the 30 °C limit must hold: unasked");
   expect(questions).toContain("Concerns: 30 °C inlet limit.");
@@ -468,6 +468,53 @@ test("marks reflections on elements the open version lacks, and leaves the recor
   expect(document.textContent.match(/not in this version/g)).toHaveLength(1);
   // Entities and claims read as before; only the mark is added.
   expect(document.textContent.replace(" not in this version", "")).toBe(before);
+});
+
+test("marks a reflection on a type's attribute once that type lost it, though another type holds its ID", async () => {
+  const type = (id: string, attributes: string[]) => ({
+    id: toPetrinautId(id),
+    name: id,
+    iconSlug: "circle",
+    displayColor: "#000",
+    elements: attributes.map((attribute) => ({
+      id: toPetrinautId(attribute),
+      name: attribute,
+      type: "real" as const,
+    })),
+  });
+  const onSizeOf = (typeId: string) => [
+    "reflection/create",
+    { text: `Sized ${typeId}.`, netElements: [{ id: "size", typeId }] },
+  ];
+  render(
+    <LedgerPane
+      history={foldLedgerHistory([
+        ...reflected,
+        assistant(
+          commit(
+            "ledger-2",
+            {},
+            [onSizeOf("order"), onSizeOf("package")],
+            ["r2", "r3"],
+          ),
+        ),
+      ])}
+      canvas={beside({
+        net: {
+          ...earlierVersion,
+          types: [type("order", []), type("package", ["size"])],
+        },
+      })}
+      versionLoaded
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: reflectionsSwitchName }),
+  );
+  const row = async (text: string) =>
+    (await screen.findByText(text)).closest("li")?.textContent;
+  expect(await row("Sized order.")).toContain("not in this version");
+  expect(await row("Sized package.")).not.toContain("not in this version");
 });
 
 test("renders a history recorded with kinded addresses with all of its records", async () => {
@@ -786,12 +833,83 @@ test.each([false, true])(
     );
     expect(
       document.querySelectorAll('[data-ledger-address="c1"]'),
-    ).toHaveLength(2);
+    ).toHaveLength(mergeBranches ? 1 : 2);
     expect(document.querySelectorAll("[data-pending-comment]")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(screen.getAllByRole("textbox", { name: "Comment" })).toHaveLength(1);
   },
 );
+
+test("shows a conflict's accounts, what is proposed for them, stale claims and every claim's history", () => {
+  const claim = (text: string, fields: object = {}) => [
+    "claim/create",
+    {
+      text,
+      entities: ["e1"],
+      origin: "stated",
+      status: "confirmed",
+      ...fields,
+    },
+  ];
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  render(
+    <LedgerPane
+      canvas={beside()}
+      history={foldLedgerHistory([
+        assistant(
+          commit(
+            "ledger-1",
+            {},
+            [
+              [
+                "entity/create",
+                { name: "Calls", kind: "thing", origin: "stated" },
+              ],
+              claim("45 an hour"),
+              claim("52 an hour", { contradicts: ["$1"] }),
+              claim("Transfers explain it", { reconciles: ["$1", "$2"] }),
+              claim("Fridays add 5", { refines: ["$1"] }),
+              claim("Transfers are off", { contradicts: ["$3"] }),
+              claim("Transfers are off since May", { supersedes: ["$5"] }),
+              claim("38 an hour", { contradicts: ["$6"] }),
+              claim("Holidays differ", {
+                status: "tentative",
+                reconciles: ["$6", "$7"],
+              }),
+            ],
+            ["e1", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8"],
+          ),
+        ),
+      ])}
+    />,
+  );
+  const document = screen.getByTestId("ledger-document");
+  const itemOf = (address: string) =>
+    [...document.querySelectorAll(`[data-ledger-address="${address}"]`)].map(
+      (mark) => mark.closest("li"),
+    );
+  // Settled claims are under the entity, with the accounts they reconcile unstruck.
+  const [settled] = itemOf("c3");
+  expect(settled?.textContent).toContain("45 an hour — reconciled");
+  expect(settled?.querySelector("s")).toBeNull();
+  const questions = screen
+    .getByRole("heading", { name: "Open questions" })
+    .closest("section");
+  // Each account is a record of its own, and keeps what it superseded.
+  const [account] = itemOf("c6");
+  expect(questions?.contains(account ?? null)).toBe(true);
+  expect(account?.querySelector("s")?.textContent).toBe("Transfers are off");
+  expect(itemOf("c7")).toHaveLength(1);
+  expect(itemOf("c8")[0]?.textContent).toContain(
+    "Proposed reconciliation: Holidays differ",
+  );
+  expect(itemOf("c4")[0]?.textContent).toContain(
+    "It refines “45 an hour”, which was reconciled.",
+  );
+  // React reports a repeated key as an error.
+  expect(errors).not.toHaveBeenCalled();
+  errors.mockRestore();
+});
 
 test("offers no comment on a selection outside the records", () => {
   render(

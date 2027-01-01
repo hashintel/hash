@@ -1,7 +1,7 @@
 import type { LedgerComment } from "../comments";
 import type { Obligation } from "../construction/obligations";
 import type { Reflection } from "../construction/reflections";
-import type { Claim } from "../elicitation/claims";
+import type { Claim, ClaimEdge } from "../elicitation/claims";
 import type { Entity } from "../elicitation/entities";
 
 /** A conversation turn anchor: the preceding user message's ID and excerpt. */
@@ -20,11 +20,9 @@ interface RecordAnchor {
 export type EntityRecord = Omit<Entity, "resolves"> & RecordAnchor;
 
 /** References resolve from `$n`/ID references to the addresses they name. */
-export type ClaimRecord = Omit<Claim, "entities" | "supersedes" | "resolves"> &
-  RecordAnchor & {
-    entities: string[];
-    supersedes?: string[];
-  };
+export type ClaimRecord = Omit<Claim, "entities" | "resolves" | ClaimEdge> &
+  RecordAnchor &
+  Partial<Record<ClaimEdge, string[]>> & { entities: string[] };
 
 export type ReflectionRecord = Omit<
   Reflection,

@@ -1097,7 +1097,7 @@ const ledgerRetryPreservesHighlights = async () => {
   }
 };
 
-/** A threshold's stated timing and its still-unknown timing both reach the Ledger tab. */
+/** A constraint's stated timing and its still-unknown timing both reach the Ledger tab. */
 const ledgerTabShowsRestrictionTiming = async () => {
   const page = await fixture.openAssistant();
   const stated = "Rack inlet stays at or below 30 °C throughout the incident.";
@@ -1108,7 +1108,7 @@ const ledgerTabShowsRestrictionTiming = async () => {
       "ledger_commit",
       {
         entries: [
-          ["entity/create", { name: "30 °C inlet limit", kind: "threshold" }],
+          ["entity/create", { name: "30 °C inlet limit", kind: "constraint" }],
           ["claim/create", { text: stated, entities: ["$0"] }],
           [
             "claim/create",
@@ -1135,12 +1135,15 @@ const ledgerTabShowsRestrictionTiming = async () => {
   const ledger = page.getByTestId("ledger-document");
   await ledger.getByText(stated).waitFor({ timeout: 10_000 });
   await ledger
-    .getByRole("heading", { name: "Open questions" })
+    .locator("section", {
+      has: page.getByRole("heading", { name: "Open questions" }),
+    })
+    .getByText(unknown)
     .waitFor({ timeout: 10_000 });
   assert.equal(
     await ledger.getByText(unknown).count(),
-    2,
-    "the unknown timing shows under the threshold and under Open questions",
+    1,
+    "the unknown timing shows under Open questions alone",
   );
 };
 

@@ -1,5 +1,6 @@
-import { code, h1, h2, h3, strikethrough, ul } from "md-pen";
+import { code, h1, h2, h3, ul } from "md-pen";
 
+import type { StaleReason } from "./compile-claims";
 import type {
   LedgerProjection,
   ProjectedClaim,
@@ -8,44 +9,86 @@ import type {
   ProjectedQuestion,
 } from "./project-ledger";
 
-type ListItems = (string | ListItems)[];
+const codes = (addresses: readonly string[]) =>
+  addresses.map((address) => code(address)).join(", ");
 
 const tag = (address: string) => ` ${code(address)}`;
 
-const claimLine = ({ record, history }: ProjectedClaim) => {
-  const line = `${record.text} \u2014 ${record.origin} \u00b7 ${record.status}${tag(record.address)}`;
-  if (history.length === 0) return [line];
-  return [
-    line,
-    history.map(
-      (ancestor) =>
-        `${strikethrough(ancestor.text)} \u2014 superseded${tag(ancestor.address)}`,
-    ),
-  ];
+const staleReason = ({ rests, on, problem, see }: StaleReason) => {
+  const now = codes([...see]);
+  return `It ${rests} ${code(on.address)}, which ${problem}${now && `: see ${now}`}.`;
 };
 
-const entityItems = (entity: ProjectedEntity, withKind = false): ListItems => {
+/** A claim without its history, which Markdown doesn't show and which costs to read. */
+type ShownClaim = Omit<ProjectedClaim, "history">;
+
+const claimLine = ({ record, lead, stale }: ShownClaim) => {
+  const mark = stale.length > 0 ? " \u00b7 stale" : "";
+  return `${lead}${record.text} \u2014 ${record.origin} \u00b7 ${record.status}${mark}${tag(record.address)}`;
+};
+
+/** One list item as `ul` writes it, `depth` levels down. */
+const item = (text: string, depth = 0) => {
+  const indent = "  ".repeat(depth);
+  return `${indent}${ul([text]).replaceAll("\n", `\n${indent}`)}`;
+};
+
+/** The claims with what is beneath each. Refinements can nest thousands deep, so this and `item` stand in for a nested `ul`, which recurses. */
+const claimItems = (claims: readonly ShownClaim[], depth: number) => {
+  const items: string[] = [];
+  const waiting = claims.map((claim) => ({ claim, depth })).toReversed();
+  for (let next = waiting.pop(); next; next = waiting.pop()) {
+    const { claim, depth: level } = next;
+    items.push(item(claimLine(claim), level));
+    for (const reason of claim.stale)
+      items.push(item(staleReason(reason), level + 1));
+    for (const refinement of claim.refinements.toReversed())
+      waiting.push({ claim: refinement, depth: level + 1 });
+  }
+  return items;
+};
+
+const entityItems = (entity: ProjectedEntity, withKind = false): string[] => {
   const { record, claims } = entity;
   const kindNote = withKind ? `${record.kind} \u00b7 ` : "";
-  const heading = `**${record.name}** \u2014 ${kindNote}${record.origin} \u00b7 ${record.status}${tag(record.address)}`;
-  if (claims.length === 0) return [heading];
-  return [heading, claims.flatMap((claim) => claimLine(claim))];
+  const externalNote = record.external ? "external \u00b7 " : "";
+  const heading = `**${record.name}** \u2014 ${kindNote}${externalNote}${record.origin} \u00b7 ${record.status}${tag(record.address)}`;
+  return [item(heading), ...claimItems(claims, 1)];
 };
 
 const questionItems = ({
-  claim,
-  prompt,
+  kind,
+  claims,
+  candidates,
   context,
-}: ProjectedQuestion): ListItems => [
-  `${prompt}${tag(claim.address)}`,
-  [context],
-];
+}: ProjectedQuestion): string[] => {
+  const proposals = candidates.map(
+    ({ record, stale, refinements }): ShownClaim => ({
+      record,
+      lead: `Proposed to reconcile ${codes(record.reconciles ?? [])}: `,
+      stale,
+      refinements,
+    }),
+  );
+  if (kind === "conflict")
+    return [item(context), ...claimItems([...claims, ...proposals], 1)];
+  return claims.flatMap((claim) => [
+    item(
+      kind === "stale"
+        ? claimLine(claim)
+        : `${claim.record.text}${tag(claim.record.address)}`,
+    ),
+    item(context, 1),
+    ...claim.stale.map((reason) => item(staleReason(reason), 1)),
+    ...claimItems(claim.refinements, 1),
+  ]);
+};
 
 const obligationLine = ({ record, concerns }: ProjectedObligation) => {
   const about = concerns.length > 0 ? ` \u2014 ${concerns.join(", ")}` : "";
   const tests =
     (record.claims?.length ?? 0) > 0
-      ? ` \u00b7 tests ${(record.claims ?? []).map((claim) => code(claim)).join(", ")}`
+      ? ` \u00b7 tests ${codes(record.claims ?? [])}`
       : "";
   return `${record.text}${about}${tests}${tag(record.address)}`;
 };
@@ -61,13 +104,17 @@ export const renderLedgerMarkdown = (projection: LedgerProjection): string => {
     blocks.push(h2(section.title));
     for (const group of section.kinds) {
       blocks.push(h3(`${group.label} ${code(group.kind)}`));
-      blocks.push(ul(group.entities.flatMap((entity) => entityItems(entity))));
+      blocks.push(
+        group.entities.flatMap((entity) => entityItems(entity)).join("\n"),
+      );
     }
   }
   if (projection.questions.length > 0) {
     blocks.push(h2("Open questions"));
     blocks.push(
-      ul(projection.questions.flatMap((question) => questionItems(question))),
+      projection.questions
+        .flatMap((question) => questionItems(question))
+        .join("\n"),
     );
   }
   if (projection.owed.length > 0) {
@@ -95,7 +142,7 @@ export const renderLedgerMarkdown = (projection: LedgerProjection): string => {
       ul(
         projection.openComments.map(
           ({ id, text, records }) =>
-            `${text} \u2014 on ${records.map((address) => code(address)).join(", ")}${tag(id)}`,
+            `${text} \u2014 on ${codes(records)}${tag(id)}`,
         ),
       ),
     );
@@ -103,7 +150,9 @@ export const renderLedgerMarkdown = (projection: LedgerProjection): string => {
   if (projection.excluded.length > 0) {
     blocks.push(h2("Excluded from the model"));
     blocks.push(
-      ul(projection.excluded.flatMap((entity) => entityItems(entity, true))),
+      projection.excluded
+        .flatMap((entity) => entityItems(entity, true))
+        .join("\n"),
     );
   }
   return blocks.join("\n\n");

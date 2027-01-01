@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const agents = "apps/brunch-agent/src/agents";
 const library = "libs/@hashintel/brunch-agent";
+const hashGuidance = `${library}/src/server/guidance/hash`;
 const filesWithin = async (directory: string): Promise<string[]> => {
   const entries = await readdir(directory, { withFileTypes: true });
   return (
@@ -28,20 +29,23 @@ export interface GuidanceSources {
   readonly directories: readonly string[];
 }
 
+/** Whole folders, so a new module is covered without being named here. */
 const sharedGuidance = {
   files: [
-    `${library}/src/contracts/conversation/ledger.ts`,
-    // Both agents' basis query selects its element and shows its trace through
-    // the library's basis rules.
-    `${library}/src/contracts/hosts/petrinaut/basis.ts`,
-    "apps/brunch-agent/src/shared/petrinaut-tools.ts",
+    "apps/brunch-agent/src/app.ts",
+    // Which agent each route serves.
+    `${agents}/index.ts`,
     "yarn.lock",
   ],
   directories: [
-    "apps/brunch-agent/src/agents/shared",
-    // The Ledger lives in the library so the website can render it.
-    `${library}/src/contracts/conversation/ledger`,
-    `${library}/src/contracts/hosts/petrinaut/basis`,
+    `${agents}/shared`,
+    "apps/brunch-agent/src/shared",
+    "apps/brunch-agent/src/server",
+    `${library}/src/client`,
+    `${library}/src/contracts`,
+    // Petrinaut's own tool descriptions and schemas. `yarn.lock` holds no
+    // fingerprint of a workspace package's source.
+    "libs/@hashintel/petrinaut-core/src",
   ],
 };
 
@@ -50,6 +54,12 @@ export const petrinautAgentGuidance: GuidanceSources = {
   files: [
     `${agents}/petrinaut/agent.ts`,
     `${agents}/petrinaut/guidance.ts`,
+    // What it shares with the HASH agent, and the module that reads it.
+    `${hashGuidance}.ts`,
+    `${hashGuidance}/skills/eliciting/SKILL.md`,
+    `${hashGuidance}/skills/modelling/references/checks.md`,
+    `${hashGuidance}/skills/modelling/references/mapping.md`,
+    `${hashGuidance}/skills/petrinaut/references/expressions.md`,
     ...sharedGuidance.files,
   ],
   directories: [
@@ -65,12 +75,12 @@ export const hashAgentGuidance: GuidanceSources = {
     `${agents}/hash/agent.ts`,
     `${agents}/hash/guidance.ts`,
     // The library reads and trims the prompt it packages beside it.
-    `${library}/src/server/guidance/hash.ts`,
+    `${hashGuidance}.ts`,
     ...sharedGuidance.files,
   ],
   directories: [
     // Its prompt and skills live in the library, which other HASH hosts read too.
-    `${library}/src/server/guidance/hash`,
+    hashGuidance,
     `${agents}/hash/tools`,
     `${agents}/hash/petrinaut`,
     ...sharedGuidance.directories,

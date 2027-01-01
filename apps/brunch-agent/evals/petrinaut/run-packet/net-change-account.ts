@@ -1,6 +1,7 @@
 import * as v from "valibot";
 
 import {
+  addressNamesElement,
   brunchTools,
   foldCommits,
   ledgerAppendOutputSchema,
@@ -8,10 +9,12 @@ import {
   netChangeCoverage,
   netElementKey,
   recordedNetChanges,
-  signalUnexplainedChanges,
+  reflectionNamesChangeWith,
   turnIdsOf,
+  unexplainedChangesSchema,
   type LedgerHistoryMessage,
   type RecordedNetChange,
+  type UnexplainedChanges,
 } from "@hashintel/brunch-agent";
 
 /** A history message as a run's snapshot stores it, with the submission it belongs to. */
@@ -27,8 +30,9 @@ export interface RunHistory {
  * What one exchange's net changes came to, element by element: each element
  * counts once however often the exchange changed it. Named elements are
  * named by a reflection of the same exchange; the rest fall to the later
- * counts, which can overlap (an element listed in a receipt and named later
- * counts in both), except `neither`, which counts what nothing accounts for.
+ * counts, which can overlap: an element listed in a receipt and named later
+ * counts in both, and one changed again after its listing can also count in
+ * `neither`.
  */
 export interface NetChangeAccount {
   /** Distinct net elements changed; a change whose elements history can't establish counts once by its call. */
@@ -43,13 +47,13 @@ export interface NetChangeAccount {
   readonly namedThroughParent: number;
   /** Not named in the exchange, named by a reflection of a later one. */
   readonly namedLater: number;
-  /** Not named in the exchange, listed as unexplained in a commit receipt that followed the change: an arc or type element only when the receipt gave its ID. */
+  /** Not named in the exchange, listed as unexplained in a commit receipt that followed the change: an arc or type element only when the receipt gave its ID or its call. */
   readonly listedInReceipt: number;
-  /** Not named in the exchange, listed by an end-of-turn signal: an arc or type element only when the signal gave its ID. */
+  /** Not named in the exchange, listed by an end-of-turn signal: an arc or type element only when the signal gave its ID or its call. */
   readonly listedAtTurnEnd: number;
   /** How many end-of-turn signals fired in the exchange; each needs a newly unexplained element. */
   readonly turnEndSignals: number;
-  /** Neither named by any reflection nor listed: should be zero. */
+  /** With a change that no reflection names and no later receipt or signal of the exchange lists, such as one made after its last commit. */
   readonly neither: number;
 }
 
@@ -77,6 +81,34 @@ const commitPartSchema = v.object({
 });
 
 const toolCallPartSchema = v.object({ toolCallId: v.string() });
+
+/** The tag of the end-of-turn signal recorded runs hold; the agents send none. */
+const unexplainedChangesSignalTag = "brunch.unexplained-changes";
+
+const textPartSchema = v.object({ type: v.literal("text"), text: v.string() });
+
+const signalBodySchema = v.pipe(
+  v.string(),
+  v.parseJson(),
+  v.object({ unexplainedChanges: unexplainedChangesSchema }),
+);
+
+/** The list a recorded end-of-turn signal gave; absent for any other message. */
+const signalUnexplainedChanges = (
+  message: LedgerHistoryMessage,
+): UnexplainedChanges | undefined => {
+  if (
+    message.role !== "system" ||
+    message.signal?.tagName !== unexplainedChangesSignalTag
+  )
+    return undefined;
+  for (const part of message.parts) {
+    if (!v.is(textPartSchema, part)) continue;
+    const body = v.safeParse(signalBodySchema, part.text);
+    if (body.success) return body.output.unexplainedChanges;
+  }
+  return undefined;
+};
 
 /** A list of unexplained changes, where it sits in history, and whether it is a receipt or the end-of-turn signal. */
 interface PlacedList {
@@ -146,6 +178,7 @@ export const netChangeAccountsOf = (
 
   const { reflections } = foldCommits(history).state;
   const changes = recordedNetChanges(history);
+  const namesChange = reflectionNamesChangeWith({ turns });
   const submissionOf = (turnId: string | undefined) =>
     turnId === undefined ? undefined : submissionOfTurn.get(turnId);
 
@@ -164,22 +197,19 @@ export const netChangeAccountsOf = (
         turns,
       }).named,
     );
-    // The same rule with no parent to name the element through.
-    const originalOf = new Map<RecordedNetChange, RecordedNetChange>(
-      inExchange.map((change) => [
-        change.element === undefined
-          ? change
-          : { ...change, parent: undefined },
-        change,
-      ]),
-    );
-    const namedOwn = new Set(
-      netChangeCoverage({
-        changes: [...originalOf.keys()],
-        reflections: ownReflections,
-        turns,
-      }).named.map((change) => originalOf.get(change)),
-    );
+    const isNamedOwn = (change: RecordedNetChange) => {
+      const { element, parent } = change;
+      return (
+        element !== undefined &&
+        ownReflections.some(
+          (reflection) =>
+            namesChange(reflection, change) &&
+            (reflection.netElements ?? []).some((address) =>
+              addressNamesElement(address, { ...element, parent }),
+            ),
+        )
+      );
+    };
     const namedAny = new Set(
       netChangeCoverage({ changes: inExchange, reflections, turns }).named,
     );
@@ -213,8 +243,7 @@ export const netChangeAccountsOf = (
       if (elementChanges.some((change) => change.element === undefined))
         counts.unestablished += 1;
       if (elementChanges.every((change) => namedHere.has(change))) {
-        if (elementChanges.every((change) => namedOwn.has(change)))
-          counts.namedByOwnId += 1;
+        if (elementChanges.every(isNamedOwn)) counts.namedByOwnId += 1;
         else counts.namedThroughParent += 1;
         continue;
       }

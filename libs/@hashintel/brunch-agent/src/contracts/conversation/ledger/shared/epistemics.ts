@@ -1,12 +1,12 @@
 import * as v from "valibot";
 
 const defaultEvidencedDescription =
-  "It is in material the USER shared, such as a log or a document. A run, an optimization or anything else a tool produced is not evidence for the account: record what it showed in a reflection.";
+  "It is in material the USER shared, such as a log or a document, or in the structure of a net that already existed when the agent first read it, tentative until the USER confirms it. A run, an optimization or anything else a tool produced is not evidence for the account: record what it showed in a reflection.";
 
 /**
- * The origin enum. By default `evidenced` covers only material the USER
- * shared; an agent that also reads records on the USER's behalf passes a
- * description that names them.
+ * The origin enum. By default `evidenced` covers material the USER shared and
+ * the net the agent found; an agent that also reads records on the USER's
+ * behalf passes a description that names them.
  */
 export const originSchemaWith = ({
   evidencedDescription = defaultEvidencedDescription,
@@ -33,11 +33,14 @@ export const originSchemaWith = ({
 
 export const originSchema = originSchemaWith();
 
+/** The statuses a new entry may have. */
 export const statusSchema = v.pipe(
   v.union([
     v.pipe(
       v.literal("open"),
-      v.description("It matters and nobody knows yet."),
+      v.description(
+        "It matters and is not settled: unknown, declined or put off.",
+      ),
     ),
     v.pipe(
       v.literal("tentative"),
@@ -52,10 +55,6 @@ export const statusSchema = v.pipe(
       ),
     ),
     v.pipe(
-      v.literal("conflicted"),
-      v.description("Accounts disagree and the USER has not said which holds."),
-    ),
-    v.pipe(
       v.literal("out-of-scope"),
       v.description("The USER agreed it stays outside the model."),
     ),
@@ -65,27 +64,29 @@ export const statusSchema = v.pipe(
   ),
 );
 
-export type Origin = v.InferOutput<typeof originSchema>;
-export type Status = v.InferOutput<typeof statusSchema>;
+/** The statuses a recorded entry may have: `conflicted` is no longer offered. */
+export const recordedStatusSchema = v.union([
+  statusSchema,
+  v.literal("conflicted"),
+]);
 
-/** Statuses the map lists as questions, which need no entity to be shown. */
-export const questionStatuses: ReadonlySet<Status> = new Set([
-  "open",
-  "conflicted",
-] satisfies Status[]);
+export type Origin = v.InferOutput<typeof originSchema>;
+export type Status = v.InferOutput<typeof recordedStatusSchema>;
+
+/** What describes and bounds an entry's origin and status. */
+export interface EpistemicSchemas {
+  readonly origin: typeof originSchema;
+  readonly status: v.GenericSchema<Status>;
+}
 
 /**
  * Origin and status fields with the common case left implicit: origin
  * defaults to `stated`, and only a stated entry may leave its status to
  * default to `confirmed`. Pair with {@link resolveStatus} on the object.
  */
-export const epistemicFieldsWith = ({
-  origin,
-}: {
-  origin: typeof originSchema;
-}) => ({
+export const epistemicFieldsWith = ({ origin, status }: EpistemicSchemas) => ({
   origin: v.optional(origin, "stated"),
-  status: v.optional(statusSchema),
+  status: v.optional(status),
 });
 
 /** Fills a stated entry's missing status with `confirmed`; refuses any other entry without one. */

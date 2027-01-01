@@ -1499,6 +1499,101 @@ test("a HASH outline read as the net before is compared at the outline's level",
   ).toEqual([["code", serve, "updated", "r2"]]);
 });
 
+const waitLimit = (expression: string) => ({
+  id: toPetrinautId("wait-limit"),
+  name: "WaitLimit",
+  expression,
+});
+
+test("a constraint added, given another expression and removed is each a change to it, which a reflection naming it covers", () => {
+  const id = toPetrinautId("wait-limit");
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Nobody waits behind more than ten."),
+      assistant("assistant-1", [
+        read("read", "r1", net(), "petrinaut_get_net"),
+        change(
+          "added",
+          "petrinaut_create_constraint",
+          { editor_id: "process-editor", ...waitLimit("Queue <= 10") },
+          { before: "r1", after: "r2" },
+          net({ constraints: [waitLimit("Queue <= 10")] }),
+        ),
+        change(
+          "updated",
+          "petrinaut_update_constraint",
+          {
+            editor_id: "process-editor",
+            constraintId: id,
+            update: { expression: "Queue <= 8" },
+          },
+          { before: "r2", after: "r3" },
+          net({ constraints: [waitLimit("Queue <= 8")] }),
+        ),
+        change(
+          "removed",
+          "petrinaut_remove_constraint",
+          { editor_id: "process-editor", constraintId: id },
+          { before: "r3", after: "r4" },
+          net(),
+        ),
+      ]),
+    ],
+  });
+  expect(
+    changes.map(({ toolCallId, element, name, change: kind }) => [
+      toolCallId,
+      element,
+      name,
+      kind,
+    ]),
+  ).toEqual([
+    ["added", { kind: "constraint", id }, "WaitLimit", "added"],
+    ["updated", { kind: "constraint", id }, "WaitLimit", "updated"],
+    ["removed", { kind: "constraint", id }, "WaitLimit", "removed"],
+  ]);
+  const naming: ReflectionRecord = {
+    address: "r1",
+    text: "Holds the user's limit.",
+    netElements: [{ id }],
+    turn: "user-1",
+  };
+  expect(
+    netChangeCoverage({ changes, reflections: [naming], turns: ["user-1"] })
+      .unexplained,
+  ).toEqual([]);
+});
+
+test.for(["metrics", "constraints"] as const)(
+  "%s in an outline without their expressions are not changes when the next change adds a place",
+  (collection) => {
+    const before = net({ [collection]: [waitLimit("Queue <= 10")] });
+    const outline = projectNetDefinition(before, "outline") as object;
+    expect(JSON.stringify(outline)).not.toContain("Queue <= 10");
+    const changes = recordedNetChanges({
+      messages: [
+        user("user-1", "Add a desk."),
+        assistant("assistant-1", [
+          read("read", "r1", outline, "petrinaut_get_net", {
+            editor_id: "process-editor",
+            detail: "outline",
+          }),
+          change(
+            "desk",
+            "petrinaut_create_place",
+            { editor_id: "process-editor", name: "Desk" },
+            { before: "r1", after: "r2" },
+            { ...before, places: [place("desk", "Desk")] },
+          ),
+        ]),
+      ],
+    });
+    expect(changes.map(({ element, change: kind }) => [element, kind])).toEqual(
+      [[{ kind: "place", id: "desk" }, "added"]],
+    );
+  },
+);
+
 test("what the derivation reads changes when a result settles or a turn opens, not when a reply streams text", () => {
   const added = change(
     "add",

@@ -170,8 +170,6 @@ const startServer = async (
   process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
   process.env.BRUNCH_CHAT_THINKING = "medium";
   process.env.BRUNCH_DEV_DB_PATH = ":memory:";
-  // Scripted turns here end without a commit; the commit check has its own test.
-  process.env.BRUNCH_COMMIT_CHECK = "false";
   process.env.OTEL_SDK_DISABLED = "true";
   const faux = fauxProvider({
     provider: "openai",
@@ -254,13 +252,10 @@ const send = async (text: string) => {
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 };
 
-/** The turn has settled: the host's end-of-turn check included. */
+/** The turn has settled: no response is running. */
 const waitForSettledTurn = () =>
   waitFor(
     () => {
-      expect(screen.getAllByText(/Nothing to record/u).length).toBeGreaterThan(
-        0,
-      );
       expect(
         screen.queryByRole("button", { name: "Stop AI response" }),
       ).toBeNull();
@@ -271,7 +266,6 @@ const waitForSettledTurn = () =>
 test("standing consent ends with its editor: a new editor of the same conversation asks afresh", async () => {
   const firstReply = "Removed the first scenario and the second.";
   const secondReply = "Removed the third scenario.";
-  const nothingToRecord = "Nothing to record about the removals.";
   const { server } = await startServer([
     // A change starts only from a view of the net in the model's context.
     fauxAssistantMessage(
@@ -299,8 +293,6 @@ test("standing consent ends with its editor: a new editor of the same conversati
       { stopReason: "toolUse" },
     ),
     fauxAssistantMessage([fauxText(firstReply)]),
-    // The host's end-of-turn check on the unexplained removals.
-    fauxAssistantMessage([fauxText(nothingToRecord)]),
     fauxAssistantMessage(
       [fauxToolCall("readNetOutline", {}, { id: "second-outline-call" })],
       { stopReason: "toolUse" },
@@ -316,7 +308,6 @@ test("standing consent ends with its editor: a new editor of the same conversati
       { stopReason: "toolUse" },
     ),
     fauxAssistantMessage([fauxText(secondReply)]),
-    fauxAssistantMessage([fauxText(nothingToRecord)]),
   ]);
   let unmount = () => {};
   try {

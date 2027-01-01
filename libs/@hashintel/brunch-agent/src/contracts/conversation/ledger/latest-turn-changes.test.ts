@@ -113,6 +113,29 @@ test("the latest turn's accepted changes accumulate across its commits, and a la
   ).toEqual({});
 });
 
+test("marking an entity external or clearing it updates it, and a patch that repeats a value does not", () => {
+  const second = [...firstTurn, user("user-2", "The utility runs it.")];
+  const patch = (fields: object) =>
+    call("patch", [["entity/update/e1", fields]], ["e1"]);
+  expect(changes(...second, patch({ external: true }))).toEqual({
+    e1: "updated",
+  });
+  expect(changes(...second, patch({ external: false }))).toEqual({});
+  expect(
+    changes(
+      user("user-1", "The utility runs the reservoir."),
+      call(
+        "commit-1",
+        [["entity/create", { ...reservoir, external: true }]],
+        ["e1"],
+      ),
+      user("user-2", "We run it now."),
+      patch({ external: false }),
+    ),
+  ).toEqual({ e1: "updated" });
+  expect(changes(...second, patch({ name: "Reservoir" }))).toEqual({});
+});
+
 test("calls that recorded nothing contribute nothing", () => {
   const create = [["entity/create", pump]];
   expect(

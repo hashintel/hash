@@ -5,8 +5,6 @@ import {
   generatedArcId,
   ledgerAppendSchema,
   prepareAppend,
-  turnEndUnexplainedChanges,
-  unexplainedChangesMessage,
 } from "@hashintel/brunch-agent";
 
 import { buildRunPacket } from "./build-run-packet.ts";
@@ -114,13 +112,13 @@ const assistant = (
   parts,
 });
 
-const reflectionOf = (ids: { id: string }[]) => [
+const reflectionOf = (ids: { id: string; typeId?: string }[]) => [
   "reflection/create",
   { text: "Why.", netElements: ids },
 ];
 const entityEntry = [
   "entity/create",
-  { name: "Queue", kind: "location", origin: "stated", status: "confirmed" },
+  { name: "Queue", kind: "resource", origin: "stated", status: "confirmed" },
 ];
 
 /** A commit as history records it once `ledger_commit` has run over the history before it. */
@@ -212,21 +210,27 @@ const withLobby = net(
   ],
   [serve],
 );
-/** An end-of-turn signal as history stores it: after the whole response. */
+/** An end-of-turn signal as recorded runs store it: after the whole response. */
 const storedSignal = (
   id: string,
-  list: Parameters<typeof unexplainedChangesMessage>[0],
-): RunHistoryMessage => {
-  const signal = unexplainedChangesMessage(list);
-  return {
-    id,
-    role: "system",
-    purpose: "dispatch",
-    submissionId: "sub-3",
-    signal: { tagName: signal.tagName },
-    parts: [{ type: "text", text: signal.body }],
-  };
-};
+  submissionId: string,
+  unexplainedChanges: readonly object[],
+): RunHistoryMessage => ({
+  id,
+  role: "system",
+  purpose: "dispatch",
+  submissionId,
+  signal: { tagName: "brunch.unexplained-changes" },
+  parts: [
+    {
+      type: "text",
+      text: JSON.stringify({
+        note: "Host check at the end of this turn: these net elements were changed in this turn and no reflection names them, so the Ledger lists them as unexplained. This is a report and requires nothing. If a reason for a change is worth recording, record it with ledger_commit; otherwise end the turn without repeating your reply.",
+        unexplainedChanges,
+      }),
+    },
+  ],
+});
 // 3: exit, listed by the end-of-turn signal; then lobby, added after it and listed by a second.
 messages = [
   ...messages,
@@ -235,10 +239,10 @@ messages = [
     change("add-exit", "addPlace", "r4", "r4b", four),
     change("add-lobby", "addPlace", "r4b", "r5", withLobby),
   ]),
-  storedSignal("signal-3", [
+  storedSignal("signal-3", "sub-3", [
     { kind: "place", id: "exit", name: "exit", change: "added" },
   ]),
-  storedSignal("signal-3b", [
+  storedSignal("signal-3b", "sub-3", [
     { kind: "place", id: "lobby", name: "lobby", change: "added" },
   ]),
 ];
@@ -330,22 +334,23 @@ const secondArc = change(
   "r2",
   withArcs(["queue", "desk"]),
 );
-/** The end-of-turn signal for the first arc, as history stores it after the whole response. */
-const firstArcSignal = (): RunHistoryMessage => {
-  const listed = turnEndUnexplainedChanges({
-    messages: [opened, assistant("assistant-1", "sub-1", firstArc)],
-  });
-  if (listed === undefined) throw new Error("Nothing to report.");
-  const signal = unexplainedChangesMessage(listed);
-  return {
-    id: "signal-1",
-    role: "system",
-    purpose: "dispatch",
-    submissionId: "sub-1",
-    signal: { tagName: signal.tagName },
-    parts: [{ type: "text", text: signal.body }],
-  };
-};
+/** The end-of-turn signal for the first arc, as recorded runs store it. */
+const firstArcSignal = () =>
+  storedSignal("signal-1", "sub-1", [
+    {
+      kind: "transition",
+      id: "serve",
+      name: "serve",
+      arcs: 1,
+      arcIds: [
+        generatedArcId({
+          transitionId: "serve",
+          arcDirection: "input",
+          placeId: "queue",
+        }),
+      ],
+    },
+  ]);
 
 test("an arc added after an end-of-turn signal counted another arc under its transition counts as neither named nor listed", () => {
   const arcHistory = {
@@ -469,6 +474,57 @@ const withSizedTypes = (sizeType: string) => ({
   })),
 });
 
+test("a constraint an old receipt or signal listed by its call alone counts as listed", () => {
+  const withConstraints = (...ids: string[]) => ({
+    ...one,
+    constraints: ids.map((id) => ({ id, name: id })),
+  });
+  const opening = user("user-1", "sub-1");
+  const listedInReceipt = [
+    read("r0", one),
+    change("add-first", "addConstraint", "r0", "r1", withConstraints("first")),
+  ];
+  const commit = committed(
+    [opening, assistant("assistant-1", "sub-1", listedInReceipt)],
+    "commit-1",
+    [entityEntry],
+  );
+  const accounts = netChangeAccountsOf({
+    messages: [
+      opening,
+      assistant("assistant-1", "sub-1", [
+        ...listedInReceipt,
+        {
+          ...commit,
+          output: {
+            ...commit.output,
+            unexplainedChanges: [
+              { operation: "addConstraint", toolCallId: "add-first" },
+            ],
+          },
+        },
+        change(
+          "add-second",
+          "addConstraint",
+          "r1",
+          "r2",
+          withConstraints("first", "second"),
+        ),
+      ]),
+      storedSignal("signal-1", "sub-1", [
+        { operation: "addConstraint", toolCallId: "add-second" },
+      ]),
+    ],
+  });
+  expect(accounts.get("sub-1")).toEqual({
+    ...zero,
+    elementsChanged: 2,
+    listedInReceipt: 1,
+    listedAtTurnEnd: 1,
+    turnEndSignals: 1,
+  });
+});
+
 test("type elements with one ID in two types count as two elements, each named or not by its own type", () => {
   const resized = [
     opened,
@@ -487,6 +543,27 @@ test("type elements with one ID in two types count as two elements, each named o
     elementsChanged: 2,
     namedThroughParent: 1,
     listedInReceipt: 1,
+  });
+});
+
+test("a type element named with its type counts by own id, and one with the same ID named by its type alone counts through a parent", () => {
+  const resized = [
+    opened,
+    assistant("assistant-1", "sub-1", [
+      read("r0", withSizedTypes("real")),
+      change("resize", "updateTypeElement", "r0", "r1", withSizedTypes("int")),
+    ]),
+  ];
+  const typeHistory = {
+    messages: withCommit(resized, "commit-1", [
+      reflectionOf([{ id: "size", typeId: "order" }, { id: "package" }]),
+    ]),
+  };
+  expect(netChangeAccountsOf(typeHistory).get("sub-1")).toEqual({
+    ...zero,
+    elementsChanged: 2,
+    namedByOwnId: 1,
+    namedThroughParent: 1,
   });
 });
 

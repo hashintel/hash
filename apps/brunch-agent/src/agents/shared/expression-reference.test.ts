@@ -25,20 +25,15 @@ const expressionsPage = [
   "",
 ].join("\n");
 
-test.each(["hash", "petrinaut"])(
-  "the expressions page of the %s agent's Petrinaut skill is Petrinaut's reference of the language",
-  async (agent) => {
-    // `vitest run -u` writes the page again after the language changes.
-    await expect(expressionsPage).toMatchFileSnapshot(
-      agent === "hash"
-        ? fileURLToPath(
-            new URL(
-              "references/expressions.md",
-              import.meta
-                .resolve("@hashintel/brunch-agent/agent/hash-guidance/skills/petrinaut/SKILL.md"),
-            ),
-          )
-        : "../petrinaut/skills/petrinaut/references/expressions.md",
-    );
-  },
-);
+test("the expressions page both agents' Petrinaut skills carry is Petrinaut's reference of the language", async () => {
+  // `vitest run -u` writes the page again after the language changes.
+  await expect(expressionsPage).toMatchFileSnapshot(
+    fileURLToPath(
+      new URL(
+        "references/expressions.md",
+        import.meta
+          .resolve("@hashintel/brunch-agent/agent/hash-guidance/skills/petrinaut/SKILL.md"),
+      ),
+    ),
+  );
+});

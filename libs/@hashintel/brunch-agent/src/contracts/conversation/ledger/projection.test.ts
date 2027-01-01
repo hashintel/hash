@@ -12,23 +12,40 @@ test("the worked example renders the approved markdown structure", () => {
 
 test("kind headings carry the label and the kind token; records carry their addresses", () => {
   expect(markdown).toContain("### Purpose `purpose`");
-  expect(markdown).toContain("### Aims `direction`");
+  expect(markdown).toContain("### Aims `objective`");
   expect(markdown).toContain("`c5`");
 });
 
 test("empty kinds and clusters render no heading", () => {
-  expect(markdown).not.toContain("### Targets");
-  expect(markdown).not.toContain("### People and devices");
+  expect(markdown).not.toContain("### Changing quantities");
+  expect(markdown).not.toContain("### People");
 });
 
-test("superseded claims collapse under their successor, struck through", () => {
-  expect(markdown).toContain(
-    "~~About 45 calls an hour arrive during the peak.~~ \u2014 superseded",
+test("an entity outside the user's control says so beside its origin", () => {
+  const [purpose, ...others] = supportDeskLedger.entities;
+  if (purpose === undefined) throw new Error("The fixture has no entities");
+  const rendered = renderLedgerMarkdown(
+    projectLedger({
+      ...supportDeskLedger,
+      entities: [{ ...purpose, external: true }, ...others],
+    }),
   );
-  const horizons = markdown.slice(markdown.indexOf("### Time spans"));
-  expect(
-    horizons.indexOf("The phone-system export shows about 50 calls"),
-  ).toBeLessThan(horizons.indexOf("~~About 45 calls"));
+  expect(rendered).toContain(
+    "**Decide peak staffing** \u2014 external \u00b7 stated \u00b7 confirmed `e1`",
+  );
+  expect(markdown).not.toContain("external");
+});
+
+test("superseded claims leave the markdown and stay in their successor's history", () => {
+  expect(markdown).not.toContain("About 45 calls an hour arrive");
+  const peak = projection.sections
+    .flatMap(({ kinds }) => kinds)
+    .flatMap(({ entities }) => entities)
+    .find(({ record }) => record.address === "e7");
+  const export50 = peak?.claims.find(({ record }) => record.address === "c5");
+  expect(export50?.history).toMatchObject([
+    { record: { address: "c4" }, by: "superseded" },
+  ]);
 });
 
 test("open and conflicted claims list as plain-markdown questions", () => {
@@ -84,7 +101,7 @@ test("a question that names no entity drops its concerns clause", () => {
     }),
   );
   expect(rendered).toContain(
-    "- Who owns the overnight queue? `c99`\n  - It matters and nobody knows yet.\n",
+    "- Who owns the overnight queue? `c99`\n  - It matters and is not settled yet.\n",
   );
   expect(rendered).not.toContain("Concerns: .");
 });

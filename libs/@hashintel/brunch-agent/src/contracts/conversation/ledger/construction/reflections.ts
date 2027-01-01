@@ -16,9 +16,16 @@ export const netElementAddressSchema = v.pipe(
         "The ID you gave the element when you created it, or for an element you did not create the ID from an inspection; never a display name or Ledger entity ID.",
       ),
     ),
+    typeId: v.optional(
+      v.pipe(
+        v.string(),
+        v.minLength(1),
+        v.description("For a type element: its type's ID."),
+      ),
+    ),
   }),
   v.description(
-    "An address of an observed net element by its ID. The system looks up the element's kind.",
+    "An address of an observed net element: its ID, and for a type element its type's ID too. The system looks up the element's kind.",
   ),
 );
 
@@ -28,7 +35,7 @@ export const reflectionSchema = v.pipe(
       v.string(),
       v.minLength(1),
       v.description(
-        "The reflection itself: why an accepted change was made, what referenced net elements represent, and any consequential approximation or omission, not a restatement of the change or its element descriptions. A stand-in or approximation a reported result rests on also gets an obligation entry in the same call, naming the run that would test it. Do not repeat tool outcomes (accepted, read back, diagnostics clean, not yet run) or revision IDs.",
+        "One clause of about twenty words: why an accepted change was made, or what the referenced net elements stand in for, approximate or omit. Leave out what is recorded elsewhere: the change itself, element descriptions, the claims it cites, tool outcomes (accepted, read back, diagnostics clean, not yet run) and revision IDs. A stand-in or approximation a reported result rests on also gets an obligation entry in the same call, naming the run that would test it.",
       ),
     ),
     netElements: v.optional(

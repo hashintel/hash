@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 
 import { runNodeScript } from "./run-node-script.ts";
 
-test("the built app activates native skills, reads packaged resources and keeps the Ledger", async () => {
+test("the built app activates the Petrinaut agent's three skills, reads shared and own resources and keeps the Ledger", async () => {
   const { exitCode, stdout, stderr } = await runNodeScript(
     join(import.meta.dirname, "guidance.integration.ts"),
     join(import.meta.dirname, "../../../.."),

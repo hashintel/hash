@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 
 import {
   basisDeclaredAlsoThroughParentReason,
@@ -90,7 +90,7 @@ const snapshot = {
                 "entity/create",
                 {
                   name: "The queue",
-                  kind: "location",
+                  kind: "resource",
                   origin: "stated",
                   status: "confirmed",
                 },
@@ -258,7 +258,7 @@ test("query_basis returns the reflection naming an element, what it rests on, an
       {
         id: "e1",
         name: "The queue",
-        kind: "location",
+        kind: "resource",
         origin: "stated",
         status: "confirmed",
         turn: "user-1",
@@ -303,7 +303,7 @@ test("query_basis marks a claim the basis rests on that a later claim replaced",
       browser,
       query: { kind: "place", name: "Queue" },
     }).basis?.superseded,
-  ).toEqual({ c1: "c2" });
+  ).toEqual({ c1: ["c2"] });
 });
 
 /** An applied change with its read-back, as history records it. */
@@ -1807,3 +1807,173 @@ test("query_basis finds a type element by its type where another type holds the 
     target: undefined,
   });
 });
+
+describe("a reflection on the size of Order, where Package has a size too", () => {
+  const sized = (id: string, held: boolean) => ({
+    id,
+    name: id,
+    iconSlug: "circle",
+    displayColor: "#000",
+    elements: held
+      ? [{ id: toPetrinautId("size"), name: "size", type: "real" }]
+      : [],
+  });
+  const [order, pack] = [toPetrinautId("order"), toPetrinautId("package")];
+  const netOf = (orderSized: boolean, packageSized: boolean) => ({
+    ...emptyNet,
+    parameters: [
+      {
+        id: toPetrinautId("size"),
+        name: "size",
+        title: "Size",
+        type: "real",
+        defaultValue: "1",
+      },
+    ],
+    types: [sized(order, orderSized), sized(pack, packageSized)],
+  });
+  const applied = (
+    toolCallId: string,
+    before: string,
+    after: string,
+    readBack: object,
+  ) => ({
+    type: "dynamic-tool",
+    toolName: "addTypeElement",
+    toolCallId,
+    state: "output-available",
+    input: {},
+    output: {
+      brunchBrowserResult: true,
+      output: { applied: true },
+      metadata: { documentRevision: { before, after }, readBack },
+    },
+  });
+  const reflectionOn = (address: object) =>
+    committed(
+      "ledger-size",
+      1,
+      [["reflection/create", { text: "Why sized.", netElements: [address] }]],
+      ["r1"],
+    );
+  /** The reflections `query_basis` gives for the size of each type and for the parameter, with each disposition. */
+  const answers = (parts: unknown[]) => {
+    const history = {
+      ...snapshot,
+      messages: [user, { ...assistant, parts }],
+    } as FlueConversationSnapshot;
+    const answer = (query: Parameters<typeof queryBasis>[0]["query"]) => {
+      const { disposition, basis } = queryBasis({
+        snapshot: history,
+        browser,
+        query,
+      });
+      return [disposition, basis?.reflections.length ?? 0];
+    };
+    return {
+      order: answer({ kind: "typeElement", id: "size", typeId: "order" }),
+      package: answer({ kind: "typeElement", id: "size", typeId: "package" }),
+      parameter: answer({ kind: "parameter", id: "size" }),
+    };
+  };
+  const existing = readAt("read-sizes", "revision-1", netOf(true, true));
+  const changedOnes = [
+    readAt("read-bare", "revision-1", netOf(false, false)),
+    applied("size-order", "revision-1", "revision-2", netOf(true, false)),
+    applied("size-package", "revision-2", "revision-3", netOf(true, true)),
+  ];
+
+  test("is the basis of Order's only, whether or not a change to it was recorded", () => {
+    for (const typeId of ["order", order]) {
+      const named = reflectionOn({ id: "size", typeId });
+      expect(answers([existing, named])).toEqual({
+        order: ["basis-declared", 1],
+        package: ["basis-absent", 0],
+        parameter: ["basis-absent", 0],
+      });
+      expect(answers([...changedOnes, named])).toEqual({
+        order: ["basis-declared", 1],
+        package: ["basis-recorded", 0],
+        parameter: ["basis-absent", 0],
+      });
+    }
+  });
+
+  test("is the basis of every element of that ID when its address has no type", () => {
+    const declared = ["basis-declared", 1];
+    const all = { order: declared, package: declared, parameter: declared };
+    const named = reflectionOn({ id: "size" });
+    expect(answers([existing, named])).toEqual(all);
+    expect(answers([...changedOnes, named])).toEqual(all);
+  });
+});
+
+test.each([
+  { recorded: false, disposition: "basis-absent" },
+  { recorded: true, disposition: "basis-recorded" },
+])(
+  "query_basis does not answer for a type's element from a reflection on another type's, where two type IDs are forms of one (change recorded: $recorded)",
+  ({ recorded, disposition }) => {
+    const sized = (id: string, elementName?: string) => ({
+      id,
+      name: id,
+      iconSlug: "circle",
+      displayColor: "#000",
+      elements:
+        elementName === undefined
+          ? []
+          : [{ id: "size", name: elementName, type: "real" }],
+    });
+    const netOf = (orderElement?: string) => ({
+      ...emptyNet,
+      types: [
+        sized("order", orderElement),
+        sized(toPetrinautId("order"), "height"),
+        sized("package", "length"),
+      ],
+    });
+    const parts = [
+      ...(recorded
+        ? [
+            readAt("read-bare", "revision-1", netOf()),
+            appliedChange(
+              "size-order",
+              "addTypeElement",
+              { before: "revision-1", after: "revision-2" },
+              netOf("width"),
+            ),
+          ]
+        : [readAt("read-sizes", "revision-1", netOf("width"))]),
+      committed(
+        "ledger-size",
+        1,
+        [
+          [
+            "reflection/create",
+            {
+              text: "Why sized.",
+              netElements: [{ id: "size", typeId: "package" }],
+            },
+          ],
+        ],
+        ["r1"],
+      ),
+    ];
+
+    const answer = queryBasis({
+      snapshot: {
+        ...snapshot,
+        messages: [user, { ...assistant, parts }],
+      } as FlueConversationSnapshot,
+      browser,
+      query: { kind: "typeElement", typeId: "order", name: "width" },
+    });
+
+    expect(answer).toMatchObject({
+      disposition,
+      target: { id: "size", typeId: "order" },
+      changes: recorded ? [{ toolCallId: "size-order" }] : [],
+    });
+    expect(answer.basis).toBeUndefined();
+  },
+);

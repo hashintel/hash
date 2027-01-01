@@ -61,7 +61,7 @@ export const supportDeskLedger: LedgerState = {
     {
       address: "e3",
       name: "Keep peak waiting time low",
-      kind: "direction",
+      kind: "objective",
       origin: "stated",
       status: "confirmed",
       turn: "msg-01",
@@ -77,7 +77,7 @@ export const supportDeskLedger: LedgerState = {
     {
       address: "e5",
       name: "Seat and licence cap",
-      kind: "limit",
+      kind: "constraint",
       origin: "stated",
       status: "confirmed",
       turn: "msg-02",
@@ -85,7 +85,7 @@ export const supportDeskLedger: LedgerState = {
     {
       address: "e6",
       name: "The ten-minute promise",
-      kind: "threshold",
+      kind: "constraint",
       origin: "stated",
       status: "confirmed",
       turn: "msg-05",
@@ -109,7 +109,7 @@ export const supportDeskLedger: LedgerState = {
     {
       address: "e9",
       name: "The queue",
-      kind: "location",
+      kind: "resource",
       origin: "stated",
       status: "confirmed",
       turn: "msg-02",

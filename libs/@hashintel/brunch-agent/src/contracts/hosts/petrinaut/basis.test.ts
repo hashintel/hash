@@ -178,7 +178,7 @@ test("basisTraceForModel gives each record its ID in place of its address", () =
     obligations: [],
     claims: [{ address: "c1", text: "What" }],
     entities: [],
-    superseded: { c0: "c1" },
+    superseded: { c0: ["c1"] },
     turns: [],
     missing: ["c9"],
   } as unknown as LedgerTrace;
@@ -188,7 +188,7 @@ test("basisTraceForModel gives each record its ID in place of its address", () =
     obligations: [],
     claims: [{ id: "c1", text: "What" }],
     entities: [],
-    superseded: { c0: "c1" },
+    superseded: { c0: ["c1"] },
     turns: [],
   });
 });

@@ -47,13 +47,19 @@ export const appendScriptStepFailed = (
   },
 ) => appendBridgeRecord(run, { event: "script-step-failed", ...entry });
 
-/** The persona cannot see approval panels, so the launcher allows each destructive edit or save and records what the panel showed. */
+const allowedEvents = {
+  "destructive-edit": "destructive-edit-allowed",
+  save: "save-allowed",
+  layout: "layout-allowed",
+} as const satisfies Record<PersonaAllowedEdit["kind"], string>;
+
+/** The persona cannot see approval panels, so the launcher allows each destructive edit, save or auto layout and records what the panel showed. */
 export const appendAllowedDestructiveEdit = (
   run: string,
   edit: PersonaAllowedEdit,
 ) =>
   appendBridgeRecord(run, {
-    event: edit.kind === "save" ? "save-allowed" : "destructive-edit-allowed",
+    event: allowedEvents[edit.kind],
     items: edit.items,
   });
 

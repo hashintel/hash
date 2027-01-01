@@ -5,6 +5,7 @@ import {
   resolveStatus,
   originSchema,
   statusSchema,
+  type EpistemicSchemas,
 } from "../shared/epistemics";
 import { resolvesField } from "../shared/references";
 import { describeEntityKind, entityKindNames } from "./entity-kinds";
@@ -26,12 +27,20 @@ export const entityKindSchema = v.pipe(
   ),
 );
 
-export const entitySchemaWith = ({ origin }: { origin: typeof originSchema }) =>
+export const entitySchemaWith = (epistemics: EpistemicSchemas) =>
   v.pipe(
     v.strictObject({
       name: entityNameSchema,
       kind: entityKindSchema,
-      ...epistemicFieldsWith({ origin }),
+      ...epistemicFieldsWith(epistemics),
+      external: v.exactOptional(
+        v.pipe(
+          v.literal(true),
+          v.description(
+            "True for a factor or effect, the control and origin of which are outside this system. Meant for the system stage: thing to device.",
+          ),
+        ),
+      ),
       ...resolvesField,
     }),
     resolveStatus(),
@@ -40,35 +49,62 @@ export const entitySchemaWith = ({ origin }: { origin: typeof originSchema }) =>
     ),
   );
 
-export const entitySchema = entitySchemaWith({ origin: originSchema });
+export const entitySchema = entitySchemaWith({
+  origin: originSchema,
+  status: statusSchema,
+});
 
-/** An entity/update payload: it replaces every field, so no field defaults. */
-export const entityUpdateSchemaWith = ({
-  origin,
-}: {
-  origin: typeof originSchema;
-}) =>
+/** An entity/update payload: omitted fields keep their values, so none defaults. */
+export const entityUpdateSchemaWith = ({ origin, status }: EpistemicSchemas) =>
   v.pipe(
     v.strictObject({
-      name: entityNameSchema,
-      kind: entityKindSchema,
-      origin: v.pipe(
-        origin,
-        v.description("Where the entity's account now comes from. Required."),
+      name: v.exactOptional(entityNameSchema),
+      kind: v.exactOptional(
+        v.pipe(
+          v.picklist(entityKindNames),
+          v.description(
+            "What the entity now is; entity/create describes each.",
+          ),
+        ),
       ),
-      status: v.pipe(
-        statusSchema,
-        v.description("Whether the USER now agrees to the entity. Required."),
+      origin: v.exactOptional(
+        v.pipe(
+          origin,
+          v.description(
+            "Where the entity's account now comes from. Give a status with any origin but stated.",
+          ),
+        ),
+      ),
+      status: v.exactOptional(
+        v.pipe(
+          status,
+          v.description(
+            "Whether the USER now agrees to the entity. Omitted, it stays as it was, even when the origin becomes stated.",
+          ),
+        ),
+      ),
+      external: v.exactOptional(
+        v.pipe(
+          v.boolean(),
+          v.description("As on entity/create; false clears it."),
+        ),
       ),
       ...resolvesField,
     }),
+    v.check(
+      ({ resolves: _resolves, ...changes }) => Object.keys(changes).length > 0,
+      "Give at least one of name, kind, origin, status or external.",
+    ),
+    v.check(
+      (update) =>
+        update.origin === undefined ||
+        update.origin === "stated" ||
+        update.status !== undefined,
+      "Give a status with an origin other than stated; the entity's earlier status was given to another account.",
+    ),
     v.description(
-      "The addressed entity as it now stands. This payload replaces every field, origin and status included, and the entity keeps the turn it was created in. The Ledger's log keeps the earlier version; its map shows only the current one.",
+      "The fields to set on the addressed entity: at least one besides resolves. Omitted fields keep their values, and the entity keeps the turn it was created in. The Ledger's log keeps the earlier version; its map shows only the current one.",
     ),
   );
-
-export const entityUpdateSchema = entityUpdateSchemaWith({
-  origin: originSchema,
-});
 
 export type Entity = v.InferOutput<typeof entitySchema>;

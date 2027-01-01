@@ -99,21 +99,27 @@ test("a torn log line names the file and line instead of guessing the last utter
   );
 });
 
-test("an allowed save is recorded as a save", async () => {
-  const run = await mkdtemp(join(tmpdir(), "TEST-persona-bridge-log-"));
-  runs.push(run);
-  await appendAllowedDestructiveEdit(run, {
-    kind: "save",
-    items: ["Save ‘Bakery’ as a new version?"],
-  });
-  const [line] = (await readFile(join(run, "bridge-log.jsonl"), "utf8"))
-    .trim()
-    .split("\n");
-  expect(JSON.parse(line ?? "{}")).toMatchObject({
-    event: "save-allowed",
-    items: ["Save ‘Bakery’ as a new version?"],
-  });
-});
+test.each([
+  { kind: "save", event: "save-allowed", item: "Save ‘Bakery’?" },
+  { kind: "layout", event: "layout-allowed", item: "Run auto layout?" },
+] as const)(
+  "an allowed $kind is recorded as $event",
+  async ({ kind, event, item }) => {
+    const run = await mkdtemp(join(tmpdir(), "TEST-persona-bridge-log-"));
+    runs.push(run);
+    await appendAllowedDestructiveEdit(run, {
+      kind,
+      items: [item],
+    });
+    const [line] = (await readFile(join(run, "bridge-log.jsonl"), "utf8"))
+      .trim()
+      .split("\n");
+    expect(JSON.parse(line ?? "{}")).toMatchObject({
+      event,
+      items: [item],
+    });
+  },
+);
 
 test("an admitted utterance records the picks that matched no docked option", async () => {
   const run = await mkdtemp(join(tmpdir(), "TEST-persona-bridge-log-"));

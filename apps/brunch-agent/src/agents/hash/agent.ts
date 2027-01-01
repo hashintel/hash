@@ -1,12 +1,12 @@
 "use agent";
 /**
- * Brunch for HASH: the Petrinaut agent's guidance (prompt and skills, copied
- * to `@hashintel/brunch-agent/agent/hash-guidance` so they can diverge and
- * other HASH hosts can read them), the Ledger and basis-query tools both agents
- * mount from `../shared/` (under HASH's names: `ledger_query`,
- * `ledger_query_basis`), HASH's own Petrinaut tools over the shared browser
- * calls, net freshness and transport, plus reads of the HASH graph and Save
- * that HASH's process page executes. HASH's process page talks to it.
+ * Brunch for HASH: its guidance (prompt and skills, in
+ * `@hashintel/brunch-agent/agent/hash-guidance`, where other HASH hosts can
+ * read them), the Ledger, quick-answers and basis-query tools both agents mount
+ * from `../shared/` (under HASH's names: `ledger_query`, `ledger_query_basis`),
+ * HASH's own Petrinaut tools over the shared browser calls, net freshness and
+ * transport, plus reads of the HASH graph and Save that HASH's process page
+ * executes. HASH's process page talks to it.
  */
 
 import {
@@ -22,7 +22,6 @@ import { createFlueClient } from "@flue/sdk";
 
 import {
   browserToolFacts,
-  brunchSignals,
   canonicalContent,
   hashNoNetViewRefusal,
   parsePetrinautUserMessageBody,
@@ -46,8 +45,6 @@ import {
 } from "../../shared/conversation/net-freshness.ts";
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
 import { useWords } from "../../shared/words.ts";
-import { useTurnEndCheck } from "../shared/turn-end-check.ts";
-import { useTurnSubmissionContext } from "../shared/turn-submission-context.ts";
 import { useGuidance } from "./guidance.ts";
 import { createHashPetrinautSaveTool } from "./petrinaut/save-net.ts";
 import { withPetrinautVersionLoadNotes } from "./petrinaut/version-load-note.ts";
@@ -58,12 +55,6 @@ import type { BrowserToolExecutor } from "../../shared/conversation/browser-tool
 
 const chatModelSpecifier = selectChatModelSpecifier();
 const chatThinkingLevel = selectChatThinking();
-
-// The commit check isn't mounted here, so only the end-of-turn signal
-// continues the person's turn.
-const continuingSignalTypes = new Set<string>([
-  brunchSignals.unexplainedChanges,
-]);
 
 const testCompactionConfig = loadTestCompactionConfig();
 const chatModelOptions = {
@@ -78,22 +69,18 @@ const chatModelOptions = {
 export const HashAgent = ({ id }: AgentProps): string => {
   const initialData = useInitialData<SdcpnInitialData>();
   // Initial data is fixed when the conversation is created; the person's
-  // message carries the changing host context, kept for the signal that
-  // continues its turn. An absent or malformed allowance means Off, and absent
-  // or malformed words an empty snapshot. Another signal delivery, such as a
-  // turn of Ledger comments, carries neither: it sits outside the interview,
-  // and the kept words still apply.
+  // message carries the changing host context. An absent or malformed
+  // allowance means Off, and absent or malformed words an empty snapshot. A
+  // signal delivery, such as a turn of Ledger comments, carries no allowance,
+  // selection or words: it sits outside the interview, and the kept words
+  // still apply.
   const delivery = useDelivery();
-  const submitted = useTurnSubmissionContext({
-    delivery,
-    incoming:
-      delivery.kind === "user"
-        ? readPetrinautSubmissionContext(
-            parsePetrinautUserMessageBody(delivery.body),
-          )
-        : undefined,
-    continuingSignalTypes,
-  });
+  const submitted =
+    delivery.kind === "user"
+      ? readPetrinautSubmissionContext(
+          parsePetrinautUserMessageBody(delivery.body),
+        )
+      : undefined;
   const words = useWords(submitted?.words);
   // A turn sent after the user loaded another saved version tells the model
   // which one, once, where it happened.
@@ -125,7 +112,11 @@ export const HashAgent = ({ id }: AgentProps): string => {
     chatModelSpecifier,
     chatModelOptions,
     history,
-    { interviewBudget: submitted?.interviewBudget, words },
+    {
+      interviewBudget: submitted?.interviewBudget,
+      words,
+      selection: submitted?.selection,
+    },
   );
   if (initialData) {
     const executeBrowserTool: BrowserToolExecutor = async ({
@@ -160,7 +151,6 @@ export const HashAgent = ({ id }: AgentProps): string => {
     for (const tool of createHashPetrinautTools(executeBrowserTool))
       useTool(tool);
     useTool(createQueryBasisTool({ browser: initialData, history }));
-    useTurnEndCheck({ instanceId: id, history });
     // HASH's page runs them as the signed-in user, like net reads.
     for (const read of createHashGraphReadTools(executeBrowserTool))
       useTool(read);

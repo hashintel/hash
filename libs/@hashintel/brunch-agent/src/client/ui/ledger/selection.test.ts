@@ -4,6 +4,8 @@ import {
   foldCommits,
   generatedArcId,
   netElementLookupOf,
+  recordedNetChanges,
+  turnIdsOf,
 } from "@hashintel/brunch-agent";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
@@ -47,7 +49,7 @@ const ledger = foldCommits({
                 "entity/create",
                 {
                   name: "The queue",
-                  kind: "location",
+                  kind: "resource",
                   origin: "stated",
                   status: "confirmed",
                 },
@@ -412,4 +414,163 @@ test("the basis of a place and a type holding one ID is the reflection naming th
   expect(basis?.namedThrough.size).toBe(0);
   expect(basis?.changedIn).toEqual([]);
   expect(basis?.changedAgainIn).toEqual([]);
+});
+
+test("selecting an element changed after its turn's last commit, or in a turn with no commit, reports the change as unexplained", () => {
+  const netWith = (places: Record<string, string>) => ({
+    places: Object.entries(places).map(([id, name]) => ({
+      id,
+      name,
+      colorId: null,
+      dynamicsEnabled: false,
+    })),
+    transitions: [],
+    types: [],
+    parameters: [],
+    differentialEquations: [],
+  });
+  const browserCall = (
+    toolCallId: string,
+    toolName: string,
+    output: object,
+    metadata: object,
+  ) => ({
+    type: "dynamic-tool",
+    toolName,
+    toolCallId,
+    state: "output-available",
+    input: {},
+    output: { brunchBrowserResult: true, output, metadata },
+  });
+  const change = (
+    toolName: string,
+    before: number,
+    places: Record<string, string>,
+  ) =>
+    browserCall(
+      `change-${before}`,
+      toolName,
+      { applied: true, title: toolName },
+      {
+        documentRevision: { before: `r${before}`, after: `r${before + 1}` },
+        readBack: netWith(places),
+      },
+    );
+  const [opening, committing] = reflectedTurn(
+    "user-1",
+    "ledger-1",
+    1,
+    "r1",
+    "queue",
+  );
+  const [nextOpening] = reflectedTurn("user-2", "unused", 2, "unused", "queue");
+  if (!opening || !committing || !nextOpening) throw new Error("No turn.");
+  const history = {
+    messages: [
+      opening,
+      {
+        ...committing,
+        parts: [
+          browserCall(
+            "read",
+            "getLatestNetDefinition",
+            { title: "Net", definition: netWith({}) },
+            { documentRevision: { before: "r1" } },
+          ),
+          change("addPlace", 1, { queue: "Queue" }),
+          ...committing.parts,
+          change("addPlace", 2, { queue: "Queue", desk: "Desk" }),
+        ],
+      },
+      nextOpening,
+      {
+        ...committing,
+        id: "assistant-2",
+        parts: [
+          change("updatePlace", 3, { queue: "Line", desk: "Desk" }),
+          change("addPlace", 4, { queue: "Line", desk: "Desk", exit: "Exit" }),
+        ],
+      },
+    ],
+  };
+  const reported = (id: string) => {
+    const basis = canvasSelectionBasis({
+      ledger: foldCommits(history).state,
+      selection: [{ type: "place", id }],
+      changes: recordedNetChanges(history),
+      turns: turnIdsOf(history),
+    });
+    return {
+      changedIn: basis?.changedIn.map((turn) => turn.id),
+      changedAgainIn: basis?.changedAgainIn.map((turn) => turn.id),
+    };
+  };
+  // Added after the first turn's commit, which names only the queue.
+  expect(reported("desk")).toEqual({
+    changedIn: ["user-1"],
+    changedAgainIn: [],
+  });
+  // Changed in the second turn, which commits nothing: the queue is explained
+  // up to the first turn only, and nothing names the exit.
+  expect(reported("queue")).toEqual({
+    changedIn: [],
+    changedAgainIn: ["user-2"],
+  });
+  expect(reported("exit")).toEqual({
+    changedIn: ["user-2"],
+    changedAgainIn: [],
+  });
+});
+
+/** A Ledger with one reflection on this address. */
+const reflectingOn = (address: { id: string; typeId?: string }) => ({
+  ...ledger,
+  reflections: [
+    { address: "r1", text: "Why.", netElements: [address], turn: "user-1" },
+  ],
+});
+
+/** `sharedIdNet`, whose place and transition share an ID, with types that hold an attribute of that ID too. */
+const typedSharedIdNet = (...typeIds: string[]) => ({
+  ...sharedIdNet,
+  types: ["order", "package"].map((id) => ({
+    id: toPetrinautId(id),
+    name: id,
+    iconSlug: "circle",
+    displayColor: "#000",
+    elements: typeIds.includes(id)
+      ? [{ id: toPetrinautId(sharedId), name: sharedId, type: "real" as const }]
+      : [],
+  })),
+});
+
+test("a reflection on a type's attribute is no basis of a selected place or type of either ID", () => {
+  const reflectionsBehind = (
+    address: { id: string; typeId?: string },
+    item: SelectionItem,
+  ) =>
+    canvasSelectionBasis({
+      ledger: reflectingOn(address),
+      selection: [item],
+      changes: [],
+      turns: ["user-1"],
+      net: typedSharedIdNet("order"),
+    })?.trace?.reflections.length ?? 0;
+  const order: SelectionItem = { type: "type", id: toPetrinautId("order") };
+  const attribute = { id: sharedId, typeId: "order" };
+  expect(reflectionsBehind(attribute, asItem(sharedIdPlace))).toBe(0);
+  expect(reflectionsBehind(attribute, order)).toBe(0);
+  expect(reflectionsBehind({ id: sharedId }, asItem(sharedIdPlace))).toBe(1);
+  expect(reflectionsBehind({ id: "order" }, order)).toBe(1);
+});
+
+test("a reflection on a type's attribute is marked once that type lost it, though another type and a place hold its ID", () => {
+  const marked = (address: { id: string; typeId?: string }) =>
+    reflectionsNotInNet(
+      reflectingOn(address),
+      netElementLookupOf(typedSharedIdNet("package")),
+    ).size;
+  expect(marked({ id: sharedId, typeId: "order" })).toBe(1);
+  expect(marked({ id: sharedId, typeId: "package" })).toBe(0);
+  expect(marked({ id: sharedId })).toBe(0);
 });

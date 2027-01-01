@@ -13,9 +13,9 @@ import {
   type LedgerHistory,
   prepareAppend,
   projectLedger,
-  readRecordedLedgerAppend,
   renderLedgerMarkdown,
   ledgerAppendSchema,
+  withoutNetElementKinds,
 } from "@hashintel/brunch-agent";
 
 import { diagnostics } from "../../server/runtime-diagnostics.ts";
@@ -24,7 +24,7 @@ const textPartSchema = v.object({ type: v.literal("text"), text: v.string() });
 const callPartSchema = v.object({ toolCallId: v.string() });
 
 /** The parts of the assistant message, one per turn, that holds this call. */
-export const turnPartsWith = (history: LedgerHistory, toolCallId: string) =>
+const turnPartsWith = (history: LedgerHistory, toolCallId: string) =>
   history.messages.find((message) =>
     message.parts.some(
       (part) => v.is(callPartSchema, part) && part.toolCallId === toolCallId,
@@ -138,12 +138,11 @@ const ledgerCommitInputs = new WeakMap<
 
 /**
  * `ledger_commit`'s input as Flue takes a native schema: the model is shown
- * `appendSchema` as Flue would show it, and a call is read as recorded history
- * is read before `appendSchema` judges it. Nothing else cleans or coerces a
- * call before the schema judges it, so the tool accepts only what the fold can
- * rebuild from the recorded arguments. A net element address names its
- * element by ID, so a kind the model writes beside the ID is dropped rather
- * than refused; the receipt's notes and the eval run packet count each one.
+ * `appendSchema` as Flue would show it. The system looks up a net element's
+ * kind, so one the model writes on an address is dropped rather than refused;
+ * the receipt's notes and the eval run packet count each one.
+ * Nothing else cleans or coerces a call before `appendSchema` judges it, so the
+ * tool accepts only what the fold can rebuild from the recorded arguments.
  * A refused entry is reported by the fields its route's payload got wrong.
  *
  * Built once per append schema: Flue caches the JSON Schema it derives per
@@ -167,10 +166,7 @@ export const ledgerCommitInputSchemaWith = ({
     "~standard": {
       ...appendSchema["~standard"],
       validate: (value) => {
-        const parsed = v.safeParse(
-          appendSchema,
-          readRecordedLedgerAppend(value),
-        );
+        const parsed = v.safeParse(appendSchema, withoutNetElementKinds(value));
         return parsed.success
           ? { value: parsed.output }
           : {
@@ -191,7 +187,7 @@ export const ledgerCommitInputSchemaWith = ({
 
 /** The note a receipt carries when the call's addresses carried kinds. */
 export const droppedKindsNote = (count: number) =>
-  `Ignored the kind on ${count} net element ${count === 1 ? "address" : "addresses"}: an address names its element by ID alone, so give only the ID.`;
+  `Ignored the kind on ${count} net element ${count === 1 ? "address" : "addresses"}: the system looks it up, so leave it out.`;
 
 const recordedCallSchema = v.object({
   toolCallId: v.string(),
