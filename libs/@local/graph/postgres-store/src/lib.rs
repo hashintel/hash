@@ -5,14 +5,16 @@
 #![feature(
     // Language Features
     impl_trait_in_assoc_type,
+    impl_restriction,
 
     // Library Features
     const_array,
     const_closures,
     const_trait_impl,
     extend_one,
+    smart_pointer_try_map,
     try_trait_v2,
-    variant_count
+    variant_count,
 )]
 #![cfg_attr(not(miri), doc(test(attr(deny(warnings, clippy::all)))))]
 #![expect(

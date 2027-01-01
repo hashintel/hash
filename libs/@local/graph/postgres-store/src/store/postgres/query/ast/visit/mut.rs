@@ -617,6 +617,7 @@ where
             visitor.visit_column_name(field)
         }
         Expression::Cast(inner, _)
+        | Expression::Collate(inner, _)
         | Expression::ArrayElement {
             expr: inner,
             index: _,
@@ -735,6 +736,9 @@ where
         | Function::BinaryQuantize(expression)
         | Function::L2Normalize(expression)
         | Function::Ln(expression)
+        | Function::Floor(expression)
+        | Function::Trunc(expression)
+        | Function::PgInputIsValid(expression, _)
         | Function::Md5(expression)
         | Function::Btrim(expression)
         | Function::CharLength(expression)

@@ -122,6 +122,18 @@ pub enum Function {
     ///
     /// Transpiles to `ln(<expr>)`.
     Ln(Box<Expression>),
+    /// The greatest integer not exceeding a numeric or floating-point value.
+    ///
+    /// Transpiles to `floor(<expr>)`.
+    Floor(Box<Expression>),
+    /// Truncates a floating-point or `numeric` value toward zero.
+    ///
+    /// Transpiles to `trunc(<expr>)`.
+    Trunc(Box<Expression>),
+    /// Tests whether a text value parses as the given PostgreSQL type.
+    ///
+    /// Transpiles to `pg_input_is_valid(<expr>, '<type>')`.
+    PgInputIsValid(Box<Expression>, PostgresType),
     /// The MD5 hash of a text value, as a hex string.
     ///
     /// Transpiles to `md5(<expr>)`.
@@ -382,6 +394,23 @@ impl Transpile for Function {
                 expression.transpile(fmt)?;
                 fmt.write_char(')')
             }
+            Self::Floor(expression) => {
+                fmt.write_str("floor(")?;
+                expression.transpile(fmt)?;
+                fmt.write_char(')')
+            }
+            Self::Trunc(expression) => {
+                fmt.write_str("trunc(")?;
+                expression.transpile(fmt)?;
+                fmt.write_char(')')
+            }
+            Self::PgInputIsValid(expression, target_type) => {
+                fmt.write_str("pg_input_is_valid(")?;
+                expression.transpile(fmt)?;
+                fmt.write_str(", '")?;
+                target_type.transpile(fmt)?;
+                fmt.write_str("')")
+            }
             Self::Md5(expression) => {
                 fmt.write_str("md5(")?;
                 expression.transpile(fmt)?;
@@ -504,29 +533,32 @@ impl Transpile for Function {
 
 #[cfg(test)]
 mod tests {
-    use core::ops::ControlFlow;
+    use core::{num::NonZero, ops::ControlFlow};
 
     use super::Function;
-    use crate::store::postgres::query::{Expression, ParameterIndex, Transpile as _};
+    use crate::store::postgres::query::{
+        Expression, Fold, ParameterIndex, PostgresType, Transpile as _,
+    };
+
+    macro_rules! param {
+        ($index:expr) => {
+            const { Expression::Parameter(ParameterIndex::from_usize(NonZero::new($index).unwrap())) }
+        };
+    }
 
     #[test]
     fn json_set_parameters() {
         let mut expression = Expression::from(Function::JsonSet {
-            target: Box::new(Expression::Parameter(
-                ParameterIndex::new(1).expect("non-zero"),
-            )),
-            path: Box::new(Expression::Parameter(
-                ParameterIndex::new(2).expect("non-zero"),
-            )),
-            value: Box::new(Expression::Parameter(
-                ParameterIndex::new(3).expect("non-zero"),
-            )),
+            target: Box::new(param!(1)),
+            path: Box::new(param!(2)),
+            value: Box::new(param!(3)),
         });
         let mut parameters = Vec::new();
         let visited: ControlFlow<()> = expression.visit(&mut |child| {
             if let &Expression::Parameter(index) = child {
                 parameters.push(index.as_usize());
             }
+
             ControlFlow::Continue(())
         });
         assert_eq!(visited, ControlFlow::Continue(()));
@@ -534,11 +566,48 @@ mod tests {
 
         let rewritten: ControlFlow<()> = expression.visit_mut(&mut |child| {
             if let Expression::Parameter(index) = child {
-                *index = ParameterIndex::new(index.as_usize() + 3).expect("non-zero");
+                index.increment_by(3);
             }
+
             ControlFlow::Continue(())
         });
         assert_eq!(rewritten, ControlFlow::Continue(()));
         assert_eq!(expression.transpile_to_string(), "jsonb_set($4, $5, $6)");
+    }
+
+    #[test]
+    fn numeric_and_validation_parameters() {
+        struct IncrementParameters;
+
+        impl Fold for IncrementParameters {
+            type Output<T> = Result<T, !>;
+            type Residual = Result<!, !>;
+
+            fn fold_parameter(&mut self, index: ParameterIndex) -> Result<ParameterIndex, !> {
+                Ok(index.plus(1))
+            }
+        }
+
+        let expression = Expression::all(vec![
+            param!(1).floor().equal(param!(2).trunc()),
+            param!(3).pg_input_is_valid(PostgresType::Float8),
+        ]);
+
+        let mut parameters = Vec::new();
+        let visited: ControlFlow<()> = expression.visit(&mut |child| {
+            if let &Expression::Parameter(index) = child {
+                parameters.push(index.as_usize());
+            }
+
+            ControlFlow::Continue(())
+        });
+        assert_eq!(visited, ControlFlow::Continue(()));
+        assert_eq!(parameters, [1, 2, 3]);
+
+        let folded = expression.fold(&mut IncrementParameters);
+        assert_eq!(
+            folded.transpile_to_string(),
+            "(floor($2) = trunc($3)) AND (pg_input_is_valid($4, 'float8'))"
+        );
     }
 }

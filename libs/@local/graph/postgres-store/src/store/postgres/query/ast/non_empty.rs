@@ -1,3 +1,4 @@
+use alloc::vec::IntoIter;
 use core::{
     error::Error,
     num::NonZero,
@@ -60,6 +61,17 @@ impl<T> NonEmptyVec<T> {
 
     pub fn iter(&self) -> core::slice::Iter<'_, T> {
         self.0.iter()
+    }
+
+    /// Splits this vector into its guaranteed first element and the remaining iterator.
+    #[must_use]
+    pub fn into_first_and_rest(self) -> (T, IntoIter<T>) {
+        let mut iter = self.0.into_iter();
+        let first = iter
+            .next()
+            .unwrap_or_else(|| unreachable!("the vector is never empty"));
+
+        (first, iter)
     }
 }
 
