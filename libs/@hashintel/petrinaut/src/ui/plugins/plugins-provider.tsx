@@ -104,6 +104,10 @@ const PluginHostBody = ({
     manifest.settings && settings,
     leases,
   );
+  // A plugin that is switched off or fails leaves nothing highlighted, and
+  // highlights nothing later. Before the plugin's own effects, which may
+  // highlight.
+  useLayoutEffect(() => leases.hold(), [leases]);
   const useHook = plugin[pluginRuntime].hook;
   const contributions = useHook(api);
 
@@ -117,8 +121,6 @@ const PluginHostBody = ({
     () => () => store.withdraw(manifest.id),
     [store, manifest.id],
   );
-  // A plugin that is switched off or fails leaves nothing highlighted.
-  useLayoutEffect(() => () => leases.endAll(), [leases]);
 
   return (
     <PluginCommandRegistrations
