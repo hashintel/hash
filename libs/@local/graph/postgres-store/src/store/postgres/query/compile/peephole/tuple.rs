@@ -367,15 +367,17 @@ where
             .map(|(array, member)| {
                 compiler
                     .add_owned_parameter(array)
+                    .into_expr()
                     .cast(PostgresType::Array(Box::new(member.element_type.clone())))
             })
             .collect()
     } else {
         let mut elements: Vec<Vec<_>> = vec![Vec::new(); members.len()];
+
         for tuple in tuples {
             for (member_elements, parameter) in elements.iter_mut().zip(tuple) {
                 let (expression, _) = compiler.compile_parameter(parameter);
-                member_elements.push(expression);
+                member_elements.push(expression.into_expr());
             }
         }
 

@@ -1,4 +1,4 @@
-use core::iter::once;
+use core::{iter::once, num::NonZero};
 
 use hash_graph_store::{
     entity::EntityQueryPath,
@@ -259,15 +259,15 @@ impl PostgresQueryPath for EntityQueryPath<'_> {
             ),
             Self::FirstTypeTitle => (
                 Column::EntityEditionCache(EntityEditionCache::TypeTitles),
-                Some(JsonField::ArrayElement(1)),
+                Some(JsonField::ArrayElement(NonZero::<usize>::MIN)),
             ),
             Self::FirstLabel => (
                 Column::EntityEditionCache(EntityEditionCache::Labels),
-                Some(JsonField::ArrayElement(1)),
+                Some(JsonField::ArrayElement(NonZero::<usize>::MIN)),
             ),
             Self::FirstLabelProperty => (
                 Column::EntityEditionCache(EntityEditionCache::LabelProperties),
-                Some(JsonField::ArrayElement(1)),
+                Some(JsonField::ArrayElement(NonZero::<usize>::MIN)),
             ),
         }
     }

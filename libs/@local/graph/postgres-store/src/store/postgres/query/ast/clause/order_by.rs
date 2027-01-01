@@ -1,4 +1,4 @@
-use core::{fmt, ops::ControlFlow};
+use core::fmt;
 
 use crate::store::postgres::query::{Expression, NonEmptyVec, Transpile};
 
@@ -109,31 +109,6 @@ where
         Self {
             sort_by: sort_by.into(),
         }
-    }
-}
-
-/// Sort-key traversal for [`Expression::visit`] and [`Expression::visit_mut`].
-impl OrderByClause {
-    pub(in crate::store::postgres::query::ast) fn for_each_child<B>(
-        &self,
-        visitor: &mut impl FnMut(&Expression) -> ControlFlow<B>,
-    ) -> ControlFlow<B> {
-        for sort_by in &self.sort_by {
-            visitor(&sort_by.expression)?;
-        }
-
-        ControlFlow::Continue(())
-    }
-
-    pub(in crate::store::postgres::query::ast) fn for_each_child_mut<B>(
-        &mut self,
-        visitor: &mut impl FnMut(&mut Expression) -> ControlFlow<B>,
-    ) -> ControlFlow<B> {
-        for sort_by in &mut *self.sort_by {
-            visitor(&mut sort_by.expression)?;
-        }
-
-        ControlFlow::Continue(())
     }
 }
 

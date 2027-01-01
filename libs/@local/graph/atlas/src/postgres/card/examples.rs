@@ -2,7 +2,7 @@
 
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Binder, BoundStatement, ColumnName, CommonTableExpression, Constant, Correlation,
-    Expression, FromItem, Function, NonEmptyVec, Placeholder, PostgresType, ReferenceTable,
+    Expression, FromItem, Function, NonEmptyVec, ParameterIndex, PostgresType, ReferenceTable,
     SelectExpression, SelectList, SelectStatement, SimpleSelect, SortBy, Table, WindowDefinition,
     WithClause,
     table::{
@@ -23,7 +23,7 @@ use super::{
     },
     CardParameters, OwnedExample, RelationFacts, fact_at,
 };
-use crate::dataset::TemporalAxes;
+use crate::{dataset::TemporalAxes, math::nz};
 
 /// The field separator inside a stable hash's input, keeping the hashed tuple unambiguous.
 ///
@@ -146,7 +146,7 @@ const STRATIFIED_EXAMPLES: Correlation<Example> = Correlation::new("stratified_e
 const RANKED_EXAMPLES: Correlation<Example> = Correlation::new("ranked_examples");
 
 /// Builds the `relations` table: the type-table rows descending from the link root.
-fn relations(types: Placeholder, link_root: Placeholder) -> SelectStatement {
+fn relations(types: ParameterIndex, link_root: ParameterIndex) -> SelectStatement {
     const INHERITS: Correlation<EntityTypeInheritsFrom> = Correlation::new("inherits");
     const ROOT: Aliased<OntologyIds> = Aliased::of(Table::OntologyIds, "root");
 
@@ -288,13 +288,15 @@ const TARGET_CACHE: Aliased<EntityEditionCache> =
 
 /// The edition cache's first display label: `(<cache>.labels)[1]`.
 fn first_label(cache: Aliased<EntityEditionCache>) -> Expression {
-    cache.column(&EntityEditionCache::Labels).array_element(1)
+    cache
+        .column(&EntityEditionCache::Labels)
+        .array_element(nz!(1))
 }
 
 /// Builds the outputs of one raw example row.
 fn raw_example_outputs(
-    field_separator: Placeholder,
-    no_direct_type: Placeholder,
+    field_separator: ParameterIndex,
+    no_direct_type: ParameterIndex,
 ) -> Vec<SelectExpression> {
     // The base ids of the source's direct types lead its closure array, `direct_types` many. The
     // slice's first element is the representative type, and NULL when the edition lists none.
@@ -304,7 +306,7 @@ fn raw_example_outputs(
             lower: Box::new(Constant::U32(1).into()),
             upper: Box::new(SOURCE_CACHE.column(&EntityEditionCache::DirectTypes)),
         }),
-        index: 1,
+        index: nz!(1),
     };
 
     vec![
@@ -387,8 +389,8 @@ fn raw_example_outputs(
 fn raw_examples(
     axes: Axes,
     attachments: AttachmentVocabulary,
-    field_separator: Placeholder,
-    no_direct_type: Placeholder,
+    field_separator: ParameterIndex,
+    no_direct_type: ParameterIndex,
 ) -> SelectStatement {
     const SOURCE_META: Aliased<EntityTemporalMetadata> =
         Aliased::of(Table::EntityTemporalMetadata, "source_meta");
@@ -396,7 +398,7 @@ fn raw_examples(
         Aliased::of(Table::EntityTemporalMetadata, "target_meta");
 
     // <edge>.source names the link instance, with the wanted kind, outgoing
-    let attachment_join = |edge: Aliased<EntityEdge>, kind: Placeholder| {
+    let attachment_join = |edge: Aliased<EntityEdge>, kind: ParameterIndex| {
         vec![
             edge.column(&EntityEdge::SourceWebId)
                 .equal(LINKS.column(&Example::WebId)),
@@ -606,7 +608,10 @@ fn stratified_examples() -> SelectStatement {
 }
 
 /// Builds the `ranked_examples` table: each relation's pool in deterministic order.
-fn ranked_examples(field_separator: Placeholder, subgroup_pool: Placeholder) -> SelectStatement {
+fn ranked_examples(
+    field_separator: ParameterIndex,
+    subgroup_pool: ParameterIndex,
+) -> SelectStatement {
     // md5(relation_id::text || <separator> || source_direct_type): hashing the relation and
     // subgroup ids interleaves subgroups in an order that is deterministic yet uncorrelated
     // with subgroup names.

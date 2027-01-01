@@ -8,7 +8,8 @@
 
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Binder, BoundStatement, CommonTableExpression, Constant, Expression, FromItem,
-    NonEmptyVec, Placeholder, SelectList, SelectStatement, SimpleSelect, SortBy, Table, WithClause,
+    NonEmptyVec, ParameterIndex, SelectList, SelectStatement, SimpleSelect, SortBy, Table,
+    WithClause,
     table::{EntityEditionCache, OntologyIds},
 };
 use tokio_postgres::{Row, types::ToSql};
@@ -25,6 +26,7 @@ use crate::{
         postgres::PostgresDatasetError,
     },
     identity::OntologyRowId,
+    math::nz,
 };
 
 /// The output columns of the legend payload statements.
@@ -61,7 +63,7 @@ fn representative_joins(
     from: FromItem<'static>,
     cache: Aliased<EntityEditionCache>,
     representative_type: Aliased<OntologyIds>,
-    types: Placeholder,
+    types: ParameterIndex,
 ) -> FromItem<'static> {
     // LEFT JOIN ontology_ids AS representative_type
     //   ON representative_type.base_url = (cache.base_urls)[1]
@@ -71,12 +73,16 @@ fn representative_joins(
     from.left_join_on(
         representative_type.from_item(),
         vec![
-            representative_type
-                .column(&OntologyIds::BaseUrl)
-                .equal(cache.column(&EntityEditionCache::BaseUrls).array_element(1)),
-            representative_type
-                .column(&OntologyIds::Version)
-                .equal(cache.column(&EntityEditionCache::Versions).array_element(1)),
+            representative_type.column(&OntologyIds::BaseUrl).equal(
+                cache
+                    .column(&EntityEditionCache::BaseUrls)
+                    .array_element(nz!(1)),
+            ),
+            representative_type.column(&OntologyIds::Version).equal(
+                cache
+                    .column(&EntityEditionCache::Versions)
+                    .array_element(nz!(1)),
+            ),
         ],
     )
     .left_join_on(

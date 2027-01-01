@@ -191,21 +191,21 @@ macro_rules! impl_ontology_cursor {
                 _: &QueryTemporalAxes,
             ) -> Result<Self::Indices, Report<SelectCompilerError>> {
                 if let Some(parameters) = parameters {
-                    let base_url_expression = compiler.compile_parameter(&parameters.base_url).0;
-                    let version_expression = compiler.compile_parameter(&parameters.version).0;
+                    let (base_url_expression, _) = compiler.compile_parameter(&parameters.base_url);
+                    let (version_expression, _) = compiler.compile_parameter(&parameters.version);
 
                     Ok(VersionedUrlIndices {
                         base_url: compiler.add_cursor_selection(
                             &<$query_path>::BaseUrl,
                             identity,
-                            Some(base_url_expression),
+                            Some(base_url_expression.into()),
                             Ordering::Ascending,
                             None,
                         )?,
                         version: compiler.add_cursor_selection(
                             &<$query_path>::Version,
                             identity,
-                            Some(version_expression),
+                            Some(version_expression.into()),
                             Ordering::Descending,
                             None,
                         )?,

@@ -1,9 +1,10 @@
 //! Deduplicated SQL parameter management.
 //!
 //! The compiler allocates parameters through typed constructors on [`Parameters`]. Each distinct
-//! logical value (input binding, constant, temporal axis, etc.) is assigned a stable
-//! [`ParameterIndex`], and identical requests yield the same index. The interpreter later uses
-//! the reverse mapping to bind runtime values in the correct `$N` order.
+//! logical value (input binding, constant, temporal axis, etc.) is assigned a stable 0-based
+//! [`ParameterId`], and identical requests yield the same ID. An ID converts to the 1-based SQL
+//! position [`ParameterIndex`] it renders as (`$N`, with `N` one above the ID). The interpreter
+//! later uses the reverse mapping to bind runtime values in the correct `$N` order.
 
 use alloc::alloc::Global;
 use core::{
@@ -11,7 +12,7 @@ use core::{
     fmt::{self, Display},
 };
 
-use hash_graph_postgres_store::store::postgres::query::{Expression, PostgresType};
+use hash_graph_postgres_store::store::postgres::query::{Expression, ParameterIndex, PostgresType};
 use hashql_core::{
     collections::{FastHashMap, fast_hash_map_in},
     id::{self, Id as _, IdVec},
@@ -27,19 +28,26 @@ use postgres_types::ToSql;
 id::newtype!(
     /// Index of a SQL parameter in the compiled query, rendered as `$N` by the SQL formatter.
     #[id(display = !, const)]
-    pub struct ParameterIndex(u32 is 0..=u32::MAX)
+    pub struct ParameterId(u32 is 0..=u32::MAX)
 );
 
-impl Display for ParameterIndex {
+impl Display for ParameterId {
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(fmt, "${}", self.as_u32() + 1)
+        Display::fmt(&ParameterIndex::from(*self), fmt)
     }
 }
 
-impl From<ParameterIndex> for Expression {
+impl From<ParameterId> for ParameterIndex {
     #[inline]
-    fn from(value: ParameterIndex) -> Self {
-        Self::Parameter(value.as_usize() + 1)
+    fn from(value: ParameterId) -> Self {
+        Self::new(value.as_usize() + 1).unwrap_or_else(|| unreachable!("provably non-zero"))
+    }
+}
+
+impl From<ParameterId> for Expression {
+    #[inline]
+    fn from(value: ParameterId) -> Self {
+        Self::Parameter(value.into())
     }
 }
 
@@ -68,7 +76,7 @@ impl From<ParameterKind> for PostgresType {
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct Parameter {
-    pub index: ParameterIndex,
+    pub index: ParameterId,
     pub kind: ParameterKind,
 }
 
@@ -153,13 +161,13 @@ impl fmt::Display for TemporalAxis {
 
 /// Deduplicating parameter catalog for a compiled query.
 ///
-/// The compiler requests parameters through typed constructors. Each request returns a stable
-/// [`ParameterIndex`], and identical requests yield the same index.
+/// The compiler requests parameters through typed constructors. Each request returns a
+/// [`Parameter`] carrying a stable [`ParameterId`], and identical requests yield the same ID.
 ///
 /// The interpreter uses the reverse mapping to bind runtime values in the correct order.
 pub struct Parameters<'heap, A: Allocator = Global> {
-    lookup: FastHashMap<ParameterValue<'heap>, ParameterIndex, A>,
-    reverse: IdVec<ParameterIndex, ParameterValue<'heap>, A>,
+    lookup: FastHashMap<ParameterValue<'heap>, ParameterId, A>,
+    reverse: IdVec<ParameterId, ParameterValue<'heap>, A>,
 }
 
 impl<'heap, A: Allocator> Parameters<'heap, A> {
@@ -269,14 +277,18 @@ impl<A: Allocator> AuxiliaryParameters<A> {
     }
 
     /// Pushes a value and returns its 1-based parameter index (`$N`).
-    pub(crate) fn push(&mut self, value: impl ToSql + Sync + 'static) -> usize
+    pub(crate) fn push(&mut self, value: impl ToSql + Sync + 'static) -> ParameterIndex
     where
         A: Clone,
     {
         let alloc = self.parameters.allocator().clone();
+
+        let index = ParameterIndex::new(self.parameters.len() + self.initial_offset + 1)
+            .unwrap_or_else(|| unreachable!("provably non-zero"));
+
         self.parameters.push(Box::new_in(value, alloc));
 
-        self.parameters.len() + self.initial_offset
+        index
     }
 
     /// Returns the number of auxiliary parameters allocated.
