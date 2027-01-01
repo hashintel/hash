@@ -59,7 +59,7 @@ describe("toScheduleTriggerRow", () => {
     });
   });
 
-  it("shows a schedule with a blank name by when it runs, and as off while it's paused", () => {
+  it("shows a schedule with a blank name by when it runs, and as off while it isn't active", () => {
     expect(
       toScheduleTriggerRow(
         schedule({
@@ -73,11 +73,11 @@ describe("toScheduleTriggerRow", () => {
 });
 
 describe("getScheduleSummary", () => {
-  it("counts the schedules that are on and those that are paused, leaving out a count that's zero", () => {
+  it("counts the schedules that are on and those that are off, leaving out a count that's zero", () => {
     expect(
       getScheduleSummary([row("a", true), row("b", false), row("c", true)]),
-    ).toBe("2 on · 1 paused");
-    expect(getScheduleSummary([row("a", false)])).toBe("1 paused");
+    ).toBe("2 on, 1 off");
+    expect(getScheduleSummary([row("a", false)])).toBe("1 off");
     expect(getScheduleSummary([row("a", true)])).toBe("1 on");
   });
 
@@ -100,7 +100,7 @@ describe("filterTriggerRows", () => {
       textsOf(filterTriggerRows(rows, { state: "on", search: "" })),
     ).toEqual(["Every Monday"]);
     expect(
-      textsOf(filterTriggerRows(rows, { state: "paused", search: "" })),
+      textsOf(filterTriggerRows(rows, { state: "off", search: "" })),
     ).toEqual(["Monthly report", "Every Friday"]);
   });
 
@@ -112,7 +112,7 @@ describe("filterTriggerRows", () => {
 
   it("applies the state and the search together", () => {
     expect(
-      textsOf(filterTriggerRows(rows, { state: "paused", search: "mon" })),
+      textsOf(filterTriggerRows(rows, { state: "off", search: "mon" })),
     ).toEqual(["Monthly report"]);
   });
 });

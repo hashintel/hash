@@ -69,11 +69,14 @@ export const TextTransformField = (
   return (
     <>
       <Form.Field
+        size="sm"
         layout="inline"
         label="Operation"
+        required={input.required}
         errors={operationErrors.length > 0 ? operationErrors : undefined}
       >
         <Select<TextTransform["operation"]>
+          size="sm"
           items={textTransformOperations}
           value={transform?.operation ?? null}
           placeholder="Choose…"
@@ -91,19 +94,23 @@ export const TextTransformField = (
       {transform?.operation === "split" && (
         <>
           <Form.Field
+            size="sm"
             layout="inline"
             label="Separator"
+            required
             errors={separatorErrors.length > 0 ? separatorErrors : undefined}
           >
             <TextInput
+              size="sm"
               value={transform.separator}
               placeholder="e.g. @"
               invalid={separatorErrors.length > 0}
               onChange={(separator) => save({ ...transform, separator })}
             />
           </Form.Field>
-          <Form.Field layout="inline" label="Keep">
+          <Form.Field size="sm" layout="inline" label="Keep">
             <Select<Part>
+              size="sm"
               items={parts}
               required
               value={transform.part}

@@ -12,7 +12,13 @@ const nameWithType = css({
   alignItems: "center",
   gap: "1.5",
 });
-const typeIcon = css({ display: "flex", color: "fg.subtle" });
+/* As wide as the designs' 14px icon, which `Icon` has no size for, so that names start where they do there. */
+const typeIcon = css({
+  display: "flex",
+  justifyContent: "center",
+  width: "[14px]",
+  color: "fg.subtle",
+});
 
 /**
  * A step's input or output, or a flow input, by name after an icon for its type, with the type on hover. `shape` is

@@ -9,6 +9,7 @@ import {
 import { payloadKindSchemas } from "@local/hash-isomorphic-utils/flows/payload-schemas";
 
 import { InputField } from "./input-field";
+import { addButton } from "./shared/add-button";
 import { ConditionRows, UnreadableCondition } from "./shared/condition-rows";
 import { useRowKeys } from "./shared/use-row-keys";
 
@@ -199,7 +200,9 @@ const AddConditionMenu = ({ onPick }: { onPick: (row: NewRow) => void }) => {
           setQuery("");
         }
       }}
-      trigger={<FilterGroup.AddFilter renderAs="plusLabel" />}
+      trigger={
+        <FilterGroup.AddFilter renderAs="plusLabel" className={addButton} />
+      }
     />
   );
 };
@@ -291,6 +294,7 @@ export const PersonFilterField = (props: ComponentProps<typeof InputField>) => {
 
   return (
     <ConditionRows
+      required={input.required}
       rows={rows.map((row, index) => {
         const shared = {
           rowKey: `person-condition-${getRowKey(index)}`,

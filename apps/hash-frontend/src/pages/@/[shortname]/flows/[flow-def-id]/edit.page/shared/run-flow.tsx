@@ -385,6 +385,8 @@ export const RunFlowDialog = ({ onRun, ...formProps }: RunFormProps) => {
   );
 };
 
+const runButton = css({ display: "inline-flex" });
+
 /**
  * Runs the flow: a button that opens a form for the flow's inputs under it, disabled while the flow can't be run, saying why.
  * Given a run's inputs, it re-runs the flow, and the form starts with them.
@@ -394,10 +396,12 @@ export const RunFlow = ({
   editorState,
   ranInputs = null,
   saveRefusedReason,
+  onBlockedPress,
   onRun,
 }: FlowRunner & {
   /** The inputs of the run to run again, if this re-runs one. */
   ranInputs?: FlowInputValues | null;
+  onBlockedPress?: () => void;
 }) => {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -406,18 +410,34 @@ export const RunFlow = ({
 
   return (
     <>
-      <Button
-        ref={buttonRef}
-        variant="subtle"
-        size="sm"
-        iconName={ranInputs ? "rotate" : "play"}
-        pressed={formOpen}
-        disabled={blocker !== null || running}
-        tooltip={blocker ?? undefined}
-        onClick={() => setFormOpen((open) => !open)}
+      {/* A disabled button has no click, but its press still reaches what it's in, as do keys from its tooltip's focus. */}
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
+      <span
+        className={runButton}
+        onPointerDown={({ button }) => {
+          if (blocker !== null && button === 0) {
+            onBlockedPress?.();
+          }
+        }}
+        onKeyDown={({ key }) => {
+          if (blocker !== null && (key === "Enter" || key === " ")) {
+            onBlockedPress?.();
+          }
+        }}
       >
-        {ranInputs ? "Re-run" : "Run"}
-      </Button>
+        <Button
+          ref={buttonRef}
+          variant="subtle"
+          size="sm"
+          iconName={ranInputs ? "rotate" : "play"}
+          pressed={formOpen}
+          disabled={blocker !== null || running}
+          tooltip={blocker ?? undefined}
+          onClick={() => setFormOpen((open) => !open)}
+        >
+          {ranInputs ? "Re-run" : "Run"}
+        </Button>
+      </span>
       {formOpen && (
         <RunFlowForm
           triggerRef={buttonRef}

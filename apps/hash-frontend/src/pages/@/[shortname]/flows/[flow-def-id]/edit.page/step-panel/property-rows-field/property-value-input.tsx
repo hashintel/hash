@@ -61,6 +61,7 @@ export const PropertyValueInput = ({
 
     return (
       <Select<string>
+        size="sm"
         items={items}
         value={value === undefined ? null : String(value)}
         placeholder="Choose…"
@@ -99,6 +100,7 @@ export const PropertyValueInput = ({
   if (valueKind.kind === "Number") {
     return (
       <NumberInput
+        size="sm"
         width="xs"
         value={typeof value === "number" && draft === undefined ? value : null}
         min={-Number.MAX_VALUE}
@@ -124,6 +126,7 @@ export const PropertyValueInput = ({
 
   return (
     <TextInput
+      size="sm"
       type={kind === "Date" ? "date" : "text"}
       value={draft ?? (value === undefined ? "" : String(value))}
       placeholder={kind === "DateTime" ? "YYYY-MM-DDTHH:mm:ssZ" : undefined}

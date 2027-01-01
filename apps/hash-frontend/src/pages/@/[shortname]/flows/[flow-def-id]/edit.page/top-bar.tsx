@@ -147,6 +147,7 @@ export const TopBar = ({
   flowRuns,
   onViewChange,
   onOpenRun,
+  onRunTried,
   onRename,
   saveStatus,
   saveRefusedReason,
@@ -175,6 +176,8 @@ export const TopBar = ({
   onViewChange: (view: FlowEditorView) => void;
   /** Shows another of the flow's runs. */
   onOpenRun: (flowRunEntityId: EntityId) => void;
+  /** Run was pressed while the flow can't be run. */
+  onRunTried: () => void;
   onRename: (name: string) => void;
   saveStatus: FlowSaveStatus;
   /** Why the API refused the latest edits, if it did. */
@@ -289,6 +292,7 @@ export const TopBar = ({
               webId={webId}
               editorState={editorState}
               saveRefusedReason={saveRefusedReason}
+              onBlockedPress={onRunTried}
               onRun={onRun}
             />
             <EllipsisMenu

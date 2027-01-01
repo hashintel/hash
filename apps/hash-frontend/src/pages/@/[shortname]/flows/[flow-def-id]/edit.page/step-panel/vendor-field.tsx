@@ -17,11 +17,13 @@ const vendorItems: SelectItem<Vendor>[] = [
  */
 export const VendorField = () => (
   <Form.Field
+    size="sm"
     layout="inline"
     label="Model"
     descriptionBottom="Each run sends the text, or the entities' types and selected properties, to OpenAI, along with the instructions, categories and any category descriptions."
   >
     <Select<Vendor>
+      size="sm"
       required
       items={vendorItems}
       value="openAi"

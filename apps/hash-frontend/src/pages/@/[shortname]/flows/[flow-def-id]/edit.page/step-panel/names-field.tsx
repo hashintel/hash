@@ -61,12 +61,15 @@ export const NamesField = (props: ComponentProps<typeof InputField>) => {
 
   return (
     <Form.Field
+      size="sm"
       layout="block"
       label={label}
+      required={input.required}
       errors={errors.length > 0 ? errors : undefined}
       descriptionBottom={input.description}
     >
       <TagsInput
+        size="sm"
         required={input.required}
         value={saved}
         placeholder="Add a name…"

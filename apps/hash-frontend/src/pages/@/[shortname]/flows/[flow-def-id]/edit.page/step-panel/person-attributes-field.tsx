@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 
 import { Button, Form, TextInput } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
 import { isBuiltSource } from "@local/hash-isomorphic-utils/flows/built-sources";
 import { validatePersonAttributeName } from "@local/hash-isomorphic-utils/flows/person-attributes";
 import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step-shapes";
@@ -12,6 +11,7 @@ import { getPathInSource } from "./field-problems";
 import { InputField } from "./input-field";
 import { brokenSourceCodes, getSkipNote } from "./input-sources";
 import { AttributeValuePicker } from "./person-attributes-field/attribute-value-picker";
+import { addButton } from "./shared/add-button";
 import { UnreadableCondition } from "./shared/condition-rows";
 
 import type { RowSource, RowValue } from "./property-rows-field/property-form";
@@ -24,8 +24,6 @@ import type { ComponentProps } from "react";
 type AttributeRow = { attribute: string; from: ValueSource };
 
 const label = "Attributes";
-
-const addButton = css({ alignSelf: "flex-start" });
 
 const isRowValue = (value: unknown): value is RowValue =>
   typeof value === "string" ||
@@ -249,6 +247,7 @@ export const PersonAttributesField = (
 
         return (
           <Form.Field
+            size="sm"
             key={attribute}
             layout="inline"
             as="legend"
@@ -304,6 +303,7 @@ export const PersonAttributesField = (
         );
       })}
       <Form.Field
+        size="sm"
         layout="inline"
         as="legend"
         label={rows.length === 0 ? label : ""}
@@ -321,6 +321,7 @@ export const PersonAttributesField = (
           </Button>
         ) : (
           <TextInput
+            size="sm"
             autoFocus
             value={newName}
             placeholder="Attribute name, e.g. title"
