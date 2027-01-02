@@ -9,14 +9,16 @@
 import { createContext, use } from "react";
 
 import { petrinautNavigationStatesMatch } from "../../react/navigation/navigation";
-import { createAccessFamilies } from "./plugin-access";
+import { createAccessFamilies, createNavigate } from "./plugin-access";
 import { createSyncedStore } from "./plugin-editor/synced-store";
+import { createToursFamily } from "./plugin-tours";
 import { createWindowsFamily } from "./plugin-windows";
 
 import type { ExperimentRecord } from "../../react/experiments/context";
 import type { PetrinautNavigationState } from "../../react/navigation/navigation";
 import type { OpenWindow } from "../../react/state/open-windows";
 import type { ObjectViewRegistry } from "../object-views/object-view-registry";
+import type { TourPlayer } from "../tour/tour-player";
 import type { PetrinautPluginManifest } from "./define-petrinaut-plugin";
 import type {
   DocumentFamilies,
@@ -25,6 +27,7 @@ import type {
   PluginNotifications,
 } from "./plugin-access";
 import type { CanvasRegistration } from "./plugin-editor/canvas-registration";
+import type { TourNavigation } from "./plugin-tours";
 import type {
   DiagnosticsSnapshot,
   MinimalNetMetadata,
@@ -68,6 +71,8 @@ export interface PluginEditorRuntime {
   readonly families: DocumentFamilies;
   readonly notifications: PluginNotifications;
   readonly errorsFor: (pluginId: string) => PluginErrors;
+  /** The `tours` family of one plugin, by level. */
+  readonly toursFor: (pluginId: string) => ReturnType<typeof createToursFamily>;
   /** The `windows` family of one plugin, by level. */
   readonly windowsFor: (
     manifest: PetrinautPluginManifest,
@@ -78,7 +83,8 @@ export interface PluginEditorRuntime {
   /**
    * Marks this editor as the one in use, and returns the call that ends it.
    * The provider holds it for as long as it syncs this editor: the `windows`
-   * of an editor that is no longer synced refuse to change anything.
+   * and `tours` of an editor that is no longer synced refuse to change
+   * anything.
    */
   readonly hold: () => () => void;
 }
@@ -94,14 +100,41 @@ const haveSameEntries = (
   left.length === right.length &&
   left.every((entry, index) => entry === right[index]);
 
+/** Which of a document's editors is in use, for a tour that outlives one of them. */
+interface EditorInUse {
+  readonly get: () => TourNavigation;
+  readonly set: (editor: TourNavigation) => void;
+}
+
+export const createEditorInUse = (): EditorInUse => {
+  let inUse: TourNavigation | undefined;
+
+  return {
+    get: () => {
+      if (inUse === undefined) {
+        throw new Error("No plugin editor has been held yet.");
+      }
+
+      return inUse;
+    },
+    set: (editor) => {
+      inUse = editor;
+    },
+  };
+};
+
 export const createPluginEditor = ({
   generation,
   instance,
   canvas,
   objectViews,
+  tours,
+  editorInUse,
   snapshot,
 }: Pick<PluginEditorRuntime, "generation" | "instance" | "canvas"> & {
   readonly objectViews: ObjectViewRegistry;
+  readonly tours: TourPlayer;
+  readonly editorInUse: EditorInUse;
   readonly snapshot: PluginEditorSnapshot;
 }): PluginEditorRuntime => {
   const latest = createSyncedStore(snapshot.state);
@@ -114,7 +147,10 @@ export const createPluginEditor = ({
   const navigation = createSyncedStore(snapshot.navigation);
   const existingNets = createSyncedStore(snapshot.existingNets);
   const openWindows = createSyncedStore(snapshot.openWindows);
+  const navigate = createNavigate({ latest, navigation });
+  const tourNavigation = { navigation, navigate, latest };
   let inUse = true;
+  const isInUse = () => inUse;
 
   return {
     generation,
@@ -132,6 +168,7 @@ export const createPluginEditor = ({
       frameSceneAfterRender: canvas.frameSceneAfterRender,
       requestFrameOnNextRegistration: canvas.requestFrameOnNextRegistration,
       highlight: objectViews.highlight,
+      navigate,
     }),
     notifications: { add: (input) => latest.get().addNotification(input) },
     errorsFor: (pluginId) => ({
@@ -141,9 +178,14 @@ export const createPluginEditor = ({
           tags: { ...context?.tags, pluginId },
         }),
     }),
+    toursFor: (pluginId) =>
+      createToursFamily(
+        { tours, ...tourNavigation, editorInUse: editorInUse.get, isInUse },
+        pluginId,
+      ),
     windowsFor: ({ id, windowKinds }) =>
       createWindowsFamily(
-        { openWindows, records, latest, isInUse: () => inUse },
+        { openWindows, records, latest, isInUse },
         id,
         windowKinds,
       ),
@@ -179,6 +221,7 @@ export const createPluginEditor = ({
     },
     hold: () => {
       inUse = true;
+      editorInUse.set(tourNavigation);
 
       return () => {
         inUse = false;

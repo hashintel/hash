@@ -39,6 +39,7 @@ import { PetrinautPresentationProvider } from "./presentation/presentation-provi
 import { OverlayHost } from "./shared/overlay-host";
 import { Stack } from "./shared/stack";
 import { noSlots, PetrinautSlotsContext } from "./slots-context";
+import { TourPlayerProvider } from "./tour/tour-player-provider";
 import { EditorView } from "./views/Editor/editor-view";
 
 import type { PetrinautNavigationController } from "../react/navigation/navigation";
@@ -237,13 +238,15 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
               className={cx(editorRootStyle, highlightStyle, "petrinaut-root")}
             >
               <ObjectViewsProvider>
-                <PetrinautPluginsProvider
-                  plugins={[fpsCounterPlugin, documentViewPlugin, ...plugins]}
-                >
-                  <EditorView
-                    hideNetManagementControls={hideNetManagementControls}
-                  />
-                </PetrinautPluginsProvider>
+                <TourPlayerProvider>
+                  <PetrinautPluginsProvider
+                    plugins={[fpsCounterPlugin, documentViewPlugin, ...plugins]}
+                  >
+                    <EditorView
+                      hideNetManagementControls={hideNetManagementControls}
+                    />
+                  </PetrinautPluginsProvider>
+                </TourPlayerProvider>
               </ObjectViewsProvider>
               <ResolvingOverlay />
               <OverlayHost ref={portalContainerRef} />

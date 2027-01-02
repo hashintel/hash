@@ -15,9 +15,12 @@ import {
   useEditorActions,
   useEditorState,
 } from "../../react/state/editor-context";
+import { useOpenVisualizer } from "../../react/state/use-open-net-visualizers";
 import { useRevealInEditor } from "../../react/state/use-reveal-in-editor";
 import { ObjectViewsContext } from "../object-views/use-object-view";
+import { TourPlayerContext } from "../tour/tour-player-context";
 import {
+  createEditorInUse,
   createPluginEditor,
   PluginEditorContext,
   type PluginEditorRuntime,
@@ -43,6 +46,8 @@ const usePluginEditorSnapshot = (): PluginEditorSnapshot => {
   const reveal = useRevealInEditor();
   const navigation = usePetrinautNavigation();
   const openWindows = useEditorState((editor) => editor.openWindows);
+  const hasSelection = useEditorState((editor) => editor.selection.size > 0);
+  const visualizerId = useOpenVisualizer()?.id;
 
   return {
     state: {
@@ -51,6 +56,11 @@ const usePluginEditorSnapshot = (): PluginEditorSnapshot => {
       setTitle,
       createNewNet,
       loadPetriNet,
+      openVisualizer:
+        visualizerId === undefined
+          ? undefined
+          : { type: "visualizer", id: visualizerId },
+      hasSelection,
       clearSelection,
       navigate: navigation.navigate,
       reveal,
@@ -108,9 +118,18 @@ const PluginEditorSync = ({
 export const PluginEditorProvider = ({ children }: { children: ReactNode }) => {
   const instance = useCoreInstance();
   const objectViews = use(ObjectViewsContext);
+  const tours = use(TourPlayerContext);
   const [canvas] = useState(createCanvasRegistration);
   const snapshot = usePluginEditorSnapshot();
-  const parts = { instance, canvas, objectViews, snapshot };
+  const [editorInUse] = useState(createEditorInUse);
+  const parts = {
+    instance,
+    canvas,
+    objectViews,
+    tours,
+    editorInUse,
+    snapshot,
+  };
   const [editor, setEditor] = useState(() =>
     createPluginEditor({ generation: 0, ...parts }),
   );

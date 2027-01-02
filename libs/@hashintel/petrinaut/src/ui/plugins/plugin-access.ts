@@ -4,7 +4,8 @@
  * `createAccessFamilies` builds one object per family and level, once per
  * document; each writer spreads its reader. `AccessApi` reads its member types
  * from that table, so the `api` type and the runtime object cannot drift. The
- * `windows` family is built per plugin, in `plugin-windows.ts`.
+ * `tours` and `windows` families are built per plugin, in `plugin-tours.ts` and
+ * `plugin-windows.ts`.
  */
 
 import { inlineImports, resolvedLibraries } from "@hashintel/petrinaut-core";
@@ -31,6 +32,12 @@ import type {
 import type { AddNotificationInput } from "../../react/notifications/context";
 import type { PetrinautRevealTarget } from "../../react/state/use-reveal-in-editor";
 import type { ObjectViewRegistry } from "../object-views/object-view-registry";
+import type {
+  PluginTours,
+  PluginToursReader,
+  TourRefusal,
+  TourState,
+} from "./plugin-tours";
 import type {
   PluginWindows,
   PluginWindowsReader,
@@ -67,7 +74,7 @@ export type EditResult<Value = undefined> =
 
 /** A sentence explaining a refusal, e.g. for a toast or an AI tool's output. */
 export const describeRefusal = (
-  reason: EditRefusal | WindowRefusal,
+  reason: EditRefusal | TourRefusal | WindowRefusal,
 ): string => {
   switch (reason.kind) {
     case "no-such-experiment":
@@ -83,7 +90,13 @@ export const describeRefusal = (
     case "no-view":
       return "This window has no view to change. Only the window of a metric has one.";
     case "editor-replaced":
-      return "The host replaced the editor this `windows` came from. The plugin's hook has the new one.";
+      return "The host replaced the editor this call was made on. The plugin's hook has the new one.";
+    case "no-such-step":
+      return "The tour does not have the step it is to start at.";
+    case "not-running":
+      return "No tour with this key is running.";
+    case "not-your-tour":
+      return "Another plugin started this tour.";
     case "invalid":
       return reason.message;
     case "no-title-setter":
@@ -248,7 +261,7 @@ export interface PluginNets extends PluginNetsReader {
 }
 
 /** Editor state the actions read when called, copied after every commit. */
-export interface PluginEditorState extends WindowActions {
+export interface PluginEditorState extends WindowActions, TourState {
   readonly readOnlyReason: ReadOnlyReason | null;
   readonly activeComponentId: string | null;
   readonly setTitle: ((title: string) => void) | undefined;
@@ -257,12 +270,10 @@ export interface PluginEditorState extends WindowActions {
     title: string;
   }) => void;
   readonly loadPetriNet: (netId: string) => void;
-  readonly clearSelection: () => void;
   readonly navigate: (
     update: PetrinautNavigationUpdate<PetrinautNavigationState>,
     intent: PetrinautNavigationIntent,
   ) => boolean;
-  readonly reveal: (target: PetrinautRevealTarget) => void;
   readonly requestDiagnostics: LanguageClient["requestDiagnostics"];
   readonly runExperiment: PetrinautExperimentHost["runExperiment"];
   readonly addNotification: (input: AddNotificationInput) => string;
@@ -282,6 +293,7 @@ interface PluginEditorPorts {
   readonly frameSceneAfterRender: () => Promise<unknown>;
   readonly requestFrameOnNextRegistration: () => void;
   readonly highlight: ObjectViewRegistry["highlight"];
+  readonly navigate: PluginEditor["navigate"];
 }
 
 const readDocument = ({
@@ -446,21 +458,32 @@ const navigationActionFor = (
   return changed?.[1] ?? "mode";
 };
 
+/** `PluginEditor["navigate"]`, with the action the host's navigation is told of. */
+export const createNavigate =
+  ({
+    latest,
+    navigation,
+  }: Pick<
+    PluginEditorPorts,
+    "latest" | "navigation"
+  >): PluginEditor["navigate"] =>
+  (update) => {
+    latest.get().navigate(update, {
+      cause: "user",
+      action: navigationActionFor(navigation.get(), update),
+    });
+  };
+
 const readEditor = ({ navigation }: PluginEditorPorts): PluginEditorReader => ({
   navigation,
 });
 
 const writeEditor = (
-  { latest, navigation, highlight }: PluginEditorPorts,
+  { latest, navigate, highlight }: PluginEditorPorts,
   reader: PluginEditorReader,
 ): PluginEditor => ({
   ...reader,
-  navigate: (update) => {
-    latest.get().navigate(update, {
-      cause: "user",
-      action: navigationActionFor(navigation.get(), update),
-    });
-  },
+  navigate,
   reveal: (target) => latest.get().reveal(target),
   highlight,
 });
@@ -514,9 +537,16 @@ export const createAccessFamilies = (ports: PluginEditorPorts) => {
 /** The families of one document, the same for every plugin. */
 export type DocumentFamilies = ReturnType<typeof createAccessFamilies>;
 
-/** The families of one plugin: the document's, and `windows`, which knows the plugin and its kinds. */
+/**
+ * The families of one plugin: the document's, `tours`, which knows the plugin,
+ * and `windows`, which knows its kinds too.
+ */
 type AccessFamilies<Kinds = Readonly<Record<never, never>>> =
   DocumentFamilies & {
+    readonly tours: {
+      readonly read: PluginToursReader;
+      readonly write: PluginTours;
+    };
     readonly windows: {
       readonly read: PluginWindowsReader<Kinds>;
       readonly write: PluginWindows<Kinds>;
@@ -555,5 +585,6 @@ export const accessApi = (families: AccessFamilies, access: PluginAccess) => ({
   }),
   ...(access.editor && { editor: families.editor[access.editor] }),
   ...(access.nets && { nets: families.nets[access.nets] }),
+  ...(access.tours && { tours: families.tours[access.tours] }),
   ...(access.windows && { windows: families.windows[access.windows] }),
 });

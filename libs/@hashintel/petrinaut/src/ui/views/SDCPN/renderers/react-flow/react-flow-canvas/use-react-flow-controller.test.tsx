@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 
-import { act, renderHook } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+} from "@testing-library/react";
+import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useReactFlowController } from "./use-react-flow-controller";
@@ -46,6 +54,7 @@ describe("useReactFlowController", () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
@@ -122,6 +131,37 @@ describe("useReactFlowController", () => {
       await vi.advanceTimersByTimeAsync(1_500);
     });
     await expect(frame).resolves.toBe("timed-out");
+  });
+
+  it("lands a move under way when the canvas hides", () => {
+    stallFrames();
+    const Canvas = ({ target }: { target: CanvasViewport }) => {
+      const { controller } = useReactFlowController({
+        ...defaultProps,
+        animated: true,
+      });
+
+      return (
+        <button
+          type="button"
+          onClick={() => controller.setViewport(target, { animate: true })}
+        >
+          Move
+        </button>
+      );
+    };
+    const target = { x: 120, y: -40, zoom: 2 };
+    const at = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <Canvas target={target} />
+      </Activity>
+    );
+    const { rerender } = render(at("visible"));
+    fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    expect(setViewport).not.toHaveBeenCalled();
+
+    rerender(at("hidden"));
+    expect(setViewport.mock.calls).toEqual([[target]]);
   });
 
   it("reports where a move under way will come to rest", () => {

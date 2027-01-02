@@ -18,8 +18,13 @@ import { useAssistantChoice } from "../../plugins/plugin-assistant";
 import { useCanvasRegistration } from "../../plugins/plugin-editor";
 import { PluginRoots } from "../../plugins/plugin-outlets";
 import { Stack } from "../../shared/stack";
+import { TourCardHostContext } from "../../tour/tour-card-host";
 import { NotebookView } from "../Notebook/notebook-view";
 import { PetrinautIconProvider } from "../shared/icon-provider";
+import {
+  createWindowFrames,
+  WindowFramesContext,
+} from "../shared/window-frames";
 import { BottomBar } from "./components/BottomBar/bottom-bar";
 import { TopBar } from "./components/TopBar/top-bar";
 import { CanvasRegion } from "./editor-view/canvas-region";
@@ -76,6 +81,16 @@ const workspaceStyle = css({
   minHeight: "[0]",
 });
 
+// Over the layer of the windows, which would cover the card of a tour, and
+// under the menus, tooltips and dialogs.
+const tourCardHostStyle = css({
+  position: "absolute",
+  inset: "[0]",
+  overflow: "hidden",
+  pointerEvents: "none",
+  zIndex: "[calc(var(--z-index-sticky) + 5)]",
+});
+
 const editViewSelectorSpaceStyle = css({
   width: "[var(--edit-view-selector-width)]",
   flexShrink: "0",
@@ -108,6 +123,8 @@ const EditorViewContent = ({
   // every token.
   const hasAssistant = useAssistantChoice().shownId !== undefined;
 
+  const [tourCardHost, setTourCardHost] = useState<HTMLElement | null>(null);
+  const [windowFrames] = useState(createWindowFrames);
   const [isEmptyNetPromptDismissed, setEmptyNetPromptDismissed] =
     useState(false);
 
@@ -141,59 +158,67 @@ const EditorViewContent = ({
 
       <TopBar hideNetManagementControls={hideNetManagementControls} />
 
-      <Stack direction="row" className={rowContainerStyle}>
-        {globalMode === "simulate" && <SimulateViewTabs />}
-        <SimulationWorkspace>
-          {globalMode === "simulate" ? (
-            <SimulateView />
-          ) : (
-            <div className={workspaceStyle}>
-              {showsViewSelector && <EditViewSelector />}
-              <Activity mode={canvasShows ? "visible" : "hidden"}>
-                <div className={canvasContainerStyle}>
-                  <LeftSideBar />
-                  <PropertiesPanel />
-                  <CanvasRegion
-                    onControllerChange={registerController}
-                    visualizerHeaderStart={
-                      showsViewSelector ? (
+      <WindowFramesContext value={windowFrames}>
+        <Stack direction="row" className={rowContainerStyle}>
+          {globalMode === "simulate" && <SimulateViewTabs />}
+          <SimulationWorkspace>
+            {globalMode === "simulate" ? (
+              <SimulateView />
+            ) : (
+              <div className={workspaceStyle}>
+                {showsViewSelector && <EditViewSelector />}
+                <Activity mode={canvasShows ? "visible" : "hidden"}>
+                  <div className={canvasContainerStyle}>
+                    <LeftSideBar />
+                    <PropertiesPanel />
+                    <TourCardHostContext value={tourCardHost}>
+                      <CanvasRegion
+                        onControllerChange={registerController}
+                        visualizerHeaderStart={
+                          showsViewSelector ? (
+                            <div
+                              aria-hidden
+                              className={editViewSelectorSpaceStyle}
+                            />
+                          ) : null
+                        }
+                      />
+                    </TourCardHostContext>
+                    {!isEmptyNetPromptDismissed && (
+                      <EmptyNetPrompt
+                        onDismiss={() => setEmptyNetPromptDismissed(true)}
+                      />
+                    )}
+                    <BottomPanel />
+                  </div>
+                </Activity>
+                {/* An editor that only composes has no Definitions view. */}
+                {!composesOnly && netWithDefinitions === netKey && (
+                  <Activity mode={showsDefinitions ? "visible" : "hidden"}>
+                    <NotebookView
+                      key={netKey}
+                      toolbarStart={
                         <div
                           aria-hidden
                           className={editViewSelectorSpaceStyle}
                         />
-                      ) : null
-                    }
-                  />
-                  {!isEmptyNetPromptDismissed && (
-                    <EmptyNetPrompt
-                      onDismiss={() => setEmptyNetPromptDismissed(true)}
+                      }
                     />
-                  )}
-                  <BottomPanel />
-                </div>
-              </Activity>
-              {/* An editor that only composes has no Definitions view. */}
-              {!composesOnly && netWithDefinitions === netKey && (
-                <Activity mode={showsDefinitions ? "visible" : "hidden"}>
-                  <NotebookView
-                    key={netKey}
-                    toolbarStart={
-                      <div aria-hidden className={editViewSelectorSpaceStyle} />
-                    }
-                  />
-                </Activity>
-              )}
-            </div>
-          )}
-          <Activity mode={canvasShows ? "visible" : "hidden"}>
-            <BottomBar hasAiAssistant={hasAssistant} />
-          </Activity>
-          <SimulationCreationDrawer />
-        </SimulationWorkspace>
-        <EditorAssistantPanel />
-        <EditorResizers canvasShows={canvasShows} />
-        <EditorWindows kinds={windowKinds} />
-      </Stack>
+                  </Activity>
+                )}
+              </div>
+            )}
+            <Activity mode={canvasShows ? "visible" : "hidden"}>
+              <BottomBar hasAiAssistant={hasAssistant} />
+            </Activity>
+            <SimulationCreationDrawer />
+          </SimulationWorkspace>
+          <EditorAssistantPanel />
+          <EditorResizers canvasShows={canvasShows} />
+          <EditorWindows kinds={windowKinds} />
+          <div ref={setTourCardHost} className={tourCardHostStyle} />
+        </Stack>
+      </WindowFramesContext>
     </>
   );
 };

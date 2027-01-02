@@ -1006,7 +1006,7 @@ describe("a plugin's windows", () => {
 
     expect(late).toEqual(
       Array(3).fill(
-        "The host replaced the editor this `windows` came from. The plugin's hook has the new one.",
+        "The host replaced the editor this call was made on. The plugin's hook has the new one.",
       ),
     );
     expect(windowNames()).toEqual(names);

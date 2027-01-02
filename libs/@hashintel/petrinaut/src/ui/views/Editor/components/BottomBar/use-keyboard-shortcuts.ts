@@ -16,12 +16,12 @@ import {
   useEditorFields,
 } from "../../../../../react/state/editor-context";
 import { useOpenVisualizer } from "../../../../../react/state/use-open-net-visualizers";
+import { isFloatingKey } from "../../../../shared/floating-keys";
 import {
   copySelectionToClipboard,
   pasteFromClipboard,
 } from "../../shared/clipboard";
 import { pastedNamesMessage } from "../../shared/name-change-messages";
-import { isWindowKey } from "../../shared/window-frame/window-keys";
 
 import type { SelectionItem } from "@hashintel/petrinaut-core";
 
@@ -62,9 +62,9 @@ export const useKeyboardShortcuts = () => {
   const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
 
-    // These act on the canvas: Delete in a floating window would delete what
-    // is selected there.
-    if (isWindowKey(event)) {
+    // These act on the canvas: Delete in a floating window, or on the card of a
+    // tour, would delete what is selected there.
+    if (isFloatingKey(event)) {
       return;
     }
 

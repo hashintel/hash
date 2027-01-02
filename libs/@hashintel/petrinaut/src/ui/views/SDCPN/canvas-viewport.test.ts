@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  clearAreaOf,
   fitSceneViewport,
   fitViewportToBounds,
   isScenePointInView,
@@ -125,5 +126,51 @@ describe("fitSceneViewport", () => {
       { width: 1000, height: 1000 },
     );
     expect(result?.zoom).toBe(MAX_FIT_ZOOM);
+  });
+});
+
+describe("clearAreaOf", () => {
+  /** The canvas with a chat docked on its right, at the size of a laptop. */
+  const canvas = { x: 0, y: 48, width: 905, height: 882 };
+  const noPanels = { left: 0, right: 0, bottom: 0 };
+  const clearOf = (...windows: Parameters<typeof clearAreaOf>[2]) =>
+    clearAreaOf(canvas, noPanels, windows);
+  const whole = clearOf();
+
+  it("goes under a window in the corner, a gap away from it", () => {
+    expect(clearOf({ x: 401, y: 72, width: 480, height: 380 })).toEqual({
+      ...whole,
+      top: 420,
+    });
+  });
+
+  it("goes beside a window as tall as the canvas", () => {
+    expect(clearOf({ x: 500, y: 72, width: 380, height: 800 })).toEqual({
+      ...whole,
+      right: 484,
+    });
+  });
+
+  it("goes between two windows, and ignores how they overlap", () => {
+    expect(
+      clearOf(
+        { x: 40, y: 60, width: 600, height: 150 },
+        { x: 300, y: 80, width: 600, height: 160 },
+        { x: 40, y: 700, width: 800, height: 200 },
+      ),
+    ).toEqual({ ...whole, top: 208, bottom: 636 });
+  });
+
+  it("keeps the whole area when the windows leave no room, or are elsewhere", () => {
+    expect(clearOf({ x: 100, y: 100, width: 720, height: 700 })).toEqual(whole);
+    expect(clearOf({ x: 905, y: 48, width: 400, height: 882 })).toEqual(whole);
+  });
+
+  it("keeps clear of the panels too", () => {
+    expect(
+      clearAreaOf(canvas, { ...noPanels, left: 250 }, [
+        { x: 401, y: 72, width: 480, height: 380 },
+      ]),
+    ).toEqual({ ...whole, left: 250 + whole.left, top: 420 });
   });
 });

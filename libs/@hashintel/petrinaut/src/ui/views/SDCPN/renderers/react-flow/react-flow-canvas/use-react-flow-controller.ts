@@ -38,10 +38,13 @@ const fitScene = async (
   return "framed";
 };
 
-/** One camera for the life of the component, stopped when it unmounts. */
+/**
+ * One camera for the life of the component. A move under way lands when the
+ * canvas hides or unmounts, so that it shows again where the move was going.
+ */
 const useCamera = (options: ViewportAnimatorOptions): ViewportAnimator => {
   const [camera] = useState(() => createViewportAnimator(options));
-  useEffect(() => () => camera.cancel(), [camera]);
+  useEffect(() => () => camera.land(), [camera]);
   return camera;
 };
 

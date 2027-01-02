@@ -18,7 +18,7 @@ The editor and the [preview](layer:ui.preview) both mount it, so it imports noth
 3. `CanvasFrameStoreProvider` holds the values of the viewed simulation frame. It is keyed by `petriNetId`, the id of the document, so another document starts with an empty store.
 4. `ReactFlowCanvas`, the [React Flow renderer](layer:ui.views.canvas.react-flow), draws the scene and publishes a `CanvasController`. It mounts once the size of the container is known.
 
-`SDCPNView` also mounts `CursorTooltip` beside the renderer.
+`SDCPNView` also mounts `CursorTooltip` and `TourOverlay`, the card of a [tour](layer:ui.tour), beside the renderer.
 
 ## Interface
 

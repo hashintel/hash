@@ -69,6 +69,15 @@ the manifest's spec changes; `run` always calls the hook's latest handler,
 and a `when` of `false` disposes the registration until it holds again.
 Unmounting the host, as switching the plugin off does, disposes them all.
 
+## Tours
+
+`plugin-tours.ts` has the `tours` family, built per plugin like `windows`. It
+shows the canvas, keeps the way back, and hands the tour to the
+[tour player](layer:ui.tour) with the plugin's id in `startedBy`.
+`StoppedPluginTour` ends the tour of a plugin whose status is not `on`. A
+highlight is held by the host instead, because only the function it returned
+ends it, and that is lost with the host.
+
 ## Windows
 
 A window a plugin opens is an entry of the editor state's `openWindows`, like

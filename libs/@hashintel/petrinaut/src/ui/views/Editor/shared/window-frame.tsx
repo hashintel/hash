@@ -2,6 +2,7 @@ import { motionValue } from "motion";
 import {
   type PointerEvent,
   type ReactNode,
+  use,
   useEffect,
   useLayoutEffect,
   useState,
@@ -13,8 +14,10 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { usePanelPresence } from "../../../../react/state/panel-presence-context";
 import { usePanelSizes } from "../../../../react/state/panel-sizes-context";
+import { markFloatingKey } from "../../../shared/floating-keys";
 import { useAnimationsEnabled } from "../../../shared/use-animations-enabled";
 import { FloatingResizeHandles } from "../../shared/floating-resize-handles";
+import { WindowFramesContext } from "../../shared/window-frames";
 import { useFloatingPanel } from "./use-floating-panel";
 import {
   isPressOnBar,
@@ -28,7 +31,6 @@ import {
   useWindowHost,
   type WindowSize,
 } from "./window-frame/window-host";
-import { markWindowKey } from "./window-frame/window-keys";
 
 /** How far from the corner of the editor's row the first window opens, in pixels. */
 const firstOffset = 24;
@@ -173,6 +175,14 @@ export const WindowFrame = ({
     },
   };
 
+  // A window on its way back covers nothing.
+  const { register } = use(WindowFramesContext);
+  useLayoutEffect(() => {
+    const frame = panelRef.current;
+
+    return frame === null || leaving ? undefined : register(frame);
+  }, [panelRef, register, leaving]);
+
   useEffect(() => {
     if (takesFocus) {
       panelRef.current?.focus({ preventScroll: true });
@@ -204,7 +214,7 @@ export const WindowFrame = ({
         focusOnPress(event);
       }}
       onFocusCapture={bringToFront}
-      onKeyDownCapture={markWindowKey}
+      onKeyDownCapture={markFloatingKey}
     >
       <FloatingResizeHandles
         label={label}
