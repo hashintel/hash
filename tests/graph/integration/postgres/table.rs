@@ -10,8 +10,11 @@ use hash_graph_store::{
     entity::{
         CreateEntityParams, EntityTableFilter, EntityTableRow, EntityTableSortKey,
         EntityTableSorting, QueryEntitiesTableParams, QueryEntitiesTableResponse,
+        SummarizeEntitiesParams,
     },
+    filter::Filter,
     query::Ordering,
+    subgraph::temporal_axes::QueryTemporalAxesUnresolved,
 };
 use hash_graph_test_data::{data_type, entity, entity_type, property_type};
 use pretty_assertions::assert_eq;
@@ -1229,6 +1232,113 @@ async fn create_person_and_page(api: &mut DatabaseApi<'_>) {
     )
     .await
     .expect("the multi-type entity should be created");
+}
+
+#[tokio::test]
+async fn type_counts_match_inherited_filters_even_with_a_shared_ancestor() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = database
+        .seed([], [], [
+            r#"{
+                "$schema": "https://blockprotocol.org/types/modules/graph/0.3/schema/entity-type",
+                "kind": "entityType", "type": "object", "properties": {},
+                "$id": "https://blockprotocol.org/@alice/types/entity-type/building/v/1",
+                "title": "Building", "description": "A building."
+            }"#,
+            r#"{
+                "$schema": "https://blockprotocol.org/types/modules/graph/0.3/schema/entity-type",
+                "kind": "entityType", "type": "object", "properties": {},
+                "$id": "https://blockprotocol.org/@alice/types/entity-type/airport/v/1",
+                "title": "Airport", "description": "An airport.",
+                "allOf": [{"$ref": "https://blockprotocol.org/@alice/types/entity-type/building/v/1"}]
+            }"#,
+            r#"{
+                "$schema": "https://blockprotocol.org/types/modules/graph/0.3/schema/entity-type",
+                "kind": "entityType", "type": "object", "properties": {},
+                "$id": "https://blockprotocol.org/@alice/types/entity-type/landmark/v/1",
+                "title": "Landmark", "description": "A landmark.",
+                "allOf": [{"$ref": "https://blockprotocol.org/@alice/types/entity-type/building/v/1"}]
+            }"#,
+        ])
+        .await
+        .expect("the type hierarchy should seed");
+
+    let type_id = |slug| {
+        format!("https://blockprotocol.org/@alice/types/entity-type/{slug}/v/1")
+            .parse::<VersionedUrl>()
+            .expect("the type URL should parse")
+    };
+    let building = type_id("building");
+    let airport = type_id("airport");
+    let landmark = type_id("landmark");
+    for entity_type_ids in [
+        HashSet::from([building.clone()]),
+        HashSet::from([airport.clone()]),
+        HashSet::from([airport.clone(), landmark.clone()]),
+    ] {
+        api.create_entity(
+            api.account_id,
+            CreateEntityParams {
+                web_id: WebId::new(api.account_id),
+                entity_uuid: None,
+                decision_time: None,
+                entity_type_ids,
+                properties: PropertyObjectWithMetadata::from_parts(PropertyObject::empty(), None)
+                    .expect("the property object should build"),
+                confidence: None,
+                link_data: None,
+                draft: false,
+                policies: Vec::new(),
+                provenance: ProvidedEntityEditionProvenance {
+                    actor_type: ActorType::User,
+                    origin: OriginProvenance::from_empty_type(OriginType::Api),
+                    sources: Vec::new(),
+                },
+                read_only: false,
+            },
+        )
+        .await
+        .expect("the entity should be created");
+    }
+
+    // Exercise both the folded total and the separately filtered count.
+    for selection in [None, Some(vec![building.clone()])] {
+        let mut params = page_params(1);
+        params.include_summary = true;
+        params.filter.entity_type_ids = selection;
+        let response = api
+            .query_entities_table(api.account_id, params)
+            .await
+            .expect("the table query should succeed");
+        assert_eq!(response.rows.len(), 1);
+        let summary = response.summary.expect("the summary was requested");
+        assert_eq!(summary.count, 3);
+        assert_eq!(summary.entity_type_ids[&building], summary.count);
+        assert_eq!(summary.entity_type_ids[&airport], 2);
+        assert_eq!(summary.entity_type_ids[&landmark], 1);
+    }
+
+    let direct = Box::pin(api.summarize_entities(
+        api.account_id,
+        SummarizeEntitiesParams {
+            filter: Filter::for_entity_by_type_id(&building),
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            include_count: true,
+            include_drafts: false,
+            include_web_ids: false,
+            include_created_by_ids: false,
+            include_edition_created_by_ids: false,
+            include_type_ids: true,
+            include_type_titles: true,
+        },
+    ))
+    .await
+    .expect("the entity summary should succeed");
+    assert_eq!(direct.count, Some(3));
+    assert_eq!(
+        direct.type_ids,
+        Some(HashMap::from([(building, 1), (airport, 2), (landmark, 1)]))
+    );
 }
 
 #[tokio::test]

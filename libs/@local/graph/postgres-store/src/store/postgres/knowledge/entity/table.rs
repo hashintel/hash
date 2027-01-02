@@ -429,7 +429,7 @@ where
                     &policy_filter,
                     &scope_filter,
                     &temporal_axes,
-                    params.include_summary && count_matches_scope,
+                    EntitySummaryRequest::table_scope(params.include_summary, count_matches_scope),
                 )
                 .await?,
             )
@@ -709,7 +709,7 @@ where
         policy_filter: &Filter<'_, Entity>,
         scope_filter: &Filter<'_, Entity>,
         temporal_axes: &QueryTemporalAxes,
-        include_count: bool,
+        request: EntitySummaryRequest,
     ) -> Result<EntitySummaries, Report<QueryError>> {
         let mut compiler = SelectCompiler::new(Some(temporal_axes), INCLUDE_DRAFTS);
         compiler
@@ -719,16 +719,8 @@ where
             .add_filter(scope_filter)
             .change_context(QueryError)?;
 
-        let summary_query = EntitySummaryQuery::new(
-            &mut compiler,
-            EntitySummaryRequest {
-                count: include_count,
-                type_ids: true,
-                type_titles: true,
-                ..EntitySummaryRequest::default()
-            },
-        )
-        .expect("the type summaries should always be requested");
+        let summary_query = EntitySummaryQuery::new(&mut compiler, request)
+            .expect("the type summaries should always be requested");
 
         let (statement, parameters) = compiler.compile();
         // The table's temporal axes are a point in time, so an edition can only

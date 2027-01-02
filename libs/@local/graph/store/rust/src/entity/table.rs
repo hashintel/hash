@@ -448,7 +448,7 @@ pub struct EntityTableRow {
 pub struct EntityTableSummary {
     /// How many entities match the page's full filters.
     pub count: usize,
-    /// How many entities in the scope carry each (direct) type.
+    /// For each directly used type, how many entities in scope match it, including subtypes.
     pub entity_type_ids: HashMap<VersionedUrl, usize>,
     /// The display titles of the types in [`entity_type_ids`].
     ///

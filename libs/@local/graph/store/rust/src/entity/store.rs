@@ -484,6 +484,7 @@ pub struct SummarizeEntitiesResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "utoipa", schema(nullable = false))]
     pub edition_created_by_ids: Option<HashMap<ActorEntityUuid, usize>>,
+    /// How many matching editions carry each type directly.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "utoipa", schema(nullable = false))]
     pub type_ids: Option<HashMap<VersionedUrl, usize>>,
