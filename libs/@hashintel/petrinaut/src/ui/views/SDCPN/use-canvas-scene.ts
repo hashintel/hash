@@ -15,6 +15,7 @@ import { buildNetAdjacency, resolveCanvasFocus } from "./canvas-focus";
 import {
   buildCanvasScene,
   transitionLambdaTypes,
+  type CanvasLayout,
   type CanvasScene,
 } from "./canvas-scene";
 import { fusionSeverities } from "./fusion-links";
@@ -54,11 +55,13 @@ const useNetIndex = (
 /**
  * The scene for the active net, as the editor currently shows it. Takes the
  * canvas element so the highlight can wait for the pointer to stop moving
- * over it, and the canvas' pointer for the hover and the drag preview.
+ * over it, the canvas' pointer for the hover and the drag preview, and where
+ * the automatic layout draws each node, when the canvas draws that layout.
  */
 export const useCanvasScene = (
   canvasRef: React.RefObject<HTMLElement | null>,
   pointer: CanvasPointer,
+  layout: CanvasLayout | null = null,
 ): CanvasScene => {
   const { activeNet, activeComponentId } = use(ActiveNetContext);
   const { extensions, petriNetDefinition } = use(SDCPNContext);
@@ -145,6 +148,7 @@ export const useCanvasScene = (
     extensions,
     dimensions: compactNodes ? compactNodeDimensions : classicNodeDimensions,
     dragPreview,
+    layout,
     selectedIds,
     focus: resolveCanvasFocus({
       adjacency,

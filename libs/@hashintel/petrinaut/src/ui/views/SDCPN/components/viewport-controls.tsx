@@ -25,8 +25,8 @@ const containerStyle = css({
 
 const blurredBackground = css({ backdropFilter: "[blur(10px)]" });
 
-/** The button that stays pressed while the canvas follows the selection. */
-const followingStyle = css({
+/** A button that stays pressed while its option of the canvas is on. */
+const pressedStyle = css({
   "&[aria-pressed='true']": {
     color: "blue.s80",
     backgroundColor: "blue.s20",
@@ -49,9 +49,16 @@ export const ViewportControls: React.FC = () => {
   // renderer's own API.
   const { fitView, zoomIn, zoomOut } = useCanvasController();
   const { collapseAllPanels } = useEditorActions();
-  const { followSelection, setFollowSelection } = useUserSettingsFields(
+  const {
+    followSelection,
+    setFollowSelection,
+    automaticLayout,
+    setAutomaticLayout,
+  } = useUserSettingsFields(
     "followSelection",
     "setFollowSelection",
+    "automaticLayout",
+    "setAutomaticLayout",
   );
 
   const readInsets = useCanvasInsetsReader();
@@ -108,8 +115,23 @@ export const ViewportControls: React.FC = () => {
         }
         tooltipOptions={{ position: "left" }}
         iconName="bullseye"
-        className={cx(chromeBackground, followingStyle)}
+        className={cx(chromeBackground, pressedStyle)}
         onClick={() => setFollowSelection(!followSelection)}
+      />
+      <Button
+        size="sm"
+        variant="subtle"
+        aria-label="Automatic layout"
+        aria-pressed={automaticLayout}
+        tooltip={
+          automaticLayout
+            ? "The net is drawn in the order tokens flow. Click to draw your own layout."
+            : "Draw the net in the order tokens flow"
+        }
+        tooltipOptions={{ position: "left" }}
+        iconName="diagramProject"
+        className={cx(chromeBackground, pressedStyle)}
+        onClick={() => setAutomaticLayout(!automaticLayout)}
       />
       {presentation.showViewportSettings && (
         <>

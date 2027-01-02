@@ -6,7 +6,7 @@ The editor is organized around a central canvas where you build your net:
 
 - **Top bar** -- net management menu, optional title field, **Edit / Simulate / Actual** mode switcher, active-experiments indicator, recent-changes history. See [Top bar](#top-bar).
 - **Canvas** (center) -- the main workspace where places and transitions are displayed and connected. An open [visualizer of the net](net-visualizers.md) takes its place.
-- **Viewport controls** (bottom right of the canvas) -- zoom, fit, follow selection and viewport settings buttons. Plugins may add buttons below them; see [Plugins](visual-settings.md#plugins).
+- **Viewport controls** (bottom right of the canvas) -- zoom, fit, follow selection, automatic layout and viewport settings buttons. Plugins may add buttons below them; see [Plugins](visual-settings.md#plugins).
 - **Left sidebar** -- everything in the net, as the **Entities** tree or as **Definitions** you open and edit in place. See [Left sidebar](#left-sidebar).
 - **Properties panel** (right) -- opens when you select an entity, showing its configurable properties.
 - **Bottom panel** -- tabs for Diagnostics (code errors), Simulation Settings, and Timeline (during simulation).
@@ -372,5 +372,14 @@ A net written before names had a rule is brought to it when it is opened or impo
 ## Auto-layout
 
 From the hamburger menu, select **Layout**, or press **Cmd+Shift+L** (Ctrl+Shift+L on Windows/Linux) on the canvas, to apply an automatic graph layout (ELK) that rearranges all nodes, then fit the result inside the visible canvas around open side and bottom panels. The command-palette action and assistant layout action use the same sequence. The shortcut leaves text fields and code editors alone. Importing a net without positions also lays it out and fits it after the new canvas appears.
+
+**Automatic layout** in the viewport controls draws that layout without changing the net. While it is on, the canvas places each node where **Layout** would put it, left to right in the order tokens flow. The positions you gave the nodes stay in the net: turn it off and they are back. To keep the layout, run **Layout**, which writes the same positions to the net.
+
+- The layout follows the net as you edit it: adding or removing a node or an arc arranges the net again.
+- Nodes cannot be dragged while it is on.
+- Turning it on or off fits the whole net in the canvas, or centres the selection when the canvas follows it. So does each new arrangement after an edit: a place you add ends in view, where the layout puts it.
+- The nodes glide to their new places, and the arcs follow them. On a net of more than 80 nodes they go there in one step, as they do when **Animations** is off in Settings or your system asks for reduced motion.
+- The button stays pressed while it is on, and the choice is remembered.
+- It is a setting of the canvas: it works the same in every mode, and whether the left sidebar lists Entities or Definitions.
 
 Layout changes node positions and therefore creates an ordinary document change when positions move. The following fit changes only the saved viewport, not the document, mutation history, or provenance. This is useful after importing a net without positions or when a net has become cluttered, but it will not always be an improvement. The item is hidden on a read-only net, which cannot accept the move.

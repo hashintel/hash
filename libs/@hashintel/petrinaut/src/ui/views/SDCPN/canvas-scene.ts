@@ -203,10 +203,49 @@ export type CanvasScene = {
    * neighbourhood from the pane, so a hover leaves the other items untouched.
    */
   focusActive: boolean;
+  /**
+   * The automatic layout the nodes are drawn in, or null when they are drawn
+   * where the net holds them. A node drawn in a layout cannot be moved: the
+   * layout decides where it goes. A layout worked out again is another value,
+   * which tells a reader that the nodes were rearranged.
+   */
+  layout: CanvasLayout | null;
 };
 
 /** Where each dragged node is shown until its drag ends and commits. */
 export type CanvasDragPreview = ReadonlyMap<string, CanvasPoint>;
+
+/** Where the automatic layout draws each node, by node id. */
+export type CanvasLayout = ReadonlyMap<string, CanvasPoint>;
+
+/**
+ * How far from its place in the scene each node is drawn, by node id, while
+ * the nodes move to a new arrangement. A node it leaves out is in its place.
+ */
+export type CanvasNodeOffsets = ReadonlyMap<string, CanvasPoint>;
+
+/**
+ * The scene with each node drawn `offsets` away from its place. Arcs and
+ * fusion links name their nodes, so they follow.
+ */
+export const offsetScene = (
+  scene: CanvasScene,
+  offsets: CanvasNodeOffsets,
+): CanvasScene => ({
+  ...scene,
+  nodes: scene.nodes.map((node) => {
+    const offset = offsets.get(node.id);
+    return offset
+      ? {
+          ...node,
+          position: {
+            x: node.position.x + offset.x,
+            y: node.position.y + offset.y,
+          },
+        }
+      : node;
+  }),
+});
 
 export type CanvasSceneInput = {
   net: ActiveNetDefinition;
@@ -221,6 +260,12 @@ export type CanvasSceneInput = {
   extensions: PetrinautExtensionSettings;
   dimensions: RenderNodeDimensions;
   dragPreview: CanvasDragPreview;
+  /**
+   * Where the automatic layout draws each node. Without it, each node is
+   * drawn at the position the net holds. A node it leaves out, one added
+   * since it was worked out, is drawn at the position the net holds.
+   */
+  layout?: CanvasLayout | null;
   selectedIds: ReadonlySet<string>;
   focus: CanvasFocus;
   /** Places whose state visualizer stays open without a hover. */
@@ -233,11 +278,15 @@ export type CanvasSceneInput = {
 const positionOf = (
   item: { id: string; x: number; y: number },
   dragPreview: CanvasDragPreview,
+  layout: CanvasLayout | null,
 ): { position: CanvasPoint; dragging: boolean } => {
   const previewed = dragPreview.get(item.id);
   return previewed
     ? { position: previewed, dragging: true }
-    : { position: { x: item.x, y: item.y }, dragging: false };
+    : {
+        position: layout?.get(item.id) ?? { x: item.x, y: item.y },
+        dragging: false,
+      };
 };
 
 const portIdOf = (endpoint: ArcEndpoint): string | null =>
@@ -321,6 +370,7 @@ export const buildCanvasScene = ({
   extensions,
   dimensions,
   dragPreview,
+  layout = null,
   selectedIds,
   focus,
   keptOpenVisualizerIds,
@@ -353,7 +403,7 @@ export const buildCanvasScene = ({
       id: place.id,
       label: entityLabel(place),
       ...dimensions.place,
-      ...positionOf(place, dragPreview),
+      ...positionOf(place, dragPreview, layout),
       ...interaction(place.id),
       portDirection: place.isPort
         ? (ownPortDirections.get(place.id) ?? "inout")
@@ -373,7 +423,7 @@ export const buildCanvasScene = ({
       id: transition.id,
       label: entityLabel(transition),
       ...dimensions.transition,
-      ...positionOf(transition, dragPreview),
+      ...positionOf(transition, dragPreview, layout),
       ...interaction(transition.id),
       lambdaType: lambdaTypes.get(transition.id) ?? "none",
     });
@@ -444,7 +494,7 @@ export const buildCanvasScene = ({
       ? getComponentInstanceHeight(dimensions, ports.length)
       : foldedHeight;
     const anchorOffset = foldable ? (height - foldedHeight) / 2 : 0;
-    const { position, dragging } = positionOf(instance, dragPreview);
+    const { position, dragging } = positionOf(instance, dragPreview, layout);
     nodes.push({
       kind: "componentInstance",
       id: instance.id,
@@ -541,5 +591,11 @@ export const buildCanvasScene = ({
     }),
   );
 
-  return { nodes, arcs, fusions, focusActive: focus.active };
+  return {
+    nodes,
+    arcs,
+    fusions,
+    focusActive: focus.active,
+    layout,
+  };
 };

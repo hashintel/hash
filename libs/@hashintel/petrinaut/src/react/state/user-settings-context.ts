@@ -58,6 +58,12 @@ export type UserSettings = {
    * to show it.
    */
   followSelection: boolean;
+  /**
+   * Whether the canvas draws the net where the automatic layout puts each
+   * node, in the order tokens flow, instead of at the positions the net
+   * holds. The net is not changed.
+   */
+  automaticLayout: boolean;
   partialSelection: boolean;
   enableNetComponents: boolean;
   /**
@@ -101,6 +107,7 @@ const plainSettingKeys = [
   "snapToGrid",
   "highlightOnHover",
   "followSelection",
+  "automaticLayout",
   "partialSelection",
   "enableNetComponents",
   "showCompilationOutput",
@@ -157,6 +164,7 @@ export const defaultUserSettings: UserSettings = {
   snapToGrid: true,
   highlightOnHover: true,
   followSelection: true,
+  automaticLayout: false,
   partialSelection: true,
   enableNetComponents: false,
   showCompilationOutput: false,
