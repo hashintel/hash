@@ -198,6 +198,25 @@ export const prepareSiteVerification = async ({
   }
 };
 
+// Kratos includes the default app return even after a successful password
+// login. Other continuations can still require a challenge or another flow.
+const loginComplete = (actions: unknown) => {
+  if (actions === undefined) {
+    return true;
+  }
+  if (!Array.isArray(actions)) {
+    return false;
+  }
+  const [action]: unknown[] = actions;
+  return (
+    actions.length === 0 ||
+    (actions.length === 1 &&
+      isRecord(action) &&
+      action.action === "redirect_browser_to" &&
+      action.redirect_browser_to === `${appOrigin}/`)
+  );
+};
+
 /** Only successful browser flow responses from the Kratos proxy can issue a proof. */
 export const issueSiteIdentity = async ({
   method,
@@ -237,9 +256,7 @@ export const issueSiteIdentity = async ({
         typeof sessionId !== "string" ||
         !sessionId ||
         "session_token" in result ||
-        (result.continue_with !== undefined &&
-          (!Array.isArray(result.continue_with) ||
-            result.continue_with.length > 0))
+        !loginComplete(result.continue_with)
       ) {
         return undefined;
       }

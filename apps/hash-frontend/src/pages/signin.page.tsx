@@ -341,6 +341,7 @@ const SigninPage: NextPageWithLayout = () => {
               );
 
               if (redirectAction?.redirect_browser_to) {
+                void sendSiteIdentity(headers["x-site-identity"]);
                 // Kratos's `redirect_browser_to` is built from
                 // `SERVE_PUBLIC_BASE_URL` and can point at a
                 // `/self-service/*/browser` path that no frontend route

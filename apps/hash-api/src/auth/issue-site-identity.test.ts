@@ -377,3 +377,31 @@ it("allows a small forward skew without extending freshness or the proof lifetim
     }
   }
 });
+
+it("accepts only a completed session with the default Kratos app return", async () => {
+  const request = input();
+  const home = {
+    action: "redirect_browser_to",
+    redirect_browser_to: `${origin}/`,
+  };
+  const complete = (actions: unknown) =>
+    issueSiteIdentity({
+      ...request,
+      body: Buffer.from(
+        JSON.stringify({ session: { id: "session" }, continue_with: actions }),
+      ),
+    });
+  for (const actions of [
+    home,
+    [null],
+    [home, { action: "show_verification_ui" }],
+    [{ ...home, redirect_browser_to: `${origin}/signin?aal=aal2` }],
+    [{ ...home, redirect_browser_to: "https://other.invalid/" }],
+  ]) {
+    expect(await complete(actions)).toBeUndefined();
+  }
+  expect(request.readSession).not.toHaveBeenCalled();
+  expect(await complete([home])).toBeDefined();
+  request.readSession.mockRejectedValue(new Error("Second factor required"));
+  expect(await complete([home])).toBeUndefined();
+});
