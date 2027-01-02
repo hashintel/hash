@@ -9,6 +9,7 @@ import { Button } from "../../shared/ui";
 import { AuthHeading } from "./auth-heading";
 import { AuthPaper } from "./auth-paper";
 import { mustGetCsrfTokenFromFlow, oryKratosClient } from "./ory-kratos";
+import { sendSiteIdentity } from "./send-site-identity";
 import { useKratosErrorHandler } from "./use-kratos-flow-error-handler";
 
 import type { VerificationFlow } from "@ory/client";
@@ -155,8 +156,9 @@ export const VerifyEmailStep: FunctionComponent<VerifyEmailStepProps> = ({
             },
           }),
         )
-        .then(async ({ data: updatedFlow }) => {
+        .then(async ({ data: updatedFlow, headers }) => {
           if (updatedFlow.state === "passed_challenge") {
+            void sendSiteIdentity(headers["x-site-identity"]);
             await onVerified();
             succeeded = true;
           } else {

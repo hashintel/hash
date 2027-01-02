@@ -8,6 +8,7 @@ import { Button } from "../shared/ui";
 import { useAuthInfo } from "./shared/auth-info-context";
 import { AuthLayout } from "./shared/auth-layout";
 import { mustGetCsrfTokenFromFlow, oryKratosClient } from "./shared/ory-kratos";
+import { sendSiteIdentity } from "./shared/send-site-identity";
 import { VerifyEmailStep } from "./shared/verify-email-step";
 
 import type { NextPageWithLayout } from "../shared/layout";
@@ -107,8 +108,9 @@ const VerifyEmailPage: NextPageWithLayout = () => {
           },
         }),
       )
-      .then(async ({ data: updatedFlow }) => {
+      .then(async ({ data: updatedFlow, headers }) => {
         if (updatedFlow.state === "passed_challenge") {
+          void sendSiteIdentity(headers["x-site-identity"]);
           await refetch();
           void router.replace("/");
         } else {

@@ -63,13 +63,18 @@ import {
 } from "./auth/create-auth-handlers";
 // import { createUnverifiedEmailCleanupJob } from "./auth/create-unverified-email-cleanup-job";
 import { getActorIdFromRequest } from "./auth/get-actor-id";
+import {
+  issueSiteIdentity,
+  prepareSiteVerification,
+  type SiteVerification,
+} from "./auth/issue-site-identity";
 import { guardKratosProxy } from "./auth/kratos-endpoint-allowlist";
 import {
   oauthConsentRequestHandler,
   oauthConsentSubmissionHandler,
 } from "./auth/oauth-consent-handlers";
 import { hydraPublicUrl } from "./auth/ory-hydra";
-import { kratosPublicUrl } from "./auth/ory-kratos";
+import { kratosFrontendApi, kratosPublicUrl } from "./auth/ory-kratos";
 import { setupBlockProtocolExternalServiceMethodProxy } from "./block-protocol-external-service-method-proxy";
 import { createEmailTransporter } from "./email/create-email-transporter";
 import { setupFlowRunRecordHandler } from "./flows/setup-flow-run-record-handler";
@@ -299,6 +304,17 @@ const kratosProxyLogger = {
   error: (...args: unknown[]) => forwardProxyLog("error", args),
 };
 
+// Only the matching proxy response can consume the pre-submit snapshot.
+// Keep it off request headers, logs and shared caches.
+const verificationTargets = new WeakMap<Request, SiteVerification>();
+const identityReadOptions = () => ({
+  timeout: 500,
+  maxRedirects: 0,
+  signal: AbortSignal.timeout(500),
+});
+const readSiteSession = async (cookie: string) =>
+  (await kratosFrontendApi.toSession({ cookie }, identityReadOptions())).data;
+
 /**
  * The `/auth` proxy to the Ory Kratos public API, guarded by a default-deny
  * allow-list of the Kratos endpoints we actually use. See
@@ -338,16 +354,41 @@ const kratosProxy = guardKratosProxy({
           "access-control-allow-origin",
         );
 
-        return responseInterceptor((responseBuffer, _, __, inflightRes) => {
-          if (typeof expectedAccessControlAllowOriginHeader === "string") {
-            inflightRes.setHeader(
-              "access-control-allow-origin",
-              expectedAccessControlAllowOriginHeader,
-            );
-          }
+        return responseInterceptor(
+          async (responseBuffer, _, __, inflightRes) => {
+            if (typeof expectedAccessControlAllowOriginHeader === "string") {
+              inflightRes.setHeader(
+                "access-control-allow-origin",
+                expectedAccessControlAllowOriginHeader,
+              );
+            }
 
-          return Promise.resolve(responseBuffer);
-        })(proxyRes, req, res);
+            if (
+              !isSelfHostedInstance &&
+              process.env.SITE_IDENTITY_HANDOFF_ENABLED === "true"
+            ) {
+              const proof = await issueSiteIdentity({
+                method: req.method,
+                originalUrl: req.originalUrl,
+                headers: req.headers,
+                status: proxyRes.statusCode,
+                setCookies: proxyRes.headers["set-cookie"],
+                body: responseBuffer,
+                verification: verificationTargets.get(req),
+                readSession: readSiteSession,
+              });
+              if (proof) {
+                inflightRes.setHeader("Cache-Control", "private, no-store");
+                inflightRes.setHeader("X-Site-Identity", proof);
+                inflightRes.appendHeader(
+                  "Access-Control-Expose-Headers",
+                  "X-Site-Identity",
+                );
+              }
+            }
+            return responseBuffer;
+          },
+        )(proxyRes, req, res);
       },
     },
   }),
@@ -658,6 +699,39 @@ const main = async () => {
     kratosProxyReadRateLimiter,
     userIdentifierRateLimiter,
     cors(CORS_CONFIG),
+    (req, _res, next) => {
+      if (
+        isSelfHostedInstance ||
+        process.env.SITE_IDENTITY_HANDOFF_ENABLED !== "true" ||
+        req.path !== "/self-service/verification"
+      ) {
+        next();
+        return;
+      }
+
+      void prepareSiteVerification({
+        method: req.method,
+        originalUrl: req.originalUrl,
+        headers: req.headers,
+        body: req.body,
+        readSession: readSiteSession,
+        readFlow: async (id, cookie) =>
+          (
+            await kratosFrontendApi.getVerificationFlow(
+              { id, cookie },
+              identityReadOptions(),
+            )
+          ).data,
+      }).then(
+        (target) => {
+          if (target) {
+            verificationTargets.set(req, target);
+          }
+          next();
+        },
+        () => next(),
+      );
+    },
     kratosProxy,
   );
 
