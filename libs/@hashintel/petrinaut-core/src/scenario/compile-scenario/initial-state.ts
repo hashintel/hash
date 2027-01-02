@@ -120,6 +120,13 @@ export const compileCodeModeInitialState = (args: {
       continue;
     }
     if (typeof tokens === "number") {
+      if (Number.isNaN(tokens)) {
+        errors.push({
+          itemId: "__code__",
+          message: `Initial state code gave place "${placeName}" the count NaN, expected a number.`,
+        });
+        continue;
+      }
       marking[place.id] = Math.max(0, Math.round(tokens));
     } else if (Array.isArray(tokens)) {
       const color = place.colorId ? typeById.get(place.colorId) : undefined;

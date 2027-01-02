@@ -33,17 +33,17 @@ without one is a notification, which gets no answer.
 
 **Client to worker: requests**, each with an `id`:
 
-| Method                       | Params                           | Result                                                                         |
-| ---------------------------- | -------------------------------- | ------------------------------------------------------------------------------ |
-| `textDocument/completion`    | `textDocument`, `position`       | A `CompletionList`, empty for a document the worker does not hold.             |
-| `textDocument/hover`         | `textDocument`, `position`       | A `Hover` or `null`.                                                           |
-| `textDocument/signatureHelp` | `textDocument`, `position`       | A `SignatureHelp` or `null`.                                                   |
-| `sdcpn/diagnostics`          | `sdcpn`, `extensions`            | The diagnostics of the net given, checked apart from the net the worker holds. |
-| `sdcpn/compileHirArtifacts`  | `sdcpn`, `extensions`, `options` | The net's code compiled to the HIR artifacts a run starts from.                |
-| `sdcpn/lowerScenario`        | `scenario`, `adHocContext`       | The scenario lowered to HIR, for `compileScenario`.                            |
-| `sdcpn/formatExpression`     | `code`                           | The expression printed in canonical form, or `null` when it does not lower.    |
-| `sdcpn/lowerConstraint`      | `source`, `context`              | The constraint lowered to HIR and checked to give a boolean.                   |
-| `sdcpn/lowerVisualizer`      | `code`, `context`                | The visualizer lowered to a view tree and checked against the place's colour.  |
+| Method                       | Params                           | Result                                                                                                                    |
+| ---------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `textDocument/completion`    | `textDocument`, `position`       | A `CompletionList`, empty for a document the worker does not hold.                                                        |
+| `textDocument/hover`         | `textDocument`, `position`       | A `Hover` or `null`.                                                                                                      |
+| `textDocument/signatureHelp` | `textDocument`, `position`       | A `SignatureHelp` or `null`.                                                                                              |
+| `sdcpn/diagnostics`          | `sdcpn`, `extensions`            | The diagnostics of the net given, checked apart from the net the worker holds.                                            |
+| `sdcpn/compileHirArtifacts`  | `sdcpn`, `extensions`, `options` | The net's code compiled to the HIR artifacts a run starts from.                                                           |
+| `sdcpn/lowerScenario`        | `scenario`, `adHocContext`       | The scenario lowered to HIR, for `compileScenario`.                                                                       |
+| `sdcpn/formatExpression`     | `code`                           | The expression printed in canonical form, or `null` when it does not lower.                                               |
+| `sdcpn/lowerConstraint`      | `source`, `context`              | The constraint lowered to HIR and checked to give a boolean.                                                              |
+| `sdcpn/lowerVisualizer`      | `code`, `context`, `language?`   | The visualizer lowered to a view tree and checked against what it draws, in the elements of `language` when one is given. |
 
 **Worker to client**, the type `ServerMessage`:
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { useAnimationsEnabled } from "../../shared/use-animations-enabled";
+import { useAnimationsEnabled } from "../../../shared/use-animations-enabled";
 import { springRemainder } from "../viewport-animator";
 
 import type { ActiveNetDefinition } from "../../../../react/document/active-net-context";

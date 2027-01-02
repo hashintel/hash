@@ -55,6 +55,10 @@ export const helpPlugin = definePetrinautPlugin(
   module constant, or a literal the React Compiler memoizes): a new array runs
   every plugin's hook again.
 - Export plugins as named exports.
+- Write an `id` as names joined by dots, the owner's first, and the key of a
+  command, a menu item or a view as one name. A name is lowercase, with
+  hyphens between words: `website.petrinaut-ai`, `run-summary`. See
+  [Ids and names](doc:ui.plugins/reference#ids-and-names).
 - Put the definition in its own `definition.ts` when another plugin imports it
   for `usePluginService`, so importing it loads no implementation. Such a
   plugin uses the curried form.
@@ -69,6 +73,45 @@ or both. A top-bar item is any `ReactNode`.
 `command` names one of the plugin's own [commands](#add-commands), so the
 button and its palette entry are one action and the palette shows its
 shortcut. `onClick` runs first.
+
+## Add items to the menu
+
+Declare each item under `menuItems` with its `label`, and return what it does
+from the hook under the same key: `run` for an action, or `items` for the rows
+of a submenu. The [Menu plugin](layer:ui.plugins.optional) lists the items of
+every plugin before its own, in the host's order of plugins, so the items show
+only in an editor whose host passes `menuPlugin`.
+
+```tsx
+const NetsPlugin = definePetrinautPlugin({
+  id: "example.nets",
+  name: "Nets",
+  access: { nets: "write" },
+  menuItems: { new: { label: "New" }, open: { label: "Open" } },
+});
+
+const useNetsPlugin: PluginHook<typeof NetsPlugin> = (api) => {
+  const nets = useStore(api.nets.existing);
+
+  return {
+    menuItems: {
+      new: { run: () => api.nets.create(emptyNet) },
+      open: {
+        items: nets.map((net) => ({
+          id: net.netId,
+          label: net.title,
+          run: () => api.nets.open(net.netId),
+        })),
+      },
+    },
+  };
+};
+```
+
+`api.nets` reaches the nets the host keeps: `existing` lists what it passes in
+`existingNets`, `create` calls its `createNewNet` and `open` its
+`loadPetriNet`. A submenu with no row is left out of the menu, so Open above
+shows once the host has a net. `when: false` withholds an item.
 
 ## Add commands
 
@@ -171,6 +214,149 @@ one, where the editor's own tabs put their controls. State the content and
 the header action share lives in the hook, as `lines` does here. `when: false`
 withholds the tab; when it was the active one, the panel returns to its first
 tab.
+
+## Open windows
+
+A plugin opens floating windows over the editor with `api.windows`. Declare
+`access: { windows: "write" }`, then call `open` with a kind and its
+parameters.
+
+| To show                     | Open                                                      |
+| --------------------------- | --------------------------------------------------------- |
+| An experiment's results     | `petrinaut.experiment`, `{ experimentId }`                |
+| One metric of an experiment | `petrinaut.experiment-card`, `{ experimentId, metricId }` |
+| Content of the plugin's own | A key of its `windowKinds`, with that kind's parameters   |
+
+### The editor's windows
+
+```tsx
+const LatestPlugin = definePetrinautPlugin({
+  id: "example.latest",
+  name: "Latest run",
+  access: { experiments: "read", windows: "write" },
+  commands: { show: { label: "Show the latest experiment" } },
+});
+
+const useLatestPlugin: PluginHook<typeof LatestPlugin> = ({
+  experiments,
+  notifications,
+  windows,
+}) => ({
+  commands: {
+    show: {
+      run: () => {
+        const [latest] = experiments.records.get();
+        if (latest === undefined) {
+          notifications.add({ message: "No experiment has run yet." });
+        } else {
+          windows.open("petrinaut.experiment", { experimentId: latest.id });
+        }
+      },
+    },
+  },
+});
+
+export const latestPlugin = LatestPlugin(useLatestPlugin);
+```
+
+### Windows with your own content
+
+Declare each kind under `windowKinds` with its `title` and `params`, and
+return its `render` under the same key. The frame, the title, Move, resize and
+Close are the editor's; `render` gives what is inside.
+
+```tsx
+const NotesPlugin = definePetrinautPlugin({
+  id: "example.notes",
+  name: "Notes",
+  access: { windows: "write" },
+  buttons: { open: { label: "General notes", place: "top-bar-end" } },
+  windowKinds: {
+    "run-notes": { title: "Notes", params: { experimentId: "experiment" } },
+    general: { title: "General notes", params: {} },
+  },
+});
+
+// `NotesIcon` and `NoteEditor` are the plugin's own.
+const useNotesPlugin: PluginHook<typeof NotesPlugin> = ({ windows }) => ({
+  buttons: {
+    open: { icon: <NotesIcon />, onClick: () => windows.open("general", {}) },
+  },
+  windowKinds: {
+    "run-notes": {
+      render: ({ experimentId }) => <NoteEditor noteId={experimentId} />,
+    },
+    general: { render: () => <NoteEditor noteId="general" /> },
+  },
+});
+
+export const notesPlugin = NotesPlugin(useNotesPlugin);
+```
+
+`open("run-notes", { experimentId })` opens one window for each experiment,
+and closes it when the experiment is removed. TypeScript types `params`, in
+`open` and in `render`, from the manifest.
+
+Rules:
+
+- Pass ids as parameters, and read what they name from a store inside the
+  component. Parameters are plain data, and another value is another window.
+- Keep what must outlive a window in the hook, or in what the plugin passes to
+  the component. A window that opens again starts with new content.
+- A window closes when the user closes it, when the plugin calls `close` with
+  its `key`, and when the plugin is switched off. `windows.list` says what is
+  open, so a button that opens a window can show that it is.
+- Windows are not saved. A page that loads again has none open.
+
+### Go from a window to the rest of the editor
+
+A window's content is given what it needs like any component. With
+`access: { editor: "write" }`, `reveal` moves the editor to what the window is
+about:
+
+```tsx
+const ShowInSimulate = ({
+  editor,
+  experimentId,
+}: {
+  editor: PluginEditor;
+  experimentId: string;
+}) => (
+  <button
+    type="button"
+    onClick={() =>
+      editor.reveal({
+        kind: "simulateView",
+        mode: "experiments",
+        itemId: experimentId,
+      })
+    }
+  >
+    Show in Simulate
+  </button>
+);
+```
+
+An experiment that is open in a window shows a placeholder in Simulate, with
+**Bring back**.
+
+### Open windows for a language model
+
+`open` checks its arguments when it is called and answers a wrong call with a
+reason, so a tool can pass on what a model wrote:
+
+```ts
+const openExperiment = (
+  windows: Pick<PluginWindows, "open">,
+  experimentId: string,
+): string => {
+  const opened = windows.open("petrinaut.experiment", { experimentId });
+
+  return opened.applied
+    ? "The window is open."
+    : describeRefusal(opened.reason);
+};
+```
 
 ## Add an action to the read-only notice
 
@@ -343,6 +529,131 @@ export const writingPlugin = definePetrinautPlugin(
 );
 ```
 
+## Draw a net's visualizers
+
+Declare `visualizer: true` and return `visualizer`, a `PluginVisualizer`. The
+plugin then has a picture language of its own. A visualizer of the document
+whose `plugin` is the plugin's `id` is the plugin's to read and to draw, and
+the editor shows the plugin's `name` beside it. The **+** of the Visualizers
+group of the entities tree offers the plugin. A visualizer added there starts
+with no code, so `compile` says what to write when it is given `""`.
+
+```ts
+const meterVisualizer = defineVisualizer<ViewHir>({
+  // Code or net changed: what to draw with, or what is wrong.
+  async compile(code, { lowerView }) {
+    const lowered = await lowerView(code, language);
+    return lowered.ok ? { ok: true, compiled: lowered.view } : lowered;
+  },
+
+  // A picture appears: what it remembers lives here, until it goes.
+  mount({ canvas, redraw }) {
+    const motion = createMotion();
+
+    // At most once a frame: everything there is to draw from.
+    return ({ compiled, state, firings, animate, speed }) => {
+      if (animate) {
+        motion.advance(speed);
+        for (const firing of firings) {
+          motion.goTo(barsOf(compiled, firing.state));
+        }
+        motion.goTo(barsOf(compiled, state));
+      } else {
+        motion.jumpTo(barsOf(compiled, state));
+      }
+      paintBars(canvas, motion.bars());
+      if (motion.moving()) {
+        redraw();
+      }
+    };
+  },
+});
+
+export const meterPlugin = definePetrinautPlugin(
+  { id: "example.meter", name: "Meter", visualizer: true },
+  { visualizer: meterVisualizer },
+);
+```
+
+`language` is the plugin's table of elements, and `barsOf` evaluates the view
+for a state. `createMotion` and `paintBars` are the plugin's own: the first
+keeps the bars on their way, the second paints them.
+
+```ts
+const language: ViewLanguage = {
+  root: "Meter.Board",
+  elements: {
+    "Meter.Board": { attributes: {}, children: "elements" },
+    bar: { attributes: { value: "number", color: "color" } },
+  },
+};
+
+/** The value of each `<bar>` the code draws for a state. */
+const barsOf = (view: ViewHir, state: VisualizerState): number[] => {
+  const board = interpretViewHir(view, { ...state, width: 0, height: 0 });
+  return board instanceof ViewElementValue
+    ? board.children.flatMap((bar) =>
+        bar instanceof ViewElementValue
+          ? [Number(bar.attributes.get("value") ?? 0)]
+          : [],
+      )
+    : [];
+};
+```
+
+Declare the visualizer at module scope. The editor keeps what it compiled and
+the pictures on screen for as long as the object is the same.
+
+### Read the code
+
+`compile` reads the code however the plugin likes. For code written as the
+editor's own pictures are, JavaScript with JSX over `places`, `parameters`,
+`width` and `height`, `lowerView(code, language)` lowers and checks it in the
+language worker against a table of the plugin's elements. Its diagnostics can
+be returned as they are, and the code field marks each one. `interpretViewHir`
+then evaluates the lowered view for a state. Nothing of the code runs.
+
+While the code has problems, the picture goes on with the last code that
+compiled, under the first problem.
+
+### Draw
+
+The editor calls `draw` when something in the frame changed, at most once per
+frame of the browser. A plugin that does not animate draws `state` and reads
+nothing else: `state` is complete in every frame.
+
+One that animates starts a move for each of `firings`, and ends every move
+when `animate` is `false`. It runs its moves on a clock of its own, since
+`time` stands still after a step: `motion.advance(speed)` lets the time that
+passed since the last draw go by, times `speed`. It comes before the new
+moves, which would otherwise start with time already passed. Calling `redraw`
+while something moves brings the next frame.
+
+The [Visualizer reference](doc:ui.plugins/reference) lists what each frame
+holds for play, a step, a scrub and a pause.
+
+### Load, listen, and stop
+
+`mount` can return a promise, so a picture imports a large library there and
+the editor shows that it loads. Pass `signal` to every listener and request,
+and free the rest when it aborts.
+
+```ts
+async mount({ canvas, signal, redraw }) {
+  const { createRenderer } = await import("./renderer");
+  const renderer = createRenderer(canvas);
+  signal.addEventListener("abort", () => renderer.dispose());
+  canvas.addEventListener("pointermove", redraw, { signal });
+  return ({ state, size }) => renderer.draw(state, size);
+}
+```
+
+What a picture cannot show it says with `notify`: a state the code cannot
+draw, a file that did not load. The editor shows the notices over the picture.
+A `mount` or a `draw` that throws ends the picture: the editor reports the
+error, says so over the canvas, and mounts another picture when the code
+changes.
+
 ## Add settings
 
 Declare each setting under `settings`. The editor renders its row in User
@@ -378,8 +689,8 @@ const usePlaceCountPlugin: PluginHook<typeof PlaceCountPlugin> = ({
 
 ## Read and edit the document
 
-Declare in `access` the families the plugin needs, `document`, `experiments`
-and `editor`, each at `"read"` or `"write"`. Only declared families appear on
+Declare in `access` the families the plugin needs, `document`, `experiments`,
+`editor`, `nets` and `windows`, each at `"read"` or `"write"`. Only declared families appear on
 `api`; the reference lists [what each level gives](doc:ui.plugins/reference#access).
 `editor` holds where the editor is: its `navigation` store carries the mode,
 the views, the selection and the open overlay, and `navigate` moves them, so a
@@ -392,10 +703,11 @@ as `navigate({ overlay: { type: "user-settings", section: "general" } })`.
   them anywhere in the hook or its components.
 - **Stores**: `document.net`, `document.title`, `document.diagnostics`,
   `experiments.records`, `experiments.optimizationUnavailableReason`,
-  `editor.navigation`. In render, read them with `useStore` or
+  `editor.navigation`, `windows.list`. In render, read them with `useStore` or
   `useStoreSelector` in the component that shows the value. In handlers,
   effects and async code, call `.get()`.
 - **Actions**: `edit.*`, `setTitle`, `diagnose`, `run`, `navigate`, `reveal`,
+  `windows.open`, `windows.update`, `windows.close`,
   `notifications.add`, `errors.capture`, `settings.set`. They act on the
   editor as it is when called.
 
@@ -408,8 +720,8 @@ Rules:
 - After an `await`, read stores with `.get()` and change things through
   actions, never through values captured at render.
 - Give code that lives as long as the plugin the family objects
-  (`api.document`, `api.experiments`, `api.editor`, `api.errors`,
-  `api.notifications`). They never change while the plugin is mounted, and
+  (`api.document`, `api.experiments`, `api.editor`, `api.windows`,
+  `api.errors`, `api.notifications`). They never change while the plugin is mounted, and
   `api` changes with every setting change.
 - Write hooks that tolerate extra runs. Editor changes never run a hook again,
   but other events do; see [when hooks run](doc:ui.plugins/runtime#remounts-and-re-runs).

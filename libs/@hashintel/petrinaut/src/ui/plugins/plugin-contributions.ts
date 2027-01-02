@@ -10,14 +10,17 @@ export type PluginContributionKind =
   | "access"
   | "button"
   | "top-bar-item"
+  | "menu-item"
   | "bottom-panel-view"
+  | "window"
   | "read-only-action"
   | "command"
   | "setting"
   | "provides"
   | "root"
   | "assistant"
-  | "text-edit";
+  | "text-edit"
+  | "visualizer";
 
 export interface PluginContributionItem {
   readonly kind: PluginContributionKind;
@@ -59,10 +62,20 @@ export const describePluginContributions = (
     subject: key,
     detail: placeText[spec.place],
   })),
+  ...Object.values(manifest.menuItems ?? {}).map((spec) => ({
+    kind: "menu-item" as const,
+    subject: spec.label,
+    detail: "Menu",
+  })),
   ...Object.values(manifest.bottomPanelViews ?? {}).map((spec) => ({
     kind: "bottom-panel-view" as const,
     subject: spec.title,
     detail: "Bottom panel",
+  })),
+  ...Object.values(manifest.windowKinds ?? {}).map((spec) => ({
+    kind: "window" as const,
+    subject: spec.title,
+    detail: "Over the editor",
   })),
   ...(manifest.readOnlyAction === undefined
     ? []
@@ -93,5 +106,8 @@ export const describePluginContributions = (
     : []),
   ...(manifest.textEdit === true
     ? [{ kind: "text-edit" as const, subject: "Code and expressions" }]
+    : []),
+  ...(manifest.visualizer === true
+    ? [{ kind: "visualizer" as const, subject: "Net visualizers" }]
     : []),
 ];

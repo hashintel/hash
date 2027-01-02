@@ -142,7 +142,7 @@ describe("PetrinautPluginsProvider", () => {
     const SettingsPlugin = definePetrinautPlugin({
       id: "test.settings",
       name: "Settings",
-      access: { document: "read" },
+      access: { document: "read", windows: "write" },
       settings: {
         a: { type: "boolean", default: true, label: "A" },
         b: { type: "boolean", default: false, label: "B" },
@@ -183,6 +183,7 @@ describe("PetrinautPluginsProvider", () => {
     const after = apis.at(-1);
     expect(after).not.toBe(before);
     expect(after?.document).toBe(before?.document);
+    expect(after?.windows).toBe(before?.windows);
     expect(after?.errors).toBe(before?.errors);
     expect(after?.notifications).toBe(before?.notifications);
   });

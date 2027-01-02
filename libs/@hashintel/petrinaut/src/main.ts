@@ -97,4 +97,5 @@ export {
   type WorkerFactory,
 } from "@hashintel/petrinaut-core";
 export { Petrinaut } from "./ui/petrinaut";
+export { menuPlugin } from "./ui/plugins/optional/menu-plugin";
 export type { PetrinautProps } from "./ui/petrinaut";

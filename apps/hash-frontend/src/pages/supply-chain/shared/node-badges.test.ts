@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeNode, obs } from "./observation-fixtures";
 import { applyOutlierSelectionToNode } from "./outlier-selection";
@@ -26,6 +26,12 @@ const consumptionSeries: NodeConsumptionSeries = {
 };
 
 describe("node R:/C: badge recompute from shipped series", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-15T00:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
   it("recomputes yield_summary from the windowed series", () => {
     const node = makeNode({ type: "production", yield_series: yieldSeries });
     const windowed = windowGraphNodeToRange(node, "12m");
@@ -40,6 +46,7 @@ describe("node R:/C: badge recompute from shipped series", () => {
       consumption_series: consumptionSeries,
     });
     const windowed = windowGraphNodeToRange(node, "12m");
+    expect(windowed.consumption_summary?.n).toBe(3);
     expect(windowed.consumption_summary?.median_variance).toBeCloseTo(4, 6);
     expect(windowed.consumption_summary?.n_components).toBe(2);
     // weighted = (sum actual - sum expected)/sum expected = (312-300)/300 = 4%

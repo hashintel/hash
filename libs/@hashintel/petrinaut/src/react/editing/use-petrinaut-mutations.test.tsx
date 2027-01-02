@@ -480,6 +480,36 @@ describe("visualizer edits during simulation", () => {
       ).toBeUndefined();
     },
   );
+  test.each(["Running", "Paused", "Complete"] as const)(
+    "allows every edit of a net's list of visualizers while %s",
+    (simulationState) => {
+      const { Wrapper, instance } = createWrapper({
+        sdcpn: makeSDCPN({ places: [place] }),
+        simulationState,
+      });
+      const { result } = renderHook(usePetrinautMutations, {
+        wrapper: Wrapper,
+      });
+      const names = () =>
+        instance.definition.get().visualizers?.map(({ name }) => name);
+
+      act(() => {
+        result.current.addNetVisualizer({ id: "v1", name: "Map", code: "" });
+        result.current.addNetVisualizer({ id: "v2", name: "Queues", code: "" });
+        result.current.updateNetVisualizer({
+          visualizerId: "v2",
+          update: { name: "Lines", code: "return null;" },
+        });
+      });
+      expect(names()).toEqual(["Map", "Lines"]);
+
+      act(() => {
+        result.current.removeNetVisualizer({ visualizerId: "v1" });
+        result.current.removeNetVisualizer({ visualizerId: "v2" });
+      });
+      expect(names()).toBeUndefined();
+    },
+  );
   test.each([false, true])(
     "respects host read-only in simulate mode: %s",
     (readonly) => {
