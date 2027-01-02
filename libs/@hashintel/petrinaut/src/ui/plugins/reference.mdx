@@ -231,11 +231,17 @@ highlights nothing.
 | `start(tour)` | write | Shows the canvas and starts a `Tour`. Returns a `TourResult<PluginRunningTour>`.            |
 | `end(key)`    | write | Ends a tour. Returns a `TourResult`.                                                        |
 
-| `Tour`    |          | Notes                                          |
-| --------- | -------- | ---------------------------------------------- |
-| `title`   |          | Shown at the top of the card.                  |
-| `steps`   |          | Each has a `text` and the `items` it is about. |
-| `startAt` | optional | The index of the first step to show.           |
+| `Tour`    |          | Notes                                                                   |
+| --------- | -------- | ----------------------------------------------------------------------- |
+| `title`   |          | Shown at the top of the card.                                           |
+| `steps`   |          | Each has a `text`, the `items` it is about, and optionally a `gesture`. |
+| `startAt` | optional | The index of the first step to show.                                    |
+
+| `gesture`    | How the step points at its objects             |
+| ------------ | ---------------------------------------------- |
+| `"point"`    | A dot lands beside the first one. The default. |
+| `"surround"` | One line runs around them all.                 |
+| `"trace"`    | A dot passes over them in order.               |
 
 - **One tour runs at a time.** Starting one ends the tour that was running,
   whichever plugin started it.
@@ -483,7 +489,7 @@ From `@hashintel/petrinaut/ui/plugin`. `<Petrinaut>` itself comes from
   `EditorWindowParams`, `MetricViewSettings`, `WindowResult`, `WindowRefusal`.
 - Editor state: `SelectionItem`, `PetrinautRevealTarget`, `DiagnosticsSnapshot`,
   `AddNotificationInput`, `ReadableStore`, `MinimalNetMetadata`.
-- Tours: `Tour`, `TourStep`, `PluginTours`, `PluginToursReader`,
+- Tours: `Tour`, `TourStep`, `TourGesture`, `PluginTours`, `PluginToursReader`,
   `PluginRunningTour`, `TourResult`, `TourRefusal`.
 
 ### Hooks

@@ -32,7 +32,7 @@ player.running.get(); // { key, startedBy, tour, step, index }: the first step
 // Each part follows `running` by itself:
 navigate(openPetrinautComponent(netOfStep(net, running, open))); // useTourNet, once per step
 objectViews.highlight(step.items); // TourOverlay, on the canvas and in the lists
-followObjects({ layer, card, objects }); // TourOverlay, once per frame
+followObjects({ layer, card, dot, line, shown, objects, clearArea, animated }); // TourOverlay, once: it then draws each frame
 controller.setViewport(to, { animate: true }); // useTourCamera, once per step
 
 player.goTo(1); // Next, Back and the arrow keys
@@ -41,6 +41,15 @@ player.end(); // Done, Escape, or tours.end(key): also goes back to Simulate, if
 
 A plugin reads the same store as `tours.running`, without the way back and the
 id of another plugin. `plugins/plugin-tours.ts` builds it.
+
+`step.gesture` says how the step points at its objects. `createGuide` in
+`tour-overlay/guide.ts` draws it, and `followObjects` calls it on each frame:
+
+| Gesture    | What the person sees                                         |
+| ---------- | ------------------------------------------------------------ |
+| `point`    | A dot flies from the card and lands beside the first object. |
+| `surround` | One line runs around all the objects.                        |
+| `trace`    | The dot passes over the objects in order.                    |
 
 ## Rules
 
@@ -57,7 +66,8 @@ id of another plugin. `plugins/plugin-tours.ts` builds it.
   it found open, unless they have opened another since the last step. A tour
   that replaces another goes back to where the first one began.
 - **A step renders no node.** The camera subscribes to `running` outside React,
-  and the card moves by a transform that `followObjects` writes.
+  and `followObjects` writes the places of the card, the dot and the line to
+  their elements.
 - **A tour ends with its document.** `TourPlayerProvider` sits below the
   provider that is keyed by the document, and calls `abandon` when it unmounts.
   That ends the tour and navigates nowhere. A new core instance for the same document, as a `readonly` toggle makes, leaves the tour

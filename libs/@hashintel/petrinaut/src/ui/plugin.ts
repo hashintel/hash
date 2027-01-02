@@ -93,7 +93,7 @@ export type {
   TourRefusal,
   TourResult,
 } from "./plugins/plugin-tours";
-export type { Tour, TourStep } from "./tour/tour-player";
+export type { Tour, TourGesture, TourStep } from "./tour/tour-player";
 export { usePluginService } from "./plugins/running-plugins";
 export {
   textEditMessages,

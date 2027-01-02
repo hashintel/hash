@@ -56,6 +56,30 @@ const cardStyle = css({
   },
 });
 
+const dotStyle = css({
+  position: "absolute",
+  left: "[-7px]",
+  top: "[-7px]",
+  width: "[14px]",
+  height: "[14px]",
+  borderRadius: "full",
+  backgroundColor: "orange.s80",
+  border: "[2px solid {colors.neutral.s00}]",
+  boxShadow: "md",
+  "&:not([data-shown])": { display: "none" },
+});
+
+const lineStyle = css({
+  position: "absolute",
+  width: "[100%]",
+  height: "[100%]",
+  "& path": {
+    fill: "[none]",
+    stroke: "orange.s80",
+    strokeWidth: "[2px]",
+  },
+});
+
 const rowStyle = css({
   display: "flex",
   flexShrink: "0",
@@ -101,6 +125,8 @@ const TourCard = ({
   const isAnimated = useAnimationsEnabled();
   const layerRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLElement>(null);
+  const dotRef = useRef<HTMLDivElement>(null);
+  const lineRef = useRef<SVGPathElement>(null);
   const textRef = useRef<HTMLParagraphElement>(null);
   /** Whether the last press on the page was in the editor of this card. */
   const isPressedHereRef = useRef(true);
@@ -110,6 +136,7 @@ const TourCard = ({
 
   useEffect(() => objectViews.highlight(step.items), [objectViews, step]);
 
+  const shown = useEffectEvent(() => running);
   const animated = useEffectEvent(() => isAnimated);
   const clearArea = useEffectEvent((canvas: Rect) =>
     clearAreaOf(canvas, insets(), windows.boxes()),
@@ -122,11 +149,16 @@ const TourCard = ({
   useLayoutEffect(() => {
     const layer = layerRef.current;
     const card = cardRef.current;
+    const dot = dotRef.current;
+    const line = lineRef.current;
 
-    return layer && card
+    return layer && card && dot && line
       ? followObjects({
           layer,
           card,
+          dot,
+          line,
+          shown: () => shown(),
           objects: () => objects(),
           clearArea: (canvas) => clearArea(canvas),
           animated: () => animated(),
@@ -257,6 +289,10 @@ const TourCard = ({
   // The layer stays over the canvas, for what is measured against it.
   return (
     <div ref={layerRef} className={layerStyle}>
+      <svg aria-hidden className={lineStyle}>
+        <path ref={lineRef} />
+      </svg>
+      <div ref={dotRef} className={dotStyle} />
       {host ? createPortal(card, host) : card}
     </div>
   );

@@ -732,6 +732,7 @@ the arrow keys:
             { type: "place", id: susceptible.id },
             { type: "place", id: infected.id },
           ],
+          gesture: "surround",
         },
       ],
     })
@@ -742,6 +743,8 @@ the arrow keys:
 ```
 
 - A step with `items: []` is about the whole net.
+- The gesture `"surround"` suits objects that belong together, and `"trace"` a
+  path that tokens take.
 - The steps can name objects of the main net and of its components. The editor
   opens the net of each step.
 - A plugin can open a window during a tour, for the chart of a step for example.
