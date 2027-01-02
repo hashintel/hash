@@ -72,10 +72,10 @@ describe("netOfStep", () => {
     expect(net(steps, { index: 2 })).toBe("desk");
   });
 
-  it("keeps the open net for a tour that names no object of one", () => {
-    const steps = [step(), step(place("removed"))];
+  it("is the main net for a tour that names no object of one", () => {
+    const steps = [step(), step({ type: "metric", id: "metric" })];
 
-    expect(net(steps, { open: "store" })).toBe("store");
+    expect(net(steps, { open: "store" })).toBeNull();
     expect(net(steps)).toBeNull();
   });
 });

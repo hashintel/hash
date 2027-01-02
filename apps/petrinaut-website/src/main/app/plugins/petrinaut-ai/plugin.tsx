@@ -23,7 +23,12 @@ const PetrinautAiPlugin = definePetrinautPlugin({
   description:
     "Petrinaut's own assistant, with the transcript saved per document in this browser.",
   author: "HASH",
-  access: { document: "write", experiments: "write", editor: "write" },
+  access: {
+    document: "write",
+    experiments: "write",
+    editor: "write",
+    tours: "write",
+  },
   assistant: true,
   textEdit: true,
 });

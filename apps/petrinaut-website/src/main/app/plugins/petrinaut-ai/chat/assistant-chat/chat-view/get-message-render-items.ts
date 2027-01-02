@@ -6,6 +6,7 @@ import {
 
 import { isToolPart, toToolRenderItem, type ToolRenderItem } from "./tool-list";
 
+import type { ShowTourInput } from "../../../tour/show-tour-tool";
 import type { PetrinautAiMessage } from "../../ai-message";
 import type { ExperimentToolPart } from "./experiment-card";
 
@@ -18,11 +19,12 @@ type ChronologicalRenderItem =
   | { type: "reasoning"; key: string; part: ReasoningMessagePart }
   | { type: "text"; key: string; part: TextPart }
   | { type: "experiment"; key: string; part: ExperimentToolPart }
+  | { type: "tour"; key: string; tour: ShowTourInput }
   | { type: "tools"; key: string; tools: ToolRenderItem[] };
 
 /**
- * A message's text, reasoning, experiments and runs of consecutive tool calls,
- * interleaved exactly as they streamed.
+ * A message's text, reasoning, experiments, tours and runs of consecutive tool
+ * calls, interleaved exactly as they streamed.
  */
 export const getChronologicalRenderItems = (
   message: PetrinautAiMessage,
@@ -72,6 +74,16 @@ export const getChronologicalRenderItems = (
     if (part.type === "tool-createExperiment") {
       flushTools();
       items.push({ type: "experiment", key: part.toolCallId, part });
+      return;
+    }
+
+    if (
+      part.type === "tool-showTour" &&
+      part.state === "output-available" &&
+      part.output.applied
+    ) {
+      flushTools();
+      items.push({ type: "tour", key: part.toolCallId, tour: part.input });
       return;
     }
 

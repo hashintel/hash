@@ -51,8 +51,8 @@ const holds = (
  * or `null` for the main net. The net that is open wins when it holds one.
  *
  * A step that names no object of a net, such as one about the whole net, is
- * about the net of the step before it, or else of the one after. A tour with no
- * such step leaves the open net as it is.
+ * about the net of the step before it, or else of the one after. A tour that
+ * names none at all is about the main net.
  */
 export const netOfStep = (
   definition: SDCPN,
@@ -84,5 +84,5 @@ export const netOfStep = (
     }
   }
 
-  return openComponentId;
+  return null;
 };
