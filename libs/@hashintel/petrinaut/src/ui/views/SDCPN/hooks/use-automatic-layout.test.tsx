@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { Activity } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -57,6 +58,7 @@ const setup = ({
   let automaticLayout = on;
   let current = initial;
   let netKey = "net";
+  let shown = true;
   const { result, rerender } = renderHook(
     () => useAutomaticLayout(current, netKey),
     {
@@ -64,7 +66,7 @@ const setup = ({
         <UserSettingsContext
           value={{ ...defaultUserSettingsContextValue, automaticLayout }}
         >
-          {children}
+          <Activity mode={shown ? "visible" : "hidden"}>{children}</Activity>
         </UserSettingsContext>
       ),
     },
@@ -80,6 +82,10 @@ const setup = ({
       }),
     turn: (next: boolean) => {
       automaticLayout = next;
+      rerender();
+    },
+    setShown: (next: boolean) => {
+      shown = next;
       rerender();
     },
     show: (next: ActiveNetDefinition, key = netKey) => {
@@ -144,6 +150,17 @@ describe("useAutomaticLayout", () => {
     await waitFor(() => {
       expect(result.current.positions?.has("added")).toBe(true);
     });
+  });
+
+  it("keeps the same layout when the canvas is hidden and shown again", async () => {
+    const { result, laidOut, setShown } = setup();
+    const before = await laidOut();
+
+    setShown(false);
+    setShown(true);
+    // Longer than a layout of this net takes to settle.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(result.current.positions).toBe(before);
   });
 
   it("is pending again for another net", async () => {

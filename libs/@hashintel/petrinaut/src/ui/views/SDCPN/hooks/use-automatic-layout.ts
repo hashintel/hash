@@ -43,6 +43,8 @@ export const layoutStructureOf = (net: ActiveNetDefinition): string =>
 
 type WorkedOut = {
   netKey: string;
+  /** The `layoutStructureOf` the net had. */
+  structure: string;
   positions: CanvasLayout | null;
 };
 
@@ -64,15 +66,22 @@ export const useAutomaticLayout = (
   const structure = layoutStructureOf(net);
   const latestNet = useLatest(net);
   const [workedOut, setWorkedOut] = useState<WorkedOut | null>(null);
+  const latestWorkedOut = useLatest(workedOut);
 
   useEffect(() => {
     if (!enabled) {
       return;
     }
+    // The effect also runs when a canvas hidden in an `Activity` shows again.
+    // The same layout in a new object would move the camera.
+    const last = latestWorkedOut.current;
+    if (last?.netKey === netKey && last.structure === structure) {
+      return;
+    }
     let current = true;
     const settle = (positions: CanvasLayout | null) => {
       if (current) {
-        setWorkedOut({ netKey, positions });
+        setWorkedOut({ netKey, structure, positions });
       }
     };
     void calculateGraphLayout(latestNet.current, layoutNodeDimensions).then(
@@ -84,7 +93,7 @@ export const useAutomaticLayout = (
       current = false;
     };
     // The structure stands for the net: the layout reads nothing else of it.
-  }, [enabled, netKey, structure, latestNet]);
+  }, [enabled, netKey, structure, latestNet, latestWorkedOut]);
 
   if (!enabled) {
     return { positions: null, pending: false };
