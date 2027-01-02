@@ -231,7 +231,7 @@ describe("the picture of an animated scene", () => {
     },
   );
 
-  it("goes through every firing since the last draw", async () => {
+  it("does not replay a round trip completed between draws", async () => {
     const { draw } = await mount(dockAndTruck, holding({ Dock: [7n] }));
     const away = holding({ Truck: [7n] });
     const back = holding({ Dock: [7n] });
@@ -245,8 +245,15 @@ describe("the picture of an animated scene", () => {
     });
     draw(100);
 
-    // On its way to the truck, though the state in view has it on the dock.
-    expect(drawnAlongX()?.[1]).toBeGreaterThan(0);
+    expect(drawnAlongX()).toEqual([-9, 0]);
+  });
+
+  it("changes speed during a move without starting it again", async () => {
+    const { draw } = await mount(dockAndTruck, holding({ Dock: [7n] }));
+    draw(16, loaded(holding({ Truck: [7n] })));
+    draw(100);
+    draw(100, { speed: 2 });
+    expect(drawnAlongX()?.[1]).toBeCloseTo(1.2);
   });
 
   it("shows the state at once when the editor says so, and ends the moves", async () => {
@@ -281,6 +288,27 @@ describe("the picture of an animated scene", () => {
     expect(drawn.mock.lastCall?.[1].scene.nodes).toEqual([
       expect.objectContaining({ size: [8, 1, 6] }),
     ]);
+  });
+
+  it("animates only the firing when a resize and a firing share a draw", async () => {
+    const { draw } = await mount(
+      `return (
+        <Visualizer.Scene>
+          {width < 600 && <box key="narrow" position={[2, 0, 0]} exit={{ position: [-1, 0, 0] }} />}
+          {width >= 600 && <box key="wide" position={[8, 0, 0]} enter={{ position: [-2, 0, 0] }} />}
+          {places.Truck.count > 0 && <box key="part" position={[4, 0, 0]} enter={{ position: [0, 0, 0], duration: 1, ease: "linear" }} />}
+        </Visualizer.Scene>
+      );`,
+      holding({ Dock: [7n] }),
+    );
+
+    draw(16, {
+      ...loaded(holding({ Truck: [7n] })),
+      size: { width: 800, height: 300, pixelRatio: 2 },
+    });
+    expect(drawnAlongX()).toEqual([8, 0]);
+    draw(100);
+    expect(drawnAlongX()).toEqual([8, 0.4]);
   });
 
   it("keeps the state before and says why when one cannot be drawn", async () => {

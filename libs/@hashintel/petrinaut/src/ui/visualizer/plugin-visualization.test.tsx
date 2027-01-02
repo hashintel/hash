@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, screen } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { use } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -11,6 +11,8 @@ import { EventPlaybackContext } from "../../react/event-playback/context";
 import { LanguageClientContext } from "../../react/lsp/context";
 import { SimulationContext } from "../../react/simulation/context";
 import { definePetrinautPlugin } from "../plugins/define-petrinaut-plugin";
+import { animatedScenePlugin } from "../plugins/optional/animated-scene-plugin";
+import { mountAnimatedScene } from "../plugins/optional/animated-scene-plugin/picture";
 import { defineVisualizer } from "../plugins/plugin-visualizer";
 import { renderPlugins } from "../plugins/plugins-test-harness";
 import { NetStateVisualization } from "./net-state-visualization";
@@ -31,6 +33,11 @@ import type {
   ViewLanguage,
 } from "@hashintel/petrinaut-core";
 import type { ReactNode } from "react";
+
+// Record the frames the real plugin receives without loading WebGL in jsdom.
+vi.mock("../plugins/optional/animated-scene-plugin/picture", () => ({
+  mountAnimatedScene: vi.fn(),
+}));
 
 /** A dock that `Load` empties into a truck. */
 const definition: SDCPN = {
@@ -209,7 +216,10 @@ const loadingRun = (): EventSimulation => {
   } as unknown as EventSimulation;
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("a visualizer that names a plugin", () => {
   it("is read and drawn by the plugin, on a canvas of the picture's size", async () => {
@@ -326,6 +336,130 @@ describe("a visualizer that names a plugin", () => {
         { time: 2, transitions: ["Load"] },
       ],
     });
+
+    // A plugin still receives the firing on a paused forward step by default.
+    await move(2, true);
+    expect(frames.at(-1)).toMatchObject({
+      time: 2,
+      animate: true,
+      firings: [{ time: 2, transitions: ["Load"] }],
+    });
+  });
+
+  it("lands on paused scene steps and animates the next firing after resuming", async () => {
+    const frames: VisualizerFrame[] = [];
+    vi.mocked(mountAnimatedScene).mockReturnValueOnce((frame) => {
+      frames.push(frame);
+    });
+    const playbackStore = createReadableStore<EventPlaybackSnapshot>({
+      playState: "Paused",
+      time: 0,
+      speed: 1,
+      mode: "viewOnly",
+      continues: false,
+    });
+    await paintAfter(() =>
+      renderPlugins(
+        [animatedScenePlugin],
+        <Contexts eventSimulation={loadingRun()} playbackStore={playbackStore}>
+          {picture(
+            "return <Visualizer.Scene><box /></Visualizer.Scene>;",
+            animatedScenePlugin.manifest.id,
+          )}
+        </Contexts>,
+      ),
+    );
+    await waitFor(() => expect(frames.at(-1)).toMatchObject({ time: 0 }));
+    const move = (
+      time: number,
+      playState: EventPlaybackSnapshot["playState"],
+    ) =>
+      paintAfter(() =>
+        playbackStore.set({
+          ...playbackStore.get(),
+          time,
+          playState,
+          continues: true,
+        }),
+      );
+    await move(1, "Paused");
+    expect(frames.at(-1)).toMatchObject({
+      time: 1,
+      animate: false,
+      firings: [],
+    });
+    await move(0, "Paused");
+    expect(frames.at(-1)).toMatchObject({
+      time: 0,
+      animate: false,
+      firings: [],
+    });
+    await move(1, "Playing");
+    expect(frames.at(-1)).toMatchObject({
+      time: 1,
+      animate: true,
+      firings: [{ time: 1 }],
+    });
+    // Reaching the end pauses playback on the same tick as the last firing.
+    await move(3, "Paused");
+    expect(frames.at(-1)).toMatchObject({
+      time: 3,
+      animate: true,
+      firings: [{ time: 2 }, { time: 3 }],
+    });
+    // Changing speed while that move finishes is not another step.
+    await paintAfter(() =>
+      playbackStore.set({ ...playbackStore.get(), speed: 2 }),
+    );
+    expect(frames.at(-1)).toMatchObject({
+      time: 3,
+      speed: 2,
+      animate: true,
+      firings: [],
+    });
+  });
+
+  it("stops and resumes animation when reduced motion changes during playback", async () => {
+    const media = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal("matchMedia", () => media);
+    const { visualizer, drawn } = recordingVisualizer();
+    const playbackStore = createReadableStore<EventPlaybackSnapshot>({
+      playState: "Paused",
+      time: 0,
+      speed: 1,
+      mode: "viewOnly",
+      continues: false,
+    });
+    await paintAfter(() =>
+      renderPlugins(
+        [floorPlugin(visualizer)],
+        <Contexts eventSimulation={loadingRun()} playbackStore={playbackStore}>
+          {picture("return <Floor.Plan />;")}
+        </Contexts>,
+      ),
+    );
+    const playTo = (time: number) =>
+      paintAfter(() =>
+        playbackStore.set({ ...playbackStore.get(), time, continues: true }),
+      );
+    const reduceMotion = (matches: boolean) =>
+      paintAfter(() => {
+        media.matches = matches;
+        media.dispatchEvent(new Event("change"));
+      });
+
+    await playTo(1.1);
+    expect(drawn.at(-1)).toBe("dock=2 truck=1 after 1");
+
+    // The preference change alone must settle the picture, even at the same time.
+    await reduceMotion(true);
+    expect(drawn.at(-1)).toBe("dock=2 truck=1 after 0 at once");
+    await playTo(2.1);
+    expect(drawn.at(-1)).toBe("dock=1 truck=2 after 0 at once");
+
+    await reduceMotion(false);
+    await playTo(3);
+    expect(drawn.at(-1)).toBe("dock=0 truck=3 after 1");
   });
 
   describe.each([

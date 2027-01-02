@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { settlePausedSteps } from "../../plugins/plugin-visualizer";
 import { usePluginCompilation } from "../use-plugin-compilation";
 import { PictureNotice } from "./picture-notice";
 import { PictureState } from "./picture-state";
@@ -41,7 +42,12 @@ export const PictureCode: React.FC<{
   return (
     <>
       {drawnNet ? (
-        <PictureState driver={driver} net={drawnNet} path={path} />
+        <PictureState
+          driver={driver}
+          net={drawnNet}
+          path={path}
+          animateSteps={!visualizer[settlePausedSteps]}
+        />
       ) : null}
       {compilation.ok ? null : (
         <PictureNotice>

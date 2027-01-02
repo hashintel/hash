@@ -31,7 +31,7 @@ export interface PictureRun {
 /** Where the view of a run is, and whether it went on to there. */
 export type RunView = Pick<
   EventPlaybackSnapshot,
-  "time" | "speed" | "continues"
+  "time" | "speed" | "continues" | "playState"
 >;
 
 /**
@@ -74,6 +74,7 @@ const readFirings = (
 export const createRunFollower = (
   run: PictureRun,
   animations: boolean,
+  animateSteps = true,
 ): ((view: RunView) => PictureView | null) => {
   let shown: { view: RunView; event: number; state: NetState } | null = null;
 
@@ -83,10 +84,18 @@ export const createRunFollower = (
       return null;
     }
     const animated = animations && Number.isFinite(view.speed);
+    // The last tick can pause the run. A speed change at that same
+    // position must let the final move finish.
+    const pausedStep =
+      shown !== null &&
+      shown.view.playState !== "Playing" &&
+      view.playState !== "Playing" &&
+      (view.time !== shown.view.time || event !== shown.event);
     const goesOn =
       shown !== null &&
       animated &&
       view.continues &&
+      (animateSteps || !pausedStep) &&
       event >= shown.event &&
       view.time >= shown.view.time;
     const firings =

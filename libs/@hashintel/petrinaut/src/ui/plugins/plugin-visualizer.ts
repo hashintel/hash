@@ -179,12 +179,19 @@ export type DrawVisualizer<Compiled = unknown> = (
   frame: VisualizerFrame<Compiled>,
 ) => void;
 
+/** Internal opt-out for pictures that show paused steps immediately. */
+export const settlePausedSteps: unique symbol = Symbol(
+  "petrinaut.settlePausedSteps",
+);
+
 /**
  * The visualizer a plugin provides. `Compiled` is what `compile` makes of
  * the code and what `draw` is given: the editor only carries it from one to
  * the other. Write one with `defineVisualizer`.
  */
 export interface PluginVisualizer<Compiled = unknown> {
+  readonly [settlePausedSteps]?: true;
+
   /**
    * Reads the code. Called again when the code or the net changes, never to
    * draw. The code of a new visualizer is empty. A compile that throws reads

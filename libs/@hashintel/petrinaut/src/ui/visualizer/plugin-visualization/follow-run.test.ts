@@ -30,9 +30,15 @@ const runOf = (firings: number, continuous = false): PictureRun => {
 const onTo = (time: number, speed = 1): RunView => ({
   time,
   speed,
+  playState: "Playing",
   continues: true,
 });
-const putAt = (time: number): RunView => ({ time, speed: 1, continues: false });
+const putAt = (time: number): RunView => ({
+  time,
+  speed: 1,
+  playState: "Paused",
+  continues: false,
+});
 
 const countOf = (state: NetState) =>
   state.ok ? state.state.places.Dock?.count : state.message;
@@ -61,6 +67,14 @@ const follow = (
 
 describe("a discrete run", () => {
   const run = runOf(100);
+
+  it("settles a forward step before the first play", () => {
+    const follower = createRunFollower(run, true, false);
+    follower({ ...putAt(0), playState: "Stopped" });
+    expect(inShort(follower({ ...onTo(1), playState: "Stopped" }))).toBe(
+      "1 at once",
+    );
+  });
 
   it("shows the first view at once, however the run came to it", () => {
     expect(follow(run, [onTo(3.5)])).toEqual(["3 at once"]);

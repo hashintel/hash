@@ -1,4 +1,5 @@
 import { definePetrinautPlugin, defineVisualizer } from "../../plugin";
+import { settlePausedSteps } from "../plugin-visualizer";
 import { compileAnimatedScene } from "./animated-scene-plugin/compile";
 
 /**
@@ -14,6 +15,7 @@ import { compileAnimatedScene } from "./animated-scene-plugin/compile";
  * ```
  */
 const animatedScene = defineVisualizer({
+  [settlePausedSteps]: true,
   compile: compileAnimatedScene,
   mount: async (surface) => {
     // It brings the 3D library with it, which no page needs before a scene
