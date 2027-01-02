@@ -14,7 +14,7 @@ The editor shows the canvas with a card on it. The card has the title of the tou
 | Go back a step | **Back**                                | **Left arrow**  |
 | End the tour   | **Done** on the last step, or the **×** | **Escape**      |
 
-The arrow keys work while the card has the focus. If you click something else, the tour goes on: click the card to use them again. **Escape** also ends the tour from the canvas and from a floating window, except while you type in one of its fields.
+The arrow keys work while the card has the focus, or after you click an empty part of the canvas. If you click something else, such as a node, the tour goes on: click the card to use them again. **Escape** also ends the tour from the canvas and from a floating window, except while you type in one of its fields.
 
 You can pan, zoom and select during a tour. Floating windows, such as the results of an [experiment](experiments.md), stay open, and the canvas shows the objects beside them.
 
