@@ -4,10 +4,12 @@ import { Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
 import { useIsSelected } from "../../../../../../../react/state/editor-context";
+import { MarkedText } from "../../../../../../shared/marked-text";
 import { ConstraintVerdictMark } from "./constraint-verdict-mark";
 import { entityIcons } from "./entity-groups";
 import { EntityRowMenu } from "./entity-row-menu";
 
+import type { EntityMatch } from "../../../../../../shared/entity-matches";
 import type { EntityItem } from "./entity-groups";
 import type { ComponentType, ReactNode } from "react";
 
@@ -182,6 +184,8 @@ const RowAction: React.FC<{ children: ReactNode }> = ({ children }) => (
 
 interface EntityRowProps extends EntityItem {
   elementId: string;
+  /** The letters a search matched in the row's texts, while one filters the list. */
+  match: EntityMatch | undefined;
   tabIndex: 0 | -1;
   menuMounted: boolean;
   showMenu: ShowRowMenu;
@@ -194,6 +198,7 @@ const EntityRowBody: React.FC<EntityRowProps> = ({
   name,
   title,
   iconColor,
+  match,
   tabIndex,
   menuMounted,
   showMenu,
@@ -223,11 +228,15 @@ const EntityRowBody: React.FC<EntityRowProps> = ({
       </span>
       <div className={nameStyle}>
         {title === undefined ? (
-          name
+          <MarkedText text={name} positions={match?.name} />
         ) : (
           <>
-            <div>{title}</div>
-            <pre className={codeNameStyle}>{name}</pre>
+            <div>
+              <MarkedText text={title} positions={match?.title} />
+            </div>
+            <pre className={codeNameStyle}>
+              <MarkedText text={name} positions={match?.name} />
+            </pre>
           </>
         )}
       </div>

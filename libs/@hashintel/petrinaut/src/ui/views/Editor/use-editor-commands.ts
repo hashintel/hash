@@ -28,9 +28,8 @@ const useEditorCommands = ({
   canStartNet,
   onToggleAiAssistant,
 }: EditorCommandsProps): void => {
-  const { globalMode, editViewMode, isLeftSidebarOpen } = useEditorFields(
+  const { globalMode, isLeftSidebarOpen } = useEditorFields(
     "globalMode",
-    "editViewMode",
     "isLeftSidebarOpen",
   );
   const {
@@ -44,8 +43,7 @@ const useEditorCommands = ({
   const createEmptyNet = useCreateEmptyNet();
   const autoLayoutAndFrame = useAutoLayoutAndFrame();
   const isReadOnly = useIsReadOnly();
-  const canEditNet =
-    globalMode === "edit" && editViewMode === "canvas" && !isReadOnly;
+  const canEditNet = globalMode === "edit" && !isReadOnly;
   const composesOnly = useComposesOnly();
   const canDrawNet = canEditNet && !composesOnly;
   const runAutoLayout = () => {

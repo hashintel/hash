@@ -164,31 +164,25 @@ itself:
   frame on these selections: the sections that hold one are collapsed until
   the user opens them.
 
-With the sidebar and the bottom panel closed, and the Definitions view not
-yet shown, the page of the 468-node net has 17,200 elements where it had
-46,000, and its heap is 51 MiB where it was 78. A node dragged then renders
+With the sidebar and the bottom panel closed, the page of the 468-node net
+has 17,200 elements where it had 46,000, and its heap is 51 MiB where it was 78. A node dragged then renders
 580 components and not 1,331: a closed Simulation Settings form no longer
 follows the net.
 
 `benchmarks/monaco-performance/panel-mount.mjs` measures the last column on
 a build of the editor. The first two need the build before this change.
 
-## The Definitions view
+## The definitions list
 
-The Definitions view renders a cell for every entity of the net. It mounts
-when it first shows and stays in a hidden `Activity` from then on, so a
-session that never opens it does not pay for it. On the 468-node net the view
-is 18,100 of the 42,800 elements the page had with it and 18 MiB of an 85 MiB
-heap, and the script time of the load is 446 ms without it against 565 ms.
-The first opening mounts the cells and takes 292 ms where it took 208 ms. Each
-later one shows the hidden view again, in 215 ms.
+The definitions list renders a cell for every entity of the net. It is a
+section of the left sidebar, so it mounts with the sidebar while that is in
+its Definitions mode and unmounts with it: a session that never opens it does
+not pay for it, and a closed sidebar holds none of it. Which cells are open
+is kept above the panel, with the scroll offset of the section.
 
-The hidden view also ran, at load, code that the Properties panel shares with
-it. Without it the first selection of a session is the first to run that
-code: a place on the 468-node net takes 150 ms where it took 125 ms. Shown
-once before that selection, the Definitions view takes the difference away:
-118 ms against 157 ms in three alternating runs. On Supply Chain the first
-selection takes 75 ms either way.
+The list has not been measured on the 468-node net since it became a section
+of the sidebar. A cell mounts its code editors when it is opened, so the
+list at rest is rows of text.
 
 ## A pan beside an arc
 
@@ -628,7 +622,6 @@ Each rule is written, with the test that holds it, in its guide.
 | The marks of an arc change at once                           | [The marks of a read or an inhibitor arc](#the-marks-of-a-read-or-an-inhibitor-arc) | [The arc layer](doc:ui.views.canvas.react-flow/arc-layer)           |
 | No opacity on a node, and no transition on its parts         | [A highlight on a net with many nodes](#a-highlight-on-a-net-with-many-nodes)       | [The fade of a node](doc:ui.views.canvas.react-flow/node-fade)      |
 | A closed panel is not mounted, and mounts in its dock        | [Closed panels](#closed-panels)                                                     | [The editor shell](doc:ui.views.editor/editor-shell)                |
-| A hidden region sits in an `Activity`                        | [The Definitions view](#the-definitions-view)                                       | [The editor shell](doc:ui.views.editor/editor-shell)                |
 | An overlay mounts in the overlay host                        | [Panels and forms](#panels-and-forms)                                               | [The editor shell](doc:ui.views.editor/editor-shell)                |
 | A panel's size is a Motion value                             | [Panels and forms](#panels-and-forms)                                               | [Panel geometry outside React state](doc:react.state/panel-sizes)   |
 | A split is a `ResizeGroup`                                   | [Panels and forms](#panels-and-forms)                                               | [Panel geometry outside React state](doc:react.state/panel-sizes)   |
@@ -668,6 +661,5 @@ on, so none is part of the rules above.
 | Draw simpler nodes when zoomed out                            | Labels and token counts disappear below a zoom level       |
 | Render only the nodes on screen (`onlyRenderVisibleElements`) | Nodes mount and unmount while panning                      |
 | Promote the viewport to its own layer (`will-change`)         | Text is rastered at one scale and blurs during a zoom      |
-| Unmount the Definitions view whenever the canvas shows        | Each opening takes 292 ms where it takes 215 ms            |
 | Fade the rest of the net with one veil over the canvas        | A faded node hides the arcs behind it, and weights fade    |
 | Upgrade React Flow                                            | A behaviour check of every gesture against the new version |

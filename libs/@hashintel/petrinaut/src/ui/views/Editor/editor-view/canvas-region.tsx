@@ -1,4 +1,4 @@
-import { Activity, type ReactNode } from "react";
+import { Activity } from "react";
 
 import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -33,7 +33,6 @@ const viewStyle = css({
   userSelect: "text",
 });
 
-// As tall as the view selector it sits beside.
 const headerStyle = css({
   display: "flex",
   alignItems: "center",
@@ -65,8 +64,7 @@ const pictureStyle = css({
  */
 const VisualizerView: React.FC<{
   visualizer: NetVisualizer;
-  headerStart: ReactNode;
-}> = ({ visualizer, headerStart }) => {
+}> = ({ visualizer }) => {
   const readInsets = useCanvasInsetsReader();
   const { clearSelection } = useEditorActions();
 
@@ -82,7 +80,6 @@ const VisualizerView: React.FC<{
       })}
     >
       <div className={headerStyle}>
-        {headerStart}
         <span className={titleStyle}>{entityLabel(visualizer)}</span>
         <Button
           size="xs"
@@ -111,9 +108,7 @@ const VisualizerView: React.FC<{
  */
 export const CanvasRegion: React.FC<{
   onControllerChange: (controller: CanvasController | null) => void;
-  /** What the visualizer's header leaves room for at its start: the view selector, where there is one. */
-  visualizerHeaderStart?: ReactNode;
-}> = ({ onControllerChange, visualizerHeaderStart = null }) => {
+}> = ({ onControllerChange }) => {
   const openVisualizer = useOpenVisualizer();
 
   return (
@@ -121,12 +116,7 @@ export const CanvasRegion: React.FC<{
       <Activity mode={openVisualizer ? "hidden" : "visible"}>
         <SDCPNView onControllerChange={onControllerChange} />
       </Activity>
-      {openVisualizer ? (
-        <VisualizerView
-          visualizer={openVisualizer}
-          headerStart={visualizerHeaderStart}
-        />
-      ) : null}
+      {openVisualizer ? <VisualizerView visualizer={openVisualizer} /> : null}
     </>
   );
 };

@@ -62,7 +62,7 @@ Clicking a row of a list:
    publishes the value.
 4. The two rows whose `useIsSelected` answer flipped render. A reader of
    `useEditorState((editor) => editor.globalMode)` does not.
-5. `PanelPresenceProvider` reads `hasSelection` and has Motion slide the
+5. `PanelPresenceProvider` reads the selection and has Motion slide the
    Properties panel in. The panel's style is written each frame without a
    render.
 

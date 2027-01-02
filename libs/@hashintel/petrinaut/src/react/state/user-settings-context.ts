@@ -5,7 +5,10 @@ import {
   useSelectedFields,
   type Published,
 } from "../shared/select-from-context";
-import { defaultPanelSizes } from "./panel-sizes";
+import {
+  defaultDefinitionsSidebarWidth,
+  defaultPanelSizes,
+} from "./panel-sizes";
 
 import type {
   CanvasViewport,
@@ -35,6 +38,8 @@ export type UserSettings = {
   cursorMode: CursorMode;
   isLeftSidebarOpen: boolean;
   leftSidebarWidth: number;
+  /** The left sidebar's width while it lists definitions. */
+  definitionsSidebarWidth: number;
   propertiesPanelWidth: number;
   isBottomPanelOpen: boolean;
   bottomPanelHeight: number;
@@ -80,6 +85,7 @@ const plainSettingKeys = [
   "cursorMode",
   "isLeftSidebarOpen",
   "leftSidebarWidth",
+  "definitionsSidebarWidth",
   "propertiesPanelWidth",
   "isBottomPanelOpen",
   "bottomPanelHeight",
@@ -134,6 +140,7 @@ export const defaultUserSettings: UserSettings = {
   cursorMode: "pan",
   isLeftSidebarOpen: true,
   leftSidebarWidth: defaultPanelSizes.leftSidebarWidth,
+  definitionsSidebarWidth: defaultDefinitionsSidebarWidth,
   propertiesPanelWidth: defaultPanelSizes.propertiesPanelWidth,
   isBottomPanelOpen: false,
   bottomPanelHeight: defaultPanelSizes.bottomPanelHeight,

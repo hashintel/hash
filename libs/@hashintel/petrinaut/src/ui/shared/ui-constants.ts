@@ -13,6 +13,9 @@ export const PANEL_MARGIN = 0;
 // Left Sidebar (DEFAULT_LEFT_SIDEBAR_WIDTH lives in react/state/panel-defaults)
 export const MIN_LEFT_SIDEBAR_WIDTH = 220;
 export const MAX_LEFT_SIDEBAR_WIDTH = 500;
+// While the left sidebar lists definitions, whose cells open into code editors
+export const MIN_DEFINITIONS_SIDEBAR_WIDTH = 380;
+export const MAX_DEFINITIONS_SIDEBAR_WIDTH = 960;
 
 // Properties Panel — right side (DEFAULT_PROPERTIES_PANEL_WIDTH in react/state/panel-defaults)
 export const MIN_PROPERTIES_PANEL_WIDTH = 250;

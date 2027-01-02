@@ -1,26 +1,28 @@
 /**
  * @layerRoot ui.views.editor.left-sidebar
- * @role Lists the entities, the nets, the library components and the search results of a document as sections in the left panel
+ * @role Lists the entities of a net, as a tree or as definitions, with the nets and the library components of the document, as sections in the left panel
  *
  * Also imported by the preview: `subviews/nets-list.tsx`.
  */
 
 import { use } from "react";
 
-import { css, cva } from "@hashintel/ds-helpers/css";
+import { css } from "@hashintel/ds-helpers/css";
 
 import { CompositionContext } from "../../../../../react/document/composition-context";
 import { useComposesOnly } from "../../../../../react/document/use-composes-only";
-import { useEditorFields } from "../../../../../react/state/editor-context";
+import {
+  listsDefinitions,
+  useEditorFields,
+  useEditorState,
+} from "../../../../../react/state/editor-context";
 import { useIsCompositionInterfaceOn } from "../../../../../react/state/use-is-composition-interface-on";
 import { KeptState } from "../../../../shared/kept-state";
 import { VerticalSubViewsContainer } from "../../../../sub-view/vertical-sub-views-container";
 import { FocusRoot, FocusStack } from "../../../../worksheet/focus-stack";
 import { DockedPanel } from "../../shared/docked-panel";
-import { leftSidebarSubViews, searchSubView } from "./sub-views";
-import { SearchQueryProvider } from "./subviews/search-panel";
-
-const searchSubViews = [searchSubView];
+import { leftSidebarSubViews } from "./sub-views";
+import { EntitiesListProvider } from "./subviews/entities-tree";
 
 const glassPanelBaseStyle = css({
   position: "absolute",
@@ -32,50 +34,11 @@ const glassPanelBaseStyle = css({
   boxSizing: "border-box",
 });
 
-const contentWrapperStyle = css({
-  position: "relative",
+const contentStyle = css({
+  display: "flex",
+  flexDirection: "column",
   height: "full",
   overflow: "hidden",
-});
-
-const contentLayerStyle = cva({
-  base: {
-    position: "absolute",
-    inset: "0",
-    display: "flex",
-    flexDirection: "column",
-    transition: "[opacity 120ms ease-in-out, transform 120ms ease-in-out]",
-  },
-  variants: {
-    active: {
-      true: {
-        opacity: "1",
-        transform: "none",
-        pointerEvents: "auto",
-      },
-      false: {
-        opacity: "0",
-        pointerEvents: "none",
-        visibility: "hidden",
-      },
-    },
-    direction: {
-      forward: {},
-      backward: {},
-    },
-  },
-  compoundVariants: [
-    {
-      active: false,
-      direction: "forward",
-      css: { transform: "translateX(-8px)" },
-    },
-    {
-      active: false,
-      direction: "backward",
-      css: { transform: "translateX(8px)" },
-    },
-  ],
 });
 
 /**
@@ -91,6 +54,7 @@ export const LeftSideBar: React.FC = () => {
   const { offered } = use(CompositionContext);
   const composesOnly = useComposesOnly();
   const isCompositionInterfaceOn = useIsCompositionInterfaceOn();
+  const sidebarListsDefinitions = useEditorState(listsDefinitions);
 
   const isVisible = isOpen || isSearchOpen;
 
@@ -98,52 +62,35 @@ export const LeftSideBar: React.FC = () => {
     composesOnly,
     compositionInterfaceOn: isCompositionInterfaceOn,
     offersLibraries: offered.length > 0,
+    listsDefinitions: sidebarListsDefinitions,
   });
 
   return (
     // Above the panel, which unmounts when it closes: the text searched for,
     // the collapsed groups and the scroll offsets are there when it opens
     // again.
-    <SearchQueryProvider>
+    <EntitiesListProvider>
       <KeptState>
         <DockedPanel
           panel="leftSidebar"
           isOpen={isVisible}
           className={glassPanelBaseStyle}
         >
-          <div className={contentWrapperStyle}>
-            <div
-              className={contentLayerStyle({
-                active: !isSearchOpen,
-                direction: "forward",
-              })}
-            >
-              <VerticalSubViewsContainer
-                name="left-sidebar"
-                subViews={sidebarSubViews}
-                compact
-              />
-            </div>
-            <div
-              className={contentLayerStyle({
-                active: isSearchOpen,
-                direction: "backward",
-              })}
-            >
-              {/* One vertical focus flow joins the search input in the header
-                  with the result list below it. */}
-              <FocusRoot>
-                <FocusStack axis="vertical">
-                  <VerticalSubViewsContainer
-                    name="left-sidebar-search"
-                    subViews={searchSubViews}
-                  />
-                </FocusStack>
-              </FocusRoot>
-            </div>
+          <div className={contentStyle}>
+            {/* One vertical focus flow joins the search input in the header
+                with the lists below it. */}
+            <FocusRoot>
+              <FocusStack axis="vertical">
+                <VerticalSubViewsContainer
+                  name="left-sidebar"
+                  subViews={sidebarSubViews}
+                  compact
+                />
+              </FocusStack>
+            </FocusRoot>
           </div>
         </DockedPanel>
       </KeptState>
-    </SearchQueryProvider>
+    </EntitiesListProvider>
   );
 };

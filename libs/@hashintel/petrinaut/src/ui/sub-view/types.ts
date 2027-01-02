@@ -69,9 +69,9 @@ export interface SubView {
   /** The least height of the expanded section, in pixels. Vertical layout only. */
   minHeight?: number;
   /**
-   * When true, the horizontal tab content wrapper renders with no padding,
-   * letting the subview occupy the full width/height of the panel area.
-   * Useful for visualizations like charts that manage their own bounds.
+   * When true, the section or the tab puts no padding around the content,
+   * which then reaches the edges of its area. For content that manages its
+   * own bounds, such as a chart, or a list with gutters of its own.
    * Defaults to false.
    */
   noPadding?: boolean;

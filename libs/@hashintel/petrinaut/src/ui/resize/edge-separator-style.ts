@@ -27,27 +27,6 @@ export const dragStripStyle = css({
   },
 });
 
-/**
- * For a pane right of a separator's line that is stacked over the separator,
- * as a pane with a group of its own is. The pane lies over the half of the
- * strip that is inside it, and shows the strip's cursor there with a strip of
- * its own: from its left border, which is inside its size, as far as the
- * separator's reaches.
- */
-export const paneStripStyle = css({
-  _before: {
-    content: '""',
-    position: "absolute",
-    insetBlock: "[0]",
-    left: "[-1px]",
-    width: `[calc(${fineGrabSize}px / 2)]`,
-    cursor: "ew-resize",
-  },
-  "@media (pointer: coarse)": {
-    _before: { width: `[calc(${coarseGrabSize}px / 2)]` },
-  },
-});
-
 /** A line down the group, with the strip a pointer grabs centred on it. */
 const verticalLine = {
   width: "[0]",
@@ -119,8 +98,7 @@ export const edgeSeparatorStyle = cva({
     },
     edge: {
       // A panel on the left of the group, whose border lies just outside its
-      // size and so just right of the line. Also a pane right of the line
-      // that has its border inside its size.
+      // size and so just right of the line.
       left: {
         ...verticalLine,
         _after: { insetBlock: "[0]", left: "[-2px]", width: "[5px]" },
@@ -137,21 +115,6 @@ export const edgeSeparatorStyle = cva({
           bottom: "[calc(var(--grab-size) / 2)]",
           left: "[-3px]",
           width: "[5px]",
-        },
-      },
-      // A pane under the line that has its border inside its size, so just
-      // under the line, in a group that is in a panel of another.
-      top: {
-        ...horizontalLine,
-        // Over the border and the edge of the panel the group is in, so that
-        // this separator crosses the one on that edge.
-        marginLeft: "[calc(var(--grab-size) / -2 - 1px)]",
-        _after: {
-          // From inside that border.
-          left: "[calc(var(--grab-size) / 2 + 1px)]",
-          right: "[0]",
-          top: "[-2px]",
-          height: "[5px]",
         },
       },
       // A panel at the bottom of the group, whose border lies just above the
