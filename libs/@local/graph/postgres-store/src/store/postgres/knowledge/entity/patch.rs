@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 
 use error_stack::{Report, ResultExt as _, ensure};
 use futures::{StreamExt as _, TryStreamExt as _, stream};
+use hash_graph_audit::CallerAttribution;
 use hash_graph_authorization::policies::{
     Authorized, MergePolicies, PolicyComponents, PolicySet, Request, RequestContext, ResourceId,
     action::ActionName,
@@ -373,11 +374,23 @@ impl<C: AsClient, A: Send + Sync> PostgresStore<C, InTransaction, A> {
         previous_entity: Entity,
         policy_components: &PolicyComponents,
         validator_provider: &StoreProvider<'_, Self>,
-    ) -> Result<EntityPatchPreparation, Report<UpdateError>> {
+    ) -> Result<EntityPatchPreparation, Report<UpdateError>>
+    where
+        A: CallerAttribution,
+    {
         let policy_set = authorize_entity_patch(&params, &previous_entity, policy_components)?;
+        ensure!(
+            params.expected_edition_id.is_none_or(|expected| {
+                expected == previous_entity.metadata.record_id.edition_id
+            }),
+            Report::new(UpdateError)
+                .attach_opaque(StatusCode::Aborted)
+                .attach("the entity has changed since the requested edition")
+        );
         let PatchEntityParams {
             entity_id,
-            decision_time: _,
+            expected_edition_id: _,
+            decision_time,
             entity_type_ids,
             properties,
             draft,
@@ -424,6 +437,8 @@ impl<C: AsClient, A: Send + Sync> PostgresStore<C, InTransaction, A> {
         {
             return Ok(EntityPatchPreparation::Unchanged(Box::new(previous_entity)));
         }
+        let previous_view = super::custom_view::view_definition(&previous_entity)?;
+        let was_archived = previous_entity.metadata.archived;
         let mut entity = previous_entity;
         entity.metadata.record_id.entity_id = entity_id;
         if !entity_type_ids.is_empty() {
@@ -433,6 +448,14 @@ impl<C: AsClient, A: Send + Sync> PostgresStore<C, InTransaction, A> {
         entity.metadata.properties = properties.metadata;
         entity.metadata.archived = archived;
         entity.metadata.confidence = confidence;
+        self.authorize_view_patch(
+            previous_view.as_ref(),
+            was_archived,
+            &entity,
+            draft,
+            decision_time.is_some(),
+        )
+        .await?;
         entity.metadata.provenance.edition = EntityEditionProvenance {
             created_by_id: ActorEntityUuid::from(actor_id),
             archived_by_id: None,

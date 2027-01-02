@@ -1,12 +1,11 @@
 import { memo } from "react";
 
-import { type EntityId } from "@blockprotocol/type-system";
-
 import { Entity } from "../entity";
 
 import type { EntityEditorProps } from "../entity/entity-editor";
 import type { SlideItem } from "./types";
 import type { EntityRootType, Subgraph } from "@blockprotocol/graph";
+import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
 import type { HashEntity } from "@local/hash-graph-sdk/entity";
 
 export type EntitySlideProps = {
@@ -15,6 +14,7 @@ export type EntitySlideProps = {
    */
   defaultOutgoingLinkFilters?: EntityEditorProps["defaultOutgoingLinkFilters"];
   entityId: EntityId;
+  fromType?: BaseUrl;
   /**
    * If the entity is a Flow proposal, it won't be persisted in the database yet.
    * This mock subgraph allows viewing it in the slide (and will disable attempting to request info from the db on it)
@@ -33,6 +33,7 @@ export const EntitySlide = memo(
   ({
     defaultOutgoingLinkFilters,
     entityId,
+    fromType,
     proposedEntitySubgraph,
     onEntityDbChange,
     removeItem,
@@ -42,11 +43,14 @@ export const EntitySlide = memo(
       <Entity
         defaultOutgoingLinkFilters={defaultOutgoingLinkFilters}
         entityId={entityId}
+        fromType={fromType}
         isInSlide
         onEntityUpdatedInDb={(entity) => {
           replaceItem({
             itemId: entity.entityId,
             kind: "entity",
+            fromType,
+            onEntityDbChange,
           });
           onEntityDbChange?.(entity.entityId);
         }}
@@ -59,6 +63,8 @@ export const EntitySlide = memo(
           replaceItem({
             itemId: persistedDraft.entityId,
             kind: "entity",
+            fromType,
+            onEntityDbChange,
           });
           onEntityDbChange?.(persistedDraft.entityId);
         }}

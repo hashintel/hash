@@ -1572,11 +1572,14 @@
           "404": {
             "description": "Entity ID or Entity Type URL was not found"
           },
+          "409": {
+            "description": "The expected edition has changed or a concurrent update holds the lock"
+          },
           "422": {
             "description": "Provided request body is invalid"
           },
-          "423": {
-            "description": "The entity that should be updated was unexpectedly updated at the same time"
+          "499": {
+            "description": "A concurrent update holds the lock for an unconditional patch"
           },
           "500": {
             "description": "Store error occurred"
@@ -1694,11 +1697,14 @@
           "404": {
             "description": "Entity ID or Entity Type URL was not found"
           },
+          "409": {
+            "description": "The expected edition has changed or a concurrent update holds the lock"
+          },
           "422": {
             "description": "Provided request body is invalid"
           },
-          "423": {
-            "description": "The entity that should be updated was unexpectedly updated at the same time"
+          "499": {
+            "description": "A concurrent update holds the lock for an unconditional patch"
           },
           "500": {
             "description": "Store error occurred"
@@ -8109,6 +8115,13 @@
             "items": {
               "$ref": "#/components/schemas/VersionedUrl"
             }
+          },
+          "expectedEditionId": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EntityEditionId"
+              }
+            ]
           },
           "properties": {
             "type": "array",

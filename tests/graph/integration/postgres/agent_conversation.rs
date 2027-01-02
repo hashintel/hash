@@ -242,6 +242,7 @@ impl Fixture<'_> {
             .patch_entity(
                 ActorId::User(user),
                 PatchEntityParams {
+                    expected_edition_id: None,
                     entity_id: entity,
                     decision_time: None,
                     entity_type_ids: HashSet::new(),
@@ -264,6 +265,7 @@ impl Fixture<'_> {
             .patch_entity(
                 ActorId::User(user),
                 PatchEntityParams {
+                    expected_edition_id: None,
                     entity_id: entity,
                     decision_time: None,
                     entity_type_ids: HashSet::new(),
@@ -450,6 +452,7 @@ async fn publish_draft_creator() {
         .patch_entity(
             ActorId::User(creator),
             PatchEntityParams {
+                expected_edition_id: None,
                 entity_id: draft.metadata.record_id.entity_id,
                 decision_time: None,
                 entity_type_ids: HashSet::new(),

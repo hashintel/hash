@@ -1,7 +1,9 @@
 import {
+  extractBaseUrl,
   extractEntityUuidFromEntityId,
   mustHaveAtLeastOne,
 } from "@blockprotocol/type-system";
+import { isGraphConflict } from "@local/hash-backend-utils/create-graph-client";
 import {
   HashEntity,
   queryEntities,
@@ -20,6 +22,7 @@ import {
   queryPolicies,
 } from "@local/hash-graph-sdk/policy";
 import { generateUuid } from "@local/hash-isomorphic-utils/generate-uuid";
+import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import {
   canUserReadEntity,
@@ -63,6 +66,29 @@ import type {
 } from "@blockprotocol/type-system";
 import type { EntityValidationReport } from "@local/hash-graph-sdk/validation";
 
+const reportConflict = (error: unknown): never => {
+  if (isGraphConflict(error)) {
+    throw Error.code(
+      "CONFLICT",
+      "The entity has changed. Reload it before saving again.",
+    );
+  }
+  throw error;
+};
+
+const checkViewerChange = (
+  entityTypeIds: Entity["metadata"]["entityTypeIds"],
+) => {
+  if (
+    entityTypeIds.some(
+      (id) =>
+        extractBaseUrl(id) === systemEntityTypes.customView.entityTypeBaseUrl,
+    )
+  ) {
+    throw Error.badUserInput("Change visibility in the view editor.");
+  }
+};
+
 export const createEntityResolver: ResolverFn<
   Promise<Entity>,
   Record<string, never>,
@@ -88,6 +114,9 @@ export const createEntityResolver: ResolverFn<
   let entity: Entity;
 
   const entityUuid = requestedEntityUuid ?? (generateUuid() as EntityUuid);
+  if (makePublic) {
+    checkViewerChange(mustHaveAtLeastOne(entityTypeIds));
+  }
   const policies: CreateEntityParameters["policies"] = makePublic
     ? [
         {
@@ -207,7 +236,15 @@ export const updateEntityResolver: ResolverFn<
   MutationUpdateEntityArgs
 > = async (
   _,
-  { entityUpdate: { draft, entityId, propertyPatches, entityTypeIds } },
+  {
+    entityUpdate: {
+      draft,
+      entityId,
+      expectedEditionId,
+      propertyPatches,
+      entityTypeIds,
+    },
+  },
   graphQLContext,
 ) => {
   const { authentication, user } = graphQLContext;
@@ -235,7 +272,8 @@ export const updateEntityResolver: ResolverFn<
       linkEntity: entity,
       propertyPatches,
       draft: draft ?? undefined,
-    });
+      expectedEditionId: expectedEditionId ?? undefined,
+    }).catch(reportConflict);
   } else {
     updatedEntity = await updateEntity(context, authentication, {
       entity,
@@ -244,7 +282,8 @@ export const updateEntityResolver: ResolverFn<
         : undefined,
       propertyPatches,
       draft: draft ?? undefined,
-    });
+      expectedEditionId: expectedEditionId ?? undefined,
+    }).catch(reportConflict);
   }
 
   return updatedEntity;
@@ -272,7 +311,13 @@ export const updateEntitiesResolver: ResolverFn<
 
   const updates = await Promise.all(
     entityUpdates.map(
-      async ({ entityId, entityTypeIds, propertyPatches, draft }) => {
+      async ({
+        entityId,
+        expectedEditionId,
+        entityTypeIds,
+        propertyPatches,
+        draft,
+      }) => {
         const entity = await getLatestEntityById(context, authentication, {
           entityId,
         });
@@ -284,12 +329,13 @@ export const updateEntitiesResolver: ResolverFn<
               : undefined,
           propertyPatches,
           draft: draft ?? undefined,
+          expectedEditionId: expectedEditionId ?? undefined,
         };
       },
     ),
   );
 
-  return updateEntities(context, authentication, updates);
+  return updateEntities(context, authentication, updates).catch(reportConflict);
 };
 
 export const validateEntityResolver: ResolverFn<
@@ -315,7 +361,7 @@ export const archiveEntityResolver: ResolverFn<
   Record<string, never>,
   LoggedInGraphQLContext,
   MutationArchiveEntityArgs
-> = async (_, { entityId }, graphQLContext) => {
+> = async (_, { entityId, expectedEditionId }, graphQLContext) => {
   const { authentication } = graphQLContext;
   const context = graphQLContextToImpureGraphContext(graphQLContext);
 
@@ -323,7 +369,14 @@ export const archiveEntityResolver: ResolverFn<
     entityId,
   });
 
-  await entity.archive(context.graphApi, authentication, context.provenance);
+  await entity
+    .archive(
+      context.graphApi,
+      authentication,
+      context.provenance,
+      expectedEditionId ?? undefined,
+    )
+    .catch(reportConflict);
 
   return true;
 };
@@ -389,6 +442,10 @@ export const addEntityViewerResolver: ResolverFn<
   const { authentication } = graphQLContext;
   const context = graphQLContextToImpureGraphContext(graphQLContext);
 
+  const entity = await getLatestEntityById(context, authentication, {
+    entityId,
+  });
+  checkViewerChange(entity.metadata.entityTypeIds);
   const entityUuid = extractEntityUuidFromEntityId(entityId);
   await createPolicy(context.graphApi, authentication, {
     name: `public-view-entity-${entityUuid}`,
@@ -419,6 +476,10 @@ export const removeEntityViewerResolver: ResolverFn<
   const { authentication } = graphQLContext;
   const context = graphQLContextToImpureGraphContext(graphQLContext);
 
+  const entity = await getLatestEntityById(context, authentication, {
+    entityId,
+  });
+  checkViewerChange(entity.metadata.entityTypeIds);
   const entityUuid = extractEntityUuidFromEntityId(entityId);
   const [policy] = await queryPolicies(context.graphApi, authentication, {
     name: `public-view-entity-${entityUuid}`,

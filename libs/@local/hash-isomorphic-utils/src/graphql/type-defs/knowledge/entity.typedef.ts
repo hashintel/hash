@@ -183,6 +183,10 @@ export const entityTypedef = gql`
     """
     entityId: EntityId!
     """
+    Refuse the update if the stored edition differs from this one.
+    """
+    expectedEditionId: EntityEditionId
+    """
     The patch operations to apply to the entity's properties
     """
     propertyPatches: [PropertyPatchOperation!]!
@@ -254,6 +258,10 @@ export const entityTypedef = gql`
       The ID of the entity that will be archived.
       """
       entityId: EntityId!
+      """
+      Refuse to archive a different edition.
+      """
+      expectedEditionId: EntityEditionId
     ): Boolean!
 
     """

@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use error_stack::{Report, ResultExt as _};
 use futures::TryStreamExt as _;
+use hash_graph_audit::CallerAttribution;
 use hash_graph_store::{
     entity::{
         DeleteEntitiesParams, DeletionScope, DeletionSummary, EntityQueryPath, LinkDeletionBehavior,
@@ -903,7 +904,10 @@ where
         &mut self,
         actor_id: ActorId,
         params: DeleteEntitiesParams<'_>,
-    ) -> Result<DeletionSummary, Report<DeletionError>> {
+    ) -> Result<DeletionSummary, Report<DeletionError>>
+    where
+        A: CallerAttribution,
+    {
         let transaction_time = Timestamp::<TransactionTime>::now().remove_nanosecond();
         let decision_time = params
             .decision_time
@@ -934,6 +938,10 @@ where
             if matches!(params.scope, DeletionScope::Erase) {
                 self.lock_entity_ids_for_erase(&full_target).await?;
             }
+
+            self.authorize_view_deletion(&full_target.web_ids, &full_target.entity_uuids)
+                .await
+                .change_context(DeletionError::Store)?;
 
             self.handle_incoming_link_edges(
                 actor_id,

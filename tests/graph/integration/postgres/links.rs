@@ -733,6 +733,7 @@ async fn remove_link() {
     api.patch_entity(
         api.account_id,
         PatchEntityParams {
+            expected_edition_id: None,
             entity_id: link_entity_metadata.metadata.record_id.entity_id,
             decision_time: None,
             archived: Some(true),

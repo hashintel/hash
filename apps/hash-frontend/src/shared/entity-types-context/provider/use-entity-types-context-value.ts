@@ -28,7 +28,10 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
   const [types, setTypes] = useState<
     Omit<
       EntityTypesContextValue,
-      "refetch" | "ensureFetched" | "entityTypePermissions"
+      | "refetch"
+      | "ensureFetched"
+      | "entityTypePermissions"
+      | "entityTypePermissionsLoading"
     >
   >({
     entityTypes: null,
@@ -39,6 +42,8 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
     subgraph: null,
   });
 
+  const [entityTypePermissionsLoading, setEntityTypePermissionsLoading] =
+    useState(true);
   const [entityTypePermissions, setEntityTypePermissions] = useState<Record<
     VersionedUrl,
     UserPermissionsOnEntityType
@@ -63,6 +68,7 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
     controllerRef.current = controller;
     fetched.current = true;
 
+    setEntityTypePermissionsLoading(true);
     setTypes((currentTypes) => ({
       ...currentTypes,
       loading: true,
@@ -144,22 +150,38 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
       const entityTypeIds = entityTypes.map((type) => type.schema.$id);
       if (entityTypeIds.length === 0) {
         setEntityTypePermissions({});
+        setEntityTypePermissionsLoading(false);
       } else {
         void checkEntityTypePermissions({
           variables: { entityTypeIds },
-        }).then(({ data }) => {
-          if (controller.signal.aborted || !data) {
-            return;
-          }
-          setEntityTypePermissions(
-            Object.fromEntries(
-              data.checkUserPermissionsOnEntityTypes.map((record) => [
-                record.entityTypeId,
-                record.permissions,
-              ]),
-            ),
-          );
-        });
+        })
+          .then(({ data }) => {
+            if (controller.signal.aborted) {
+              return;
+            }
+            if (!data) {
+              setEntityTypePermissions(null);
+              return;
+            }
+            setEntityTypePermissions(
+              Object.fromEntries(
+                data.checkUserPermissionsOnEntityTypes.map((record) => [
+                  record.entityTypeId,
+                  record.permissions,
+                ]),
+              ),
+            );
+          })
+          .catch(() => {
+            if (!controller.signal.aborted) {
+              setEntityTypePermissions(null);
+            }
+          })
+          .finally(() => {
+            if (!controller.signal.aborted) {
+              setEntityTypePermissionsLoading(false);
+            }
+          });
       }
     } catch (error) {
       /**
@@ -167,6 +189,8 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
        * which was replaced leaves this to the one that replaced it.
        */
       if (controllerRef.current === controller) {
+        setEntityTypePermissionsLoading(false);
+        setEntityTypePermissions(null);
         setTypes((currentTypes) => ({
           ...currentTypes,
           loading: false,
@@ -187,7 +211,19 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
   }, [fetch]);
 
   return useMemo(
-    () => ({ ...types, entityTypePermissions, refetch: fetch, ensureFetched }),
-    [fetch, types, entityTypePermissions, ensureFetched],
+    () => ({
+      ...types,
+      entityTypePermissions,
+      entityTypePermissionsLoading,
+      refetch: fetch,
+      ensureFetched,
+    }),
+    [
+      fetch,
+      types,
+      entityTypePermissions,
+      entityTypePermissionsLoading,
+      ensureFetched,
+    ],
   );
 };

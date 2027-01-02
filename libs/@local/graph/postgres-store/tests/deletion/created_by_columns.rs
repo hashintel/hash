@@ -168,6 +168,7 @@ async fn creator_columns_discriminate_actors() {
     api.store
         .acting_as(actor_b)
         .patch_entity(PatchEntityParams {
+            expected_edition_id: None,
             entity_id,
             properties: vec![PropertyPatchOperation::Replace {
                 path: PropertyPath::default(),

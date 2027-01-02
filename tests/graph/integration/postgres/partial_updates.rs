@@ -119,6 +119,7 @@ async fn properties_add() {
     api.patch_entity(
         api.account_id,
         PatchEntityParams {
+            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::new(),
@@ -231,6 +232,7 @@ async fn properties_remove() {
     api.patch_entity(
         api.account_id,
         PatchEntityParams {
+            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::new(),
@@ -310,6 +312,7 @@ async fn properties_replace() {
     api.patch_entity(
         api.account_id,
         PatchEntityParams {
+            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::new(),
@@ -404,6 +407,7 @@ async fn type_ids() {
     api.patch_entity(
         api.account_id,
         PatchEntityParams {
+            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::new(),
@@ -453,6 +457,7 @@ async fn type_ids() {
     api.patch_entity(
         api.account_id,
         PatchEntityParams {
+            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::from([person_entity_type_id(), org_entity_type_id()]),
@@ -504,6 +509,7 @@ async fn type_ids() {
     api.patch_entity(
         api.account_id,
         PatchEntityParams {
+            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::from([person_entity_type_id()]),
@@ -579,6 +585,7 @@ async fn create_person(api: &mut DatabaseApi<'_>) -> Entity {
 
 fn patch_params(entity_id: EntityId, properties: Vec<PropertyPatchOperation>) -> PatchEntityParams {
     PatchEntityParams {
+        expected_edition_id: None,
         entity_id,
         decision_time: None,
         entity_type_ids: HashSet::new(),

@@ -3,6 +3,7 @@ import { useMemo } from "react";
 
 import { getRoots } from "@blockprotocol/graph/stdlib";
 
+import { ViewDashboard, EditingDashboard, ViewStatus } from "../custom-views";
 import { ClaimsSection } from "./entity-editor/claims-section";
 import { EntityEditorContextProvider } from "./entity-editor/entity-editor-context-provider";
 import { FilePreviewSection } from "./entity-editor/file-preview-section";
@@ -167,12 +168,23 @@ export const EntityEditor = (props: EntityEditorProps) => {
    */
   const isLinkEntity = !!entity.linkData;
 
-  const { tab } = useEntityEditorTab();
+  const { tab, customViews, pendingView, active: view } = useEntityEditorTab();
 
   return (
     <EntityEditorContextProvider {...props}>
-      {tab === "history" ? (
+      {customViews.failed && <ViewStatus failed />}
+      {customViews.editor ? (
+        <EditingDashboard editor={customViews.editor} entity={entity} />
+      ) : customViews.editing ? (
+        customViews.unavailable ? null : (
+          <ViewStatus />
+        )
+      ) : tab === "history" ? (
         <HistorySection entityId={entity.metadata.recordId.entityId} />
+      ) : pendingView ? (
+        <ViewStatus />
+      ) : view ? (
+        <ViewDashboard view={view} entity={entity} />
       ) : (
         <Box sx={{ display: "flex", flexDirection: "column", gap: 6.5 }}>
           {isLinkEntity ? <LinkSection /> : <TypesSection />}

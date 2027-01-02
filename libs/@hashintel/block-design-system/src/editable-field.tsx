@@ -6,14 +6,16 @@ import {
   Typography,
   useTheme,
 } from "@mui/material";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import { PenIcon, PenToSquareIcon } from "./icons/icons";
 
 import type { InputBaseProps, SxProps, Theme } from "@mui/material";
+import type { Ref } from "react";
 
 export const EditableField = ({
   editIconFontSize,
+  editRef,
   readonly,
   placeholderSx = {},
   wrapperSx = {},
@@ -24,6 +26,7 @@ export const EditableField = ({
   ...props
 }: {
   editIconFontSize?: number;
+  editRef?: Ref<{ focus: () => void }>;
   readonly?: boolean;
   placeholderSx?: SxProps<Theme>;
   wrapperSx?: SxProps<Theme>;
@@ -34,6 +37,18 @@ export const EditableField = ({
   const [editing, setEditing] = useState(false);
   const inputRef = useRef<HTMLDivElement | null>(null);
   const [inputHeight, setInputHeight] = useState(0);
+
+  useImperativeHandle(
+    editRef,
+    () => ({
+      focus: () => {
+        if (!readonly) {
+          setEditing(true);
+        }
+      },
+    }),
+    [readonly],
+  );
 
   useEffect(() => {
     if (!inputRef.current) {

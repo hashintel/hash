@@ -700,7 +700,7 @@ impl<'p> Filter<'p, EntityTypeWithMetadata> {
                     EntityTypeResourceConstraint::Web { web_id, filter } => Self::All(vec![
                         Self::Equal(
                             FilterExpression::Path {
-                                path: EntityTypeQueryPath::OntologyId,
+                                path: EntityTypeQueryPath::WebId,
                             },
                             FilterExpression::Parameter {
                                 parameter: Parameter::Uuid((*web_id).into()),

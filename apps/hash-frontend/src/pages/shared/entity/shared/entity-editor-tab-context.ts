@@ -1,12 +1,17 @@
 import { createContext, useContext } from "react";
 
-export type EntityEditorTab = "overview" | "history";
+import type { CustomViews } from "../../custom-views";
+
+export type EntityEditorTab = "overview" | "history" | "custom";
 
 export const defaultTab: EntityEditorTab = "overview";
 
 interface EntityEditorTabContextValue {
+  customViews: CustomViews;
+  pendingView: boolean;
+  active?: CustomViews["defaultView"];
   tab: EntityEditorTab;
-  setTab: (tab: EntityEditorTab) => void;
+  setTab: (tab?: string) => void;
 }
 
 export const EntityEditorTabContext =

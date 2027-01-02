@@ -931,7 +931,7 @@ where
 {
     #[expect(clippy::too_many_lines)]
     pub(crate) async fn update_seeded_policies(
-        &mut self,
+        &self,
         policies: impl IntoIterator<Item = PolicyCreationParams>,
     ) -> Result<(), Report<EnsureSystemPoliciesError>> {
         type PolicyParts = (Effect, Vec<ActionName>, Option<ResourceConstraint>);

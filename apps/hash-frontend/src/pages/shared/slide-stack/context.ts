@@ -1,4 +1,4 @@
-import { createContext, type RefObject, useContext } from "react";
+import { createContext, type RefObject, useContext, useState } from "react";
 
 import type { PushToStackFn } from "./types";
 
@@ -22,4 +22,15 @@ export const useSlideStack = () => {
   }
 
   return context;
+};
+
+export const SlideTabContext = createContext<{
+  tab?: string;
+  selectTab: (tab?: string) => void;
+} | null>(null);
+
+export const useSlideTab = () => {
+  const context = useContext(SlideTabContext);
+  const local = useState<string>();
+  return context ? ([context.tab, context.selectTab] as const) : local;
 };

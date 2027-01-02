@@ -94,6 +94,11 @@ export const systemEntityTypes = {
     entityTypeBaseUrl:
       "https://hash.ai/@h/types/entity-type/company/" as BaseUrl,
   },
+  customView: {
+    entityTypeId: "https://hash.ai/@h/types/entity-type/custom-view/v/1",
+    entityTypeBaseUrl:
+      "https://hash.ai/@h/types/entity-type/custom-view/" as BaseUrl,
+  },
   customer: {
     entityTypeId: "https://hash.ai/@h/types/entity-type/customer/v/1",
     entityTypeBaseUrl:
@@ -2435,6 +2440,12 @@ export const systemPropertyTypes = {
     propertyTypeId: "https://hash.ai/@h/types/property-type/vertical-speed/v/1",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/vertical-speed/" as BaseUrl,
+  },
+  viewConfiguration: {
+    propertyTypeId:
+      "https://hash.ai/@h/types/property-type/view-configuration/v/1",
+    propertyTypeBaseUrl:
+      "https://hash.ai/@h/types/property-type/view-configuration/" as BaseUrl,
   },
   websiteUrl: {
     propertyTypeId: "https://hash.ai/@h/types/property-type/website-url/v/1",
