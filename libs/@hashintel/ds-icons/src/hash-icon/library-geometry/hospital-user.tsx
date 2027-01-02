@@ -3,7 +3,9 @@ import { CompactUser } from "../shared/compact-user";
 
 export const hospitalUserGeometry = (
   <g fill="none">
-    <CompactUser />
+    <g strokeLinecap="square">
+      <CompactUser />
+    </g>
     <FilledShape
       cutout={
         <path

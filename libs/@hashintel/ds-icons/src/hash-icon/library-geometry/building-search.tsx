@@ -2,18 +2,17 @@ import { FilledShape } from "../filled-shape";
 
 export const buildingSearchGeometry = (
   <g fill="none">
-    <g transform="translate(-2 0) scale(.85)">
-      <FilledShape
-        cutout={
-          <>
-            <path d="M8 7h2m4 0h2M8 11h2m4 0h2M8 15h2m4 0h2M11 21v-3h2v3" />
-          </>
-        }
-      >
-        <rect x="5" y="3" width="14" height="18" rx="0.5" />
-      </FilledShape>
-    </g>
-    <circle cx="17" cy="16" r="3.5" />
-    <path d="m19.5 18.5 3 3" />
+    <FilledShape
+      cutout={
+        <path
+          d="M5 7h1.25M8.25 7H9.5M5 10.5h1.25M8.25 10.5H9.5M5 14h1.25M8.25 14H9.5M6 21v-3h2.5v3"
+          strokeWidth="calc(var(--hash-icon-stroke-width) * .75)"
+        />
+      }
+    >
+      <rect x="2.5" y="3" width="9.5" height="18" rx="0.5" />
+    </FilledShape>
+    <circle cx="18.25" cy="15.25" r="3.1" />
+    <path d="m20.4 17.4 2.55 2.55" />
   </g>
 );

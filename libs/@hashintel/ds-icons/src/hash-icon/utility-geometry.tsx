@@ -254,9 +254,8 @@ export const utilityGeometry = {
     </g>
   ),
   linkBroken: (
-    <g fill="none">
-      <path d="M13.5 4.5a4.25 4.25 0 0 1 6 6L17 13M7 11l-2.5 2.5a4.25 4.25 0 0 0 6 6" />
-      <path d="M7 3v4H3m14 14v-4h4" />
+    <g fill="none" transform="rotate(-45 12 12)">
+      <path d="M9.5 8H6a4 4 0 0 0 0 8h3.5M14.5 8H18a4 4 0 0 1 0 8h-3.5M12 2v3.5M12 18.5V22" />
     </g>
   ),
   lightbulbOn: (

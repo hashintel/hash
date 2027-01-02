@@ -1,6 +1,10 @@
 import { descriptions } from "./catalog/descriptions";
 import { relatedGroups } from "./catalog/related";
 import { hashIconNames, hashIconHints } from "./hash-icon";
+import {
+  mapStatusProgress,
+  statusProgressSteps,
+} from "./shared/status-progress";
 
 import type { HashIconName } from "./hash-icon";
 
@@ -163,6 +167,22 @@ export const hashIconStudies = [
 }[];
 
 const categories = {
+  Status: [
+    "statusBacklog",
+    "statusNextUp",
+    ...statusProgressSteps.map(
+      (percent) => `statusProgress${percent}` as const,
+    ),
+    "statusDuplicate",
+    "statusTriage",
+  ],
+  Priority: [
+    "priorityNone",
+    "priorityUrgent",
+    "priorityHigh",
+    "priorityMedium",
+    "priorityLow",
+  ],
   Nature: [
     "waterSplash",
     "cloudRain",
@@ -855,6 +875,14 @@ for (const group of [
 }
 
 const labels: Partial<Record<HashIconName, string>> = {
+  priorityNone: "No priority",
+  priorityUrgent: "Urgent priority",
+  priorityHigh: "High priority",
+  priorityMedium: "Medium priority",
+  priorityLow: "Low priority",
+  ...mapStatusProgress((percent) =>
+    percent === 0 ? "Status todo (0%)" : `Status progress ${percent}%`,
+  ),
   mcpServer: "MCP Server",
   rodOfAsclepius: "Rod of Asclepius",
   starOfLife: "Star of Life",

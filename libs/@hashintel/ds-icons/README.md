@@ -171,6 +171,55 @@ text should not be used as an individual icon's description.
 
 ## Icon-specific documentation
 
+### Workflow status
+
+Use the named status icons for workflow stages. Set `color` on the icon or let
+it inherit the text color. Give a standalone icon an accessible label.
+
+```tsx
+<StatusReadyForReviewIcon aria-label="Ready for review" />
+<HashIcon name="statusProgress45" aria-label="45% complete" />
+<StaticHashIcon name="circleCheck" variant="filled" aria-label="Done" />
+```
+
+The progress names run from `statusProgress0` to `statusProgress100` in steps
+of five. The inner sector starts at twelve o’clock and fills clockwise. Both
+styles keep the gap between the sector and the ring. At 100% the sector fills
+the center. Use the filled ellipsis for Building when the amount of work
+remaining is unknown. Use the check mark for Done and the cross for both
+Canceled and Can’t reproduce.
+
+| Component                    | Artwork for `HashIcon` and `StaticHashIcon` |
+| ---------------------------- | ------------------------------------------- |
+| `StatusBacklogIcon`          | `statusBacklog` (dashed ring)               |
+| `StatusTodoIcon`             | `statusProgress0` (thin ring)               |
+| `StatusNextUpIcon`           | `statusNextUp` (thick ring)                 |
+| `StatusInProgressIcon`       | `statusProgress15`                          |
+| `StatusPausedIcon`           | `statusProgress35`                          |
+| `StatusChangesRequestedIcon` | `statusProgress50`                          |
+| `StatusReadyForReviewIcon`   | `statusProgress65`                          |
+| `StatusReadyToMergeIcon`     | `statusProgress85`                          |
+| `StatusBuildingIcon`         | `circleEllipsis` with `variant="filled"`    |
+| `StatusDoneIcon`             | `circleCheck` with `variant="filled"`       |
+| `StatusCanceledIcon`         | `circleClose` with `variant="filled"`       |
+| `StatusDuplicateIcon`        | `statusDuplicate` with `variant="filled"`   |
+| `StatusTriageIcon`           | `statusTriage` with `variant="filled"`      |
+
+### Priority
+
+Low, medium and high priority show one, two and three bars at full opacity.
+The remaining bars use 40% opacity. The urgent icon defaults to a filled
+square with a transparent exclamation mark. Give each standalone icon an
+accessible label.
+
+| Priority    | Component            | Artwork for `HashIcon` and `StaticHashIcon` |
+| ----------- | -------------------- | ------------------------------------------- |
+| No priority | `PriorityNoneIcon`   | `priorityNone` (three dashes)               |
+| Urgent      | `PriorityUrgentIcon` | `priorityUrgent` with `variant="filled"`    |
+| High        | `PriorityHighIcon`   | `priorityHigh`                              |
+| Medium      | `PriorityMediumIcon` | `priorityMedium`                            |
+| Low         | `PriorityLowIcon`    | `priorityLow`                               |
+
 ### Sort-by icons
 
 The Editing category includes these paired sort indicators. Each pair reverses

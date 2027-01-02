@@ -3,6 +3,7 @@
 import { useId } from "react";
 
 import { getHashIconArtwork, getHashIconStrokeWidth } from "./artwork";
+import { OrbitGeometry } from "./hash-icon/library-geometry/orbit";
 
 export { getHashIconArtwork, getHashIconStrokeWidth } from "./artwork";
 
@@ -32,6 +33,10 @@ export const HashIconArtwork = ({
 >) => {
   const id = useId();
   const strokeWidth = explicitStrokeWidth ?? getHashIconStrokeWidth(weight);
+  if (name === "orbit" && ["outline", "filled"].includes(variant)) {
+    return <OrbitGeometry strokeWidth={strokeWidth} />;
+  }
+
   return (
     <g
       fill={variant === "filled" ? "currentColor" : "none"}

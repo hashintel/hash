@@ -1,8 +1,8 @@
+import { CompactDollar } from "./shared/compact-dollar";
+
 export const chartRevenueGeometry = (
   <g fill="none">
-    <path d="M3 3v18h18M6 16l4-5 4 2 6-8" />
-    <g transform="translate(11 0) scale(.4)">
-      <path d="M15 7c-5-3-9 3-3 5s2 8-3 5M12 3v18" />
-    </g>
+    <path d="M3 3v18h18M6 17.5l4.25-4.75 4 2 6.75-9.5" />
+    <CompactDollar x={9} y={5.9} stemHeight={8} />
   </g>
 );

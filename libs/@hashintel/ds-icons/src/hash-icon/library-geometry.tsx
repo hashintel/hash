@@ -241,7 +241,6 @@ import { notePlusGeometry } from "./library-geometry/note-plus";
 import { noteStickyGeometry } from "./library-geometry/note-sticky";
 import { octagonGeometry } from "./library-geometry/octagon";
 import { openSourceInitiativeGeometry } from "./library-geometry/open-source-initiative";
-import { orbitGeometry } from "./library-geometry/orbit";
 import { organicCompoundGeometry } from "./library-geometry/organic-compound";
 import { oxygenGeometry } from "./library-geometry/oxygen";
 import { packGeometry } from "./library-geometry/pack";
@@ -496,7 +495,7 @@ export const libraryGeometry = {
   virus: virusGeometry,
   atom: atomGeometry,
   solarSystem: solarSystemGeometry,
-  orbit: orbitGeometry,
+  orbit: null,
   radar: radarGeometry,
   antenna: antennaGeometry,
   thermometerCold: thermometerColdGeometry,

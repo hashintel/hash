@@ -20,6 +20,9 @@ const symbolsWithCutouts: HashIconName[] = [
   "tokenTypeTag",
   "subnetLayers",
   "starOfLife",
+  "statusDuplicate",
+  "statusTriage",
+  "priorityUrgent",
   "hand",
 ];
 

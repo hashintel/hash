@@ -1,3 +1,5 @@
+import { mapStatusProgress } from "../../shared/status-progress";
+
 import type { HashIconName } from "../../hash-icon";
 
 export type HashIconHint =
@@ -20,6 +22,16 @@ export type HashIconHint =
   | "up";
 
 export const hashIconHints = {
+  statusBacklog: "grow",
+  statusNextUp: "grow",
+  ...mapStatusProgress(() => "grow" as const),
+  statusDuplicate: "grow",
+  statusTriage: "grow",
+  priorityNone: "grow",
+  priorityUrgent: "grow",
+  priorityHigh: "grow",
+  priorityMedium: "grow",
+  priorityLow: "grow",
   monitoringInstrument: "detail",
   sensor: "detail",
   methane: "detail",

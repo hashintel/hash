@@ -1,8 +1,8 @@
+import { CompactDollar } from "./shared/compact-dollar";
+
 export const moneyTransferGeometry = (
   <g fill="none">
-    <path d="M3 6h18m-4-4 4 4-4 4M21 18H3m4-4-4 4 4 4" />
-    <g transform="translate(5 5) scale(.55)">
-      <path d="M15 7c-5-3-9 3-3 5s2 8-3 5M12 3v18" />
-    </g>
+    <path d="M3 5.25h18m-3.5-3.5L21 5.25l-3.5 3.5M21 18.75H3m3.5-3.5L3 18.75l3.5 3.5" />
+    <CompactDollar x={12} y={12} />
   </g>
 );
