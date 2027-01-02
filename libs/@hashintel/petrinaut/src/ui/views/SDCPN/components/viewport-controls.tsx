@@ -1,5 +1,5 @@
 import { Button } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { css, cx } from "@hashintel/ds-helpers/css";
 import { SettingsIcon } from "@hashintel/ds-icons";
 
 import {
@@ -7,6 +7,7 @@ import {
   usePetrinautNavigationState,
 } from "../../../../react/navigation/navigation";
 import { useEditorActions } from "../../../../react/state/editor-context";
+import { useUserSettingsFields } from "../../../../react/state/user-settings-context";
 import { PluginToolbarItems } from "../../../plugins/plugin-outlets";
 import { usePetrinautPresentation } from "../../../presentation/presentation-context";
 import { styleRef } from "../../../shared/readings";
@@ -24,6 +25,14 @@ const containerStyle = css({
 
 const blurredBackground = css({ backdropFilter: "[blur(10px)]" });
 
+/** The button that stays pressed while the canvas follows the selection. */
+const followingStyle = css({
+  "&[aria-pressed='true']": {
+    color: "blue.s80",
+    backgroundColor: "blue.s20",
+  },
+});
+
 export const ViewportControls: React.FC = () => {
   const presentation = usePetrinautPresentation();
   const navigate = usePetrinautNavigate();
@@ -40,6 +49,10 @@ export const ViewportControls: React.FC = () => {
   // renderer's own API.
   const { fitView, zoomIn, zoomOut } = useCanvasController();
   const { collapseAllPanels } = useEditorActions();
+  const { followSelection, setFollowSelection } = useUserSettingsFields(
+    "followSelection",
+    "setFollowSelection",
+  );
 
   const readInsets = useCanvasInsetsReader();
 
@@ -82,6 +95,21 @@ export const ViewportControls: React.FC = () => {
         onClick={() => {
           void fitView();
         }}
+      />
+      <Button
+        size="sm"
+        variant="subtle"
+        aria-label="Follow selection"
+        aria-pressed={followSelection}
+        tooltip={
+          followSelection
+            ? "The canvas centres on what you select. Click to stop."
+            : "Centre the canvas on what you select"
+        }
+        tooltipOptions={{ position: "left" }}
+        iconName="bullseye"
+        className={cx(chromeBackground, followingStyle)}
+        onClick={() => setFollowSelection(!followSelection)}
       />
       {presentation.showViewportSettings && (
         <>

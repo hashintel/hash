@@ -6,7 +6,7 @@ The editor is organized around a central canvas where you build your net:
 
 - **Top bar** -- net management menu, optional title field, **Edit / Simulate / Actual** mode switcher, active-experiments indicator, recent-changes history. See [Top bar](#top-bar).
 - **Canvas** (center) -- the main workspace where places and transitions are displayed and connected. An open [visualizer of the net](net-visualizers.md) takes its place.
-- **Viewport controls** (bottom right of the canvas) -- zoom, fit and viewport settings buttons. Plugins may add buttons below them; see [Plugins](visual-settings.md#plugins).
+- **Viewport controls** (bottom right of the canvas) -- zoom, fit, follow selection and viewport settings buttons. Plugins may add buttons below them; see [Plugins](visual-settings.md#plugins).
 - **Left sidebar** -- everything in the net, as the **Entities** tree or as **Definitions** you open and edit in place. See [Left sidebar](#left-sidebar).
 - **Properties panel** (right) -- opens when you select an entity, showing its configurable properties.
 - **Bottom panel** -- tabs for Diagnostics (code errors), Simulation Settings, and Timeline (during simulation).
@@ -223,7 +223,9 @@ The editor has two cursor modes, toggled from the bottom toolbar dropdown:
 
 The canvas remembers where you left each net. Switching to another net and back, or reloading the app, brings back the same position and zoom; a net you open for the first time is fitted to the screen. Camera movement is view state: panning, zooming, and fitting the net do not create a document change or an undo/redo entry.
 
-When a panel opens or resizes, the canvas glides just far enough to keep the selection in view. Selecting a single item elsewhere, such as in the left sidebar or Diagnostics, brings it into view the same way. Panning or zooming yourself stops the glide.
+The canvas follows the selection. Selecting a single item, on the canvas, in the left sidebar or in Diagnostics, centres the canvas on it. The canvas zooms out to show the nodes one arc away, but never so far that names cannot be read: a node further away than that may be out of view. When a panel opens or resizes, a selection that was in view is centred again in what is left of the canvas. Panning or zooming yourself stops the move.
+
+Turn **Follow selection** off in the viewport controls to keep the canvas where you put it. The canvas then glides just far enough to bring a selection into view, and to keep it in view when a panel opens or resizes. The button stays pressed while the canvas follows the selection, and the choice is remembered. It is a setting of the canvas: it works the same whether the left sidebar lists Entities or Definitions.
 
 Hold **Shift** and drag to draw a selection box in either mode. Hold **Cmd** (Ctrl on Windows/Linux) and click a node to add it to the selection, or click a selected node to remove it. A selection box drawn with Cmd held adds the nodes inside it to the selection instead of replacing it. Both work with Shift held as well, whichever key you press first.
 
