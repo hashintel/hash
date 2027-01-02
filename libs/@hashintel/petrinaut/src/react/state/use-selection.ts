@@ -40,8 +40,8 @@ const nothingSelected: SelectionMap = new Map();
  * The selection as the Properties panel takes it. While the left sidebar
  * lists definitions, an entity selected alone is edited in its cell there,
  * and the panel has nothing to show for it. An arc, a component instance, a
- * metric, a constraint and several items at once have no cell, so the panel
- * still opens for them.
+ * metric, a constraint, a visualizer and several items at once have no cell,
+ * so the panel still opens for them.
  */
 export const propertiesSelectionOf = (
   editor: Pick<EditorState, "selection" | "globalMode" | "editViewMode">,

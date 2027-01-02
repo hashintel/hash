@@ -11,6 +11,10 @@ import { LanguageClientContext } from "../../react/lsp/context";
 import { usePetrinautNavigation } from "../../react/navigation/navigation";
 import { NotificationsContext } from "../../react/notifications/context";
 import { OptimizationsContext } from "../../react/optimizations/context";
+import {
+  useEditorActions,
+  useEditorState,
+} from "../../react/state/editor-context";
 import { useRevealInEditor } from "../../react/state/use-reveal-in-editor";
 import {
   createPluginEditor,
@@ -23,7 +27,10 @@ import { createCanvasRegistration } from "./plugin-editor/canvas-registration";
 import type { Petrinaut } from "@hashintel/petrinaut-core";
 
 const usePluginEditorSnapshot = (): PluginEditorSnapshot => {
-  const { title, setTitle } = use(NetManagementContext);
+  const { title, setTitle, existingNets, createNewNet, loadPetriNet } =
+    use(NetManagementContext);
+  const { clearSelection, openWindow, updateWindow, closeWindow } =
+    useEditorActions();
   const { activeComponentId } = use(ActiveNetContext);
   const { experiments } = use(ExperimentsContext);
   const { optimizationUnavailableReason = null } = use(OptimizationsContext);
@@ -34,24 +41,33 @@ const usePluginEditorSnapshot = (): PluginEditorSnapshot => {
   const readOnlyReason = useReadOnlyReason();
   const reveal = useRevealInEditor();
   const navigation = usePetrinautNavigation();
+  const openWindows = useEditorState((editor) => editor.openWindows);
 
   return {
     state: {
       readOnlyReason,
       activeComponentId,
       setTitle,
+      createNewNet,
+      loadPetriNet,
+      clearSelection,
       navigate: navigation.navigate,
       reveal,
       requestDiagnostics,
       runExperiment,
       addNotification,
       captureException,
+      openWindow,
+      updateWindow,
+      closeWindow,
     },
     title,
     diagnostics,
     records: experiments,
     optimizationUnavailableReason,
     navigation: navigation.state,
+    existingNets,
+    openWindows,
   };
 };
 
@@ -66,7 +82,10 @@ const useCoreInstance = (): Petrinaut => {
   return instance;
 };
 
-/** Copies the snapshot into the editor's stores, first in each commit's layout phase. */
+/**
+ * Copies the snapshot into the editor's stores, first in each commit's layout
+ * phase, and holds the editor as the one in use for as long as it does.
+ */
 const PluginEditorSync = ({
   editor,
   snapshot,
@@ -74,6 +93,7 @@ const PluginEditorSync = ({
   editor: PluginEditorRuntime;
   snapshot: PluginEditorSnapshot;
 }) => {
+  useLayoutEffect(() => editor.hold(), [editor]);
   useLayoutEffect(() => editor.sync(snapshot), [editor, snapshot]);
 
   return null;

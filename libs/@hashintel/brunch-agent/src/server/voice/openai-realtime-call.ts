@@ -2,15 +2,15 @@ import {
   voiceErrorMessage,
   type VoiceDiagnosticReporter,
   type VoiceErrorCode,
-} from "../../shared/voice-diagnostics.js";
+} from "../../contracts/voice/voice-diagnostics.js";
 import {
   isSupportedVoice,
   voicePreferenceHeader,
-} from "../../shared/voice-settings.js";
+} from "../../contracts/voice/voice-settings.js";
 import {
   decodeVoiceWords,
   voiceWordsHeader,
-} from "../../shared/voice-words.js";
+} from "../../contracts/voice/voice-words.js";
 import {
   createOpenAIRealtimeSession,
   getOpenAIVoiceAvailability,

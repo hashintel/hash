@@ -12,6 +12,7 @@ import composition from "../../docs/composition.md?raw";
 import drawingANet from "../../docs/drawing-a-net.md?raw";
 import examples from "../../docs/examples.md?raw";
 import experiments from "../../docs/experiments.md?raw";
+import netVisualizers from "../../docs/net-visualizers.md?raw";
 import petriNetExtensions from "../../docs/petri-net-extensions.md?raw";
 import preview from "../../docs/preview.md?raw";
 import scenarios from "../../docs/scenarios.md?raw";
@@ -35,6 +36,7 @@ export const stripImages = (markdown: string): string =>
 const rawDocsByName: Record<PetrinautDocName, string> = {
   "drawing-a-net": drawingANet,
   "petri-net-extensions": petriNetExtensions,
+  "net-visualizers": netVisualizers,
   "useful-patterns": usefulPatterns,
   composition,
   simulation,

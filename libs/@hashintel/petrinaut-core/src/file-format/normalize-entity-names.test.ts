@@ -197,6 +197,21 @@ describe("normalizeEntityNames", () => {
     expect(checkEntityNames(sdcpn)).toEqual([]);
   });
 
+  it("leaves a name a visualizer shares with a metric to the metric, which code reads", () => {
+    const { sdcpn } = normalizeEntityNames(
+      net({
+        visualizers: [{ id: "visualizer-load", name: "Load", code: "" }],
+        metrics: [{ id: "metric-load", name: "Load", expression: "1" }],
+      }),
+    );
+
+    expect(sdcpn.metrics![0]!.name).toBe("Load");
+    expect(sdcpn.visualizers![0]).toMatchObject({
+      name: "Load2",
+      title: "Load",
+    });
+  });
+
   it("lets a name that follows the rule stand before one that is brought to it", () => {
     const { sdcpn } = normalizeEntityNames(
       net({

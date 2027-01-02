@@ -7,6 +7,7 @@
 /* eslint-disable no-param-reassign -- the flat net is merged in place. */
 import { getRunningEquationIds } from "../document/place-dynamics";
 import { colorsStructurallyEqual } from "./fusions";
+import { indexById } from "./interfaces";
 import { scopeDepth } from "./scoped-id";
 
 import type {
@@ -20,8 +21,11 @@ import type {
 
 /** One fusion, as flat place ids. */
 export type FusionGroup = {
-  /** What messages call the fusion: its `fusionLabel`. */
-  name: string;
+  /**
+   * What messages call the fusion: its `fusionLabel`. A function, as only an
+   * error reads it and finding it searches the fusion's net.
+   */
+  label: () => string;
   placeIds: ID[];
 };
 
@@ -122,20 +126,18 @@ const sameEquations = (
  * Returns whether `fused` took on `member`'s dynamics.
  */
 const reconcile = (
-  net: FlatNet,
+  typesById: ReadonlyMap<ID, Color>,
   fused: Place,
   member: Place,
-  fusionName: string,
+  fusionLabel: () => string,
   equationKeys: EquationKeys,
 ): boolean => {
   const disagree = (on: string) =>
     new Error(
-      `The fusion of \`${fusionName}\` joins places \`${fused.name}\` and \`${member.name}\` ${on}.`,
+      `The fusion of \`${fusionLabel()}\` joins places \`${fused.name}\` and \`${member.name}\` ${on}.`,
     );
   const typeOf = (place: Place) =>
-    place.colorId
-      ? net.types.find(({ id }) => id === place.colorId)
-      : undefined;
+    place.colorId ? typesById.get(place.colorId) : undefined;
   if (!colorsStructurallyEqual(typeOf(fused), typeOf(member))) {
     throw disagree("of different token types");
   }
@@ -218,6 +220,7 @@ export const applyFusions = (
   const aliases = mergedPlaceAliases(groups);
   const dynamicsDonors = new Map<ID, ID>();
   const placeById = new Map(net.places.map((place) => [place.id, place]));
+  const typesById = indexById(net.types);
   for (const group of groups) {
     for (const id of group.placeIds) {
       const fusedId = aliases.get(id);
@@ -228,10 +231,10 @@ export const applyFusions = (
       const member = placeById.get(id);
       if (!fused || !member) {
         throw new Error(
-          `The fusion of \`${group.name}\` names a place that is not in the flattened net.`,
+          `The fusion of \`${group.label()}\` names a place that is not in the flattened net.`,
         );
       }
-      if (reconcile(net, fused, member, group.name, equationKeys)) {
+      if (reconcile(typesById, fused, member, group.label, equationKeys)) {
         dynamicsDonors.set(fusedId, id);
       }
     }

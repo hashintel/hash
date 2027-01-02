@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { applyFusions } from "./apply-fusions";
 
@@ -54,7 +54,7 @@ describe("applyFusions", () => {
     };
 
     const { aliases } = applyFusions(net, [
-      { name: "Belt", placeIds: ["buffer", "m1::in"] },
+      { label: () => "Belt", placeIds: ["buffer", "m1::in"] },
     ]);
 
     expect([...aliases]).toEqual([["m1::in", "buffer"]]);
@@ -79,7 +79,7 @@ describe("applyFusions", () => {
     };
 
     const { aliases } = applyFusions(net, [
-      { name: "Conveyor", placeIds: ["m1::out", "m2::in"] },
+      { label: () => "Conveyor", placeIds: ["m1::out", "m2::in"] },
     ]);
 
     expect([...aliases]).toEqual([["m2::in", "m1::out"]]);
@@ -95,8 +95,8 @@ describe("applyFusions", () => {
     };
 
     const { aliases } = applyFusions(net, [
-      { name: "f1", placeIds: ["a::b::deep", "a::mid"] },
-      { name: "f2", placeIds: ["a::mid", "top"] },
+      { label: () => "f1", placeIds: ["a::b::deep", "a::mid"] },
+      { label: () => "f2", placeIds: ["a::mid", "top"] },
     ]);
 
     expect(Object.fromEntries(aliases)).toEqual({
@@ -114,8 +114,8 @@ describe("applyFusions", () => {
     };
 
     applyFusions(net, [
-      { name: "Inner", placeIds: ["a::b::deep", "a::mid"] },
-      { name: "Outer", placeIds: ["a::mid", "top"] },
+      { label: () => "Inner", placeIds: ["a::b::deep", "a::mid"] },
+      { label: () => "Outer", placeIds: ["a::mid", "top"] },
     ]);
 
     expect(net.places).toMatchObject([{ id: "top", name: "top" }]);
@@ -129,15 +129,15 @@ describe("applyFusions", () => {
     };
 
     applyFusions(net, [
-      { name: "Inner", placeIds: ["a::out", "a::b::deep"] },
-      { name: "Outer", placeIds: ["a::out", "c::in"] },
+      { label: () => "Inner", placeIds: ["a::out", "a::b::deep"] },
+      { label: () => "Outer", placeIds: ["a::out", "c::in"] },
     ]);
 
     expect(net.places).toMatchObject([{ id: "a::out", name: "a::out" }]);
   });
 
   it("leaves the place of a one-member fusion as it is, whether or not another fusion merges anything", () => {
-    const lone = { name: "Conveyor", placeIds: ["m1::out"] };
+    const lone = { label: () => "Conveyor", placeIds: ["m1::out"] };
     const ports = () => ({
       places: [place("m1::out"), place("m2::in"), place("m3::in")],
       transitions: [],
@@ -149,7 +149,7 @@ describe("applyFusions", () => {
     const { aliases } = applyFusions(alone, [lone]);
     applyFusions(beside, [
       lone,
-      { name: "f2", placeIds: ["m2::in", "m3::in"] },
+      { label: () => "f2", placeIds: ["m2::in", "m3::in"] },
     ]);
 
     expect(aliases.size).toBe(0);
@@ -171,7 +171,7 @@ describe("applyFusions", () => {
       types: [],
     };
 
-    applyFusions(net, [{ name: "f1", placeIds: ["buffer", "m1::in"] }]);
+    applyFusions(net, [{ label: () => "f1", placeIds: ["buffer", "m1::in"] }]);
 
     expect(net.transitions[0]!.inputArcs).toEqual([
       { placeId: "buffer", weight: 1, type: "standard" },
@@ -185,7 +185,7 @@ describe("applyFusions", () => {
       transitions: [transition("take", arcs)],
       types: [],
     });
-    const groups = [{ name: "f1", placeIds: ["buffer", "m1::in"] }];
+    const groups = [{ label: () => "f1", placeIds: ["buffer", "m1::in"] }];
 
     expect(() =>
       applyFusions(
@@ -230,7 +230,7 @@ describe("applyFusions", () => {
     };
 
     const { dynamicsDonors } = applyFusions(net, [
-      { name: "f1", placeIds: ["buffer", "m1::in"] },
+      { label: () => "f1", placeIds: ["buffer", "m1::in"] },
     ]);
 
     expect(net.places).toMatchObject([
@@ -260,7 +260,7 @@ describe("applyFusions", () => {
 
     const { dynamicsDonors } = applyFusions(
       net,
-      [{ name: "f1", placeIds: ["a::bath", "b::bath"] }],
+      [{ label: () => "f1", placeIds: ["a::bath", "b::bath"] }],
       new Map([
         ["a::cool", "bath/cool"],
         ["b::cool", "bath/cool"],
@@ -287,7 +287,7 @@ describe("applyFusions", () => {
           transitions: [],
           types: [],
         },
-        [{ name: "f1", placeIds: ["a::bath", "b::bath"] }],
+        [{ label: () => "f1", placeIds: ["a::bath", "b::bath"] }],
         new Map([
           ["a::cool", "bath/cool"],
           ["b::cool", "kiln/cool"],
@@ -297,7 +297,7 @@ describe("applyFusions", () => {
   });
 
   it("throws on members that run different equations, or hold different capacities", () => {
-    const groups = [{ name: "f1", placeIds: ["a::bath", "b::bath"] }];
+    const groups = [{ label: () => "f1", placeIds: ["a::bath", "b::bath"] }];
     const running = (id: string, equationId: string) =>
       place(id, {
         dynamicsEnabled: true,
@@ -346,7 +346,62 @@ describe("applyFusions", () => {
     };
 
     expect(() =>
-      applyFusions(net, [{ name: "Shared", placeIds: ["buffer", "m1::in"] }]),
+      applyFusions(net, [
+        { label: () => "Shared", placeIds: ["buffer", "m1::in"] },
+      ]),
     ).toThrow(/different token types/);
+  });
+
+  it("reads each token type once, however many places are fused", () => {
+    const size = 500;
+    const indices = Array.from({ length: size }, (_, index) => index);
+    let idReads = 0;
+    const net = {
+      places: indices.flatMap((index) => [
+        place(`root_${index}`, { colorId: `type_${index}` }),
+        place(`m::port_${index}`, { colorId: `m::type_${index}` }),
+      ]),
+      transitions: [],
+      types: indices.flatMap((index) =>
+        [`type_${index}`, `m::type_${index}`].map((id) => {
+          const type = color(id, []);
+          return Object.defineProperty(type, "id", {
+            get: () => {
+              idReads += 1;
+              return id;
+            },
+          });
+        }),
+      ),
+    };
+
+    applyFusions(
+      net,
+      indices.map((index) => ({
+        label: () => `F${index}`,
+        placeIds: [`root_${index}`, `m::port_${index}`],
+      })),
+    );
+
+    expect(net.places).toHaveLength(size);
+    // A search of the types for every fused place reads several hundred
+    // times as many.
+    expect(idReads).toBeLessThanOrEqual(3 * net.types.length);
+  });
+
+  it("asks for a fusion's label only for an error", () => {
+    const net = {
+      places: [place("buffer"), place("m1::in")],
+      transitions: [],
+      types: [],
+    };
+    const label = vi.fn(() => "Belt");
+
+    applyFusions(net, [{ label, placeIds: ["buffer", "m1::in"] }]);
+    expect(label).not.toHaveBeenCalled();
+
+    expect(() =>
+      applyFusions(net, [{ label, placeIds: ["buffer", "gone"] }]),
+    ).toThrow("The fusion of `Belt` names a place");
   });
 });

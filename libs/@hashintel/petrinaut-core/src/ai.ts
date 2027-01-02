@@ -21,6 +21,7 @@ export {
   componentInstanceSchema,
   differentialEquationSchema,
   metricSchema,
+  netVisualizerSchema,
   parameterSchema,
   mutationActionInputSchemas,
   placeSchema,
@@ -101,6 +102,7 @@ export const petrinautDiagnosticsContextMessageId =
 export const petrinautDocNames = [
   "drawing-a-net",
   "petri-net-extensions",
+  "net-visualizers",
   "useful-patterns",
   "composition",
   "simulation",
@@ -123,7 +125,9 @@ export const petrinautDocSummaries: Record<PetrinautDocName, string> = {
   "drawing-a-net":
     "Top bar (mode selector, menu, version history, active experiments), canvas, sidebars, adding nodes, arcs, selection, keyboard shortcuts, import/export, auto-layout.",
   "petri-net-extensions":
-    "Token types, parameters, differential equations, visualizers, transition kernels, distributions, firing rate vs predicate, inhibitor arcs, diagnostics.",
+    "Token types, parameters, differential equations, visualizers of a place, transition kernels, distributions, firing rate vs predicate, inhibitor arcs, diagnostics.",
+  "net-visualizers":
+    "Pictures of a whole net or component: adding, opening and closing one, the `places` its code reads, components, limits and errors.",
   "useful-patterns":
     "Duration modelling (exponential / non-exponential), resource pools, mutual exclusion, source / sink transitions, competing/routing transitions, multi-token arcs.",
   composition:
@@ -135,7 +139,7 @@ export const petrinautDocSummaries: Record<PetrinautDocName, string> = {
   "ad-hoc-scenarios":
     "Inline initial state + parameters without saving a scenario: the shared form (scenario.<name> variables, fixed/dynamic/swept-count rows chosen from the row gutter's menu, shared columns, phantom row, place totals, live type checking), its three surfaces (quick simulation, experiments, scenario creation and editing with Scenario Parameter toggles), Sweep interval selections with generated adhoc_* parameter names, saved scenarios shown in run mode.",
   experiments:
-    "Monte Carlo batches: configuration (runs, seed, simulator and its parameters, max time, scenario), parameter sweeps, constraints (parameter and state, pass threshold), metric objectives (metric, direction, steps), optional optimizer startup at creation or later from Parameters, Stop and restart, one study per experiment, lifecycle/statuses, cancel/remove, progress and Details, metric charts, the Constraints and Sensitivity analysis cards, the steps table, Objective by step, compute backend, active-experiments popover.",
+    "Monte Carlo batches: configuration (runs, seed, simulator and its parameters, max time, scenario), parameter sweeps, constraints (parameter and state, pass threshold), metric objectives (metric, direction, steps), optional optimizer startup at creation or later from Parameters, Stop and restart, one study per experiment, lifecycle/statuses, cancel/remove, progress and Details, metric charts, floating windows for an experiment or one metric chart, the Constraints and Sensitivity analysis cards, the steps table, Objective by step, compute backend, active-experiments popover.",
   "simulation-panels":
     "Experiment and scenario panels, fullscreen controls, state preservation, docked and floating AI layout, links and browser history, session limits for experiments.",
   "actual-mode":

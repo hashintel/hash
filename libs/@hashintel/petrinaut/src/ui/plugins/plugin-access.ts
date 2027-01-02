@@ -3,7 +3,8 @@
  *
  * `createAccessFamilies` builds one object per family and level, once per
  * document; each writer spreads its reader. `AccessApi` reads its member types
- * from that table, so the `api` type and the runtime object cannot drift.
+ * from that table, so the `api` type and the runtime object cannot drift. The
+ * `windows` family is built per plugin, in `plugin-windows.ts`.
  */
 
 import { inlineImports, resolvedLibraries } from "@hashintel/petrinaut-core";
@@ -14,6 +15,7 @@ import {
   type ReadOnlyReason,
 } from "../../react/editing/use-read-only-reason";
 import { petrinautNavigationStatesMatch } from "../../react/navigation/navigation";
+import { maxOpenWindows } from "./plugin-windows";
 
 import type { ExperimentRecord } from "../../react/experiments/context";
 import type {
@@ -29,10 +31,17 @@ import type {
 import type { AddNotificationInput } from "../../react/notifications/context";
 import type { PetrinautRevealTarget } from "../../react/state/use-reveal-in-editor";
 import type {
+  PluginWindows,
+  PluginWindowsReader,
+  WindowActions,
+  WindowRefusal,
+} from "./plugin-windows";
+import type {
   ApplyAutoLayoutResult,
   DiagnosticsSnapshot,
   ImportStates,
   LanguageClient,
+  MinimalNetMetadata,
   Petrinaut,
   PetrinautDocHandle,
   PetrinautExtensionSettings,
@@ -55,8 +64,26 @@ export type EditResult<Value = undefined> =
   | { readonly applied: false; readonly reason: EditRefusal };
 
 /** A sentence explaining a refusal, e.g. for a toast or an AI tool's output. */
-export const describeRefusal = (reason: EditRefusal): string => {
+export const describeRefusal = (
+  reason: EditRefusal | WindowRefusal,
+): string => {
   switch (reason.kind) {
+    case "no-such-experiment":
+      return "There is no experiment with this id.";
+    case "no-such-metric":
+      return "The experiment does not measure this metric.";
+    case "too-many-windows":
+      return `The plugin already has ${maxOpenWindows} windows open, the most it may. Close one first.`;
+    case "not-open":
+      return "No window with this key is open.";
+    case "not-yours":
+      return "The user or another plugin opened this window.";
+    case "no-view":
+      return "This window has no view to change. Only the window of a metric has one.";
+    case "editor-replaced":
+      return "The host replaced the editor this `windows` came from. The plugin's hook has the new one.";
+    case "invalid":
+      return reason.message;
     case "no-title-setter":
       return "The host application does not provide title editing.";
     case "host-restriction":
@@ -187,11 +214,39 @@ export interface PluginEditor extends PluginEditorReader {
   reveal(target: PetrinautRevealTarget): void;
 }
 
+/** The host's nets, read: `access: { nets: "read" }`. */
+export interface PluginNetsReader {
+  /** The nets the host can open, as it passes them in `existingNets`. */
+  readonly existing: ReadableStore<readonly MinimalNetMetadata[]>;
+}
+
+/** The host's nets, read, opened and created: `access: { nets: "write" }`. */
+export interface PluginNets extends PluginNetsReader {
+  /**
+   * Has the host create a net and open it, by calling its `createNewNet`. The
+   * open document does not change, so a read-only editor does not refuse it.
+   * `frame` fits the view to the net once its canvas has drawn it, for a net
+   * whose positions the caller computed.
+   */
+  create(
+    net: { readonly title: string; readonly petriNetDefinition: SDCPN },
+    options?: { readonly frame?: boolean },
+  ): void;
+  /** Has the host open one of `existing`, by calling its `loadPetriNet`. */
+  open(netId: string): void;
+}
+
 /** Editor state the actions read when called, copied after every commit. */
-export interface PluginEditorState {
+export interface PluginEditorState extends WindowActions {
   readonly readOnlyReason: ReadOnlyReason | null;
   readonly activeComponentId: string | null;
   readonly setTitle: ((title: string) => void) | undefined;
+  readonly createNewNet: (net: {
+    petriNetDefinition: SDCPN;
+    title: string;
+  }) => void;
+  readonly loadPetriNet: (netId: string) => void;
+  readonly clearSelection: () => void;
   readonly navigate: (
     update: PetrinautNavigationUpdate<PetrinautNavigationState>,
     intent: PetrinautNavigationIntent,
@@ -212,7 +267,9 @@ interface PluginEditorPorts {
   readonly records: ReadableStore<readonly ExperimentRecord[]>;
   readonly optimizationUnavailableReason: ReadableStore<string | null>;
   readonly navigation: ReadableStore<PetrinautNavigationState>;
+  readonly existingNets: ReadableStore<readonly MinimalNetMetadata[]>;
   readonly frameSceneAfterRender: () => Promise<unknown>;
+  readonly requestFrameOnNextRegistration: () => void;
 }
 
 const readDocument = ({
@@ -395,11 +452,40 @@ const writeEditor = (
   reveal: (target) => latest.get().reveal(target),
 });
 
+const readNets = ({ existingNets }: PluginEditorPorts): PluginNetsReader => ({
+  existing: existingNets,
+});
+
+/** The selection belongs to the net it was made on, so each action clears it. */
+const writeNets = (
+  { latest, requestFrameOnNextRegistration }: PluginEditorPorts,
+  reader: PluginNetsReader,
+): PluginNets => ({
+  ...reader,
+  create: (net, options) => {
+    if (options?.frame === true) {
+      requestFrameOnNextRegistration();
+    }
+    const { createNewNet, clearSelection } = latest.get();
+    createNewNet({
+      title: net.title,
+      petriNetDefinition: net.petriNetDefinition,
+    });
+    clearSelection();
+  },
+  open: (netId) => {
+    const { loadPetriNet, clearSelection } = latest.get();
+    loadPetriNet(netId);
+    clearSelection();
+  },
+});
+
 /** One object per family and level for one document; each writer spreads its reader. */
 export const createAccessFamilies = (ports: PluginEditorPorts) => {
   const document = readDocument(ports);
   const experiments = readExperiments(ports);
   const editor = readEditor(ports);
+  const nets = readNets(ports);
 
   return {
     document: { read: document, write: writeDocument(ports, document) },
@@ -408,10 +494,21 @@ export const createAccessFamilies = (ports: PluginEditorPorts) => {
       write: writeExperiments(ports, experiments),
     },
     editor: { read: editor, write: writeEditor(ports, editor) },
+    nets: { read: nets, write: writeNets(ports, nets) },
   };
 };
 
-export type AccessFamilies = ReturnType<typeof createAccessFamilies>;
+/** The families of one document, the same for every plugin. */
+export type DocumentFamilies = ReturnType<typeof createAccessFamilies>;
+
+/** The families of one plugin: the document's, and `windows`, which knows the plugin and its kinds. */
+type AccessFamilies<Kinds = Readonly<Record<never, never>>> =
+  DocumentFamilies & {
+    readonly windows: {
+      readonly read: PluginWindowsReader<Kinds>;
+      readonly write: PluginWindows<Kinds>;
+    };
+  };
 
 /** A family of editor state a manifest's `access` can name. */
 type PluginFamily = keyof AccessFamilies;
@@ -425,20 +522,25 @@ export type PluginAccess = { readonly [F in PluginFamily]?: AccessLevel };
 /**
  * An `api` holding the families `A` declares, at their levels. Type a
  * component by the least it needs, e.g. `AccessApi<{ document: "read" }>`; a
- * writer is assignable to its reader.
+ * writer is assignable to its reader. `Kinds` is the manifest's `windowKinds`,
+ * for a component that opens the plugin's own windows.
  */
-export type AccessApi<A extends PluginAccess = Record<never, never>> =
-  PluginBaseApi & {
-    readonly [
-      F in keyof A & PluginFamily as A[F] extends AccessLevel ? F : never
-    ]: AccessFamilies[F][A[F] & AccessLevel];
-  };
+export type AccessApi<
+  A extends PluginAccess = Record<never, never>,
+  Kinds = Readonly<Record<never, never>>,
+> = PluginBaseApi & {
+  readonly [
+    F in keyof A & PluginFamily as A[F] extends AccessLevel ? F : never
+  ]: AccessFamilies<Kinds>[F][A[F] & AccessLevel];
+};
 
-/** The members `access` grants, picked from the document's families. */
+/** The members `access` grants, picked from the plugin's families. */
 export const accessApi = (families: AccessFamilies, access: PluginAccess) => ({
   ...(access.document && { document: families.document[access.document] }),
   ...(access.experiments && {
     experiments: families.experiments[access.experiments],
   }),
   ...(access.editor && { editor: families.editor[access.editor] }),
+  ...(access.nets && { nets: families.nets[access.nets] }),
+  ...(access.windows && { windows: families.windows[access.windows] }),
 });

@@ -18,10 +18,12 @@ import {
   lowerWithExpressions,
   parseErrorDiagnostics,
 } from "../hir/lower-typescript";
+import { visualizerAmbientNames } from "../hir/surface-context";
 import { detectUserCodeForm } from "../hir/user-code-form";
 import { rejectTypeScriptSyntax } from "./reject-typescript-syntax";
 import { VIEW_ELEMENT_ATTRIBUTES, VIEW_ELEMENT_TAGS } from "./view-elements";
 import { VIEW_FRAGMENT_TAG } from "./view-hir";
+import { describeViewLanguage, viewLanguageElement } from "./view-language";
 import { visualizerSvgTag, visualizerSvgAttributes } from "./visualizer-svg";
 
 import type { HirDiagnostic, HirExpr } from "../hir/hir";
@@ -31,10 +33,50 @@ import type {
   HirStatementBuilder,
 } from "../hir/lower-typescript";
 import type { ViewAttribute, ViewHir, ViewNode } from "./view-hir";
+import type { ViewLanguage } from "./view-language";
 
 export type LowerViewResult =
   | { ok: true; view: ViewHir }
   | { ok: false; diagnostics: HirDiagnostic[] };
+
+/**
+ * The elements a lowering accepts: how a name with a dot reads as a tag,
+ * what attributes a tag may carry, and how to say what can be drawn instead
+ * of an element it does not hold.
+ */
+type ElementVocabulary = {
+  tagOf(tagName: ts.JsxTagNameExpression, sourceFile: ts.SourceFile): string;
+  attributesOf(tag: string): ReadonlySet<string> | null;
+  hint: string;
+};
+
+/** The editor's own pictures: SVG drawings. */
+const visualizerVocabulary: ElementVocabulary = {
+  tagOf: (tagName, sourceFile) =>
+    ts.isPropertyAccessExpression(tagName) &&
+    ts.isIdentifier(tagName.expression) &&
+    tagName.expression.text === "Visualizer" &&
+    tagName.name.text === "Svg"
+      ? visualizerSvgTag
+      : tagName.getText(sourceFile),
+  attributesOf: (tag) => {
+    if (tag === visualizerSvgTag) {
+      return visualizerSvgAttributes;
+    }
+    return VIEW_ELEMENT_TAGS.has(tag) ? VIEW_ELEMENT_ATTRIBUTES : null;
+  },
+  hint: "Use Visualizer.Svg with supported SVG drawing elements.",
+};
+
+/** The elements of a language given as a table. */
+const vocabularyOf = (language: ViewLanguage): ElementVocabulary => ({
+  tagOf: (tagName, sourceFile) => tagName.getText(sourceFile),
+  attributesOf: (tag) => {
+    const element = viewLanguageElement(language, tag);
+    return element ? new Set(Object.keys(element.attributes)) : null;
+  },
+  hint: describeViewLanguage(language),
+});
 
 /** The visualizer module's constructor: `export default Visualization(...)`. */
 const CONSTRUCTOR_NAME = "Visualization";
@@ -107,12 +149,14 @@ class ViewLowering {
   constructor(
     private readonly sourceFile: ts.SourceFile,
     private readonly expressions: HirExpressionLowering,
+    private readonly ambientNames: readonly string[],
+    private readonly vocabulary: ElementVocabulary,
   ) {}
 
   lowerBody(): ViewHir {
     const scope = this.expressions.newScope();
     scope.locals.add(PROPS_PARAMETER_NAME);
-    for (const name of ["tokens", "parameters", "width", "height"]) {
+    for (const name of this.ambientNames) {
       scope.destructuredFields.set(name, PROPS_PARAMETER_NAME);
     }
     return {
@@ -323,23 +367,15 @@ class ViewLowering {
     const { tagName } = opening;
     const tag = ts.isIdentifier(tagName)
       ? tagName.text
-      : ts.isPropertyAccessExpression(tagName) &&
-          ts.isIdentifier(tagName.expression) &&
-          tagName.expression.text === "Visualizer" &&
-          tagName.name.text === "Svg"
-        ? visualizerSvgTag
-        : tagName.getText(this.sourceFile);
-    if (tag !== visualizerSvgTag && !VIEW_ELEMENT_TAGS.has(tag)) {
+      : this.vocabulary.tagOf(tagName, this.sourceFile);
+    const allowedAttributes = this.vocabulary.attributesOf(tag);
+    if (!allowedAttributes) {
       this.expressions.fail(
         tagName,
         "hir:unknown-element",
-        `\`<${tag}>\` cannot be drawn by a visualizer. Use Visualizer.Svg with supported SVG drawing elements.`,
+        `\`<${tag}>\` cannot be drawn by a visualizer. ${this.vocabulary.hint}`,
       );
     }
-    const allowedAttributes =
-      tag === visualizerSvgTag
-        ? visualizerSvgAttributes
-        : VIEW_ELEMENT_ATTRIBUTES;
 
     const attributes: ViewAttribute[] = [];
     let key: HirExpr | undefined;
@@ -467,13 +503,25 @@ class ViewLowering {
   }
 }
 
+/** What a place's visualizer reads without declaring it. */
+const PLACE_AMBIENT_NAMES = visualizerAmbientNames({ subject: "place" });
+
 /**
  * Lowers visualizer code to the view HIR. The source is parsed as TSX
  * for the JSX grammar, and every TypeScript-only construct is rejected
  * before lowering: a visualizer is JavaScript. Returns the first diagnostic
  * that stops the lowering, positioned in the source.
+ *
+ * `ambientNames` are the props a bare body reads without declaring them:
+ * those of a place's visualizer unless given (see `visualizerAmbientNames`).
+ * `language` replaces the elements of the editor's own pictures with those
+ * of another language.
  */
-export function lowerViewHir(code: string): LowerViewResult {
+export function lowerViewHir(
+  code: string,
+  ambientNames: readonly string[] = PLACE_AMBIENT_NAMES,
+  language?: ViewLanguage,
+): LowerViewResult {
   const sourceFile = ts.createSourceFile(
     "visualizer.jsx",
     code,
@@ -489,7 +537,12 @@ export function lowerViewHir(code: string): LowerViewResult {
     rejectTypeScriptSyntax(sourceFile, (node, diagnosticCode, message) =>
       lowering.fail(node, diagnosticCode, message),
     );
-    const view = new ViewLowering(sourceFile, lowering);
+    const view = new ViewLowering(
+      sourceFile,
+      lowering,
+      ambientNames,
+      language ? vocabularyOf(language) : visualizerVocabulary,
+    );
     return detectUserCodeForm(sourceFile) === "module"
       ? view.lowerModule()
       : view.lowerBody();

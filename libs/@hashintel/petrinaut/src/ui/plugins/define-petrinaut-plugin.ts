@@ -10,15 +10,30 @@
  * the manifest declares, and returns the contributions it declares.
  */
 
+import {
+  type IsPluginId,
+  isPluginId,
+  type IsPluginName,
+  isPluginName,
+} from "./plugin-names";
+import { windowParamTypes } from "./window-params";
+
 import type { PetrinautSettingsSection } from "../../react/navigation/navigation";
 import type { PluginBottomPanelTab } from "../../react/state/editor-context";
 import type { AccessApi, PluginAccess } from "./plugin-access";
+import type { PluginVisualizer } from "./plugin-visualizer";
+import type {
+  PluginWindowKind,
+  PluginWindowKindSpec,
+  PluginWindowKindSpecs,
+  PluginWindowParams,
+} from "./plugin-windows";
 import type { TextEditReply, TextEditRequest } from "./text-edit";
 import type { ReactNode, Ref } from "react";
 
 /** Where the editor renders a plugin button. */
 export type PluginButtonPlace =
-  /** The left part of the top bar, after the menu button and before the title. */
+  /** The left part of the top bar, after the sidebar button and before the title. */
   | "top-bar-start"
   /** The right end of the top bar, after the built-in buttons. */
   | "top-bar-end"
@@ -80,8 +95,8 @@ export interface PluginCommandSpec {
 
 /**
  * The id a declared command registers under: the plugin's id, a dot, the key.
- * Command keys contain no dot and plugin ids never start with `petrinaut.`, so
- * the id names one command and never one of the editor's own.
+ * A key holds no dot and a plugin's id never starts with `petrinaut.`, so the
+ * id names one command and never one of the editor's own.
  */
 export const pluginCommandId = (pluginId: string, key: string): string =>
   `${pluginId}.${key}`;
@@ -95,6 +110,13 @@ export const pluginBottomPanelViewId = (
   pluginId: string,
   key: string,
 ): PluginBottomPanelTab => `${pluginId}.${key}`;
+
+/**
+ * The id of a declared menu item: the plugin's id, a dot, the key. Item keys
+ * contain no dot, so the id names one item.
+ */
+export const pluginMenuItemId = (pluginId: string, key: string): string =>
+  `${pluginId}.${key}`;
 
 /**
  * The keys of the commands a manifest declares, or `never`. A conditional
@@ -139,6 +161,12 @@ export interface PluginTopBarItemSpec {
   readonly place: PluginTopBarPlace;
 }
 
+/** An item of the menu the plugin declares; what it does comes from the hook under the same key. */
+export interface PluginMenuItemSpec {
+  /** The item's text. */
+  readonly label: string;
+}
+
 /** A tab in the bottom panel the plugin declares; what it shows comes from the hook under the same key. */
 export interface PluginBottomPanelViewSpec {
   /** The tab's title. */
@@ -150,8 +178,10 @@ export interface PluginBottomPanelViewSpec {
 /** What a plugin declares, as plain data Petrinaut reads before running the plugin. */
 export interface PetrinautPluginManifest {
   /**
-   * Stable, namespaced id, unique among the editor's plugins, e.g. `website.brunch`.
-   * Stored settings and the user's switch in the Plugins section are keyed by it.
+   * Stable, namespaced id, unique among the editor's plugins, e.g. `website.brunch`:
+   * two or more names joined by dots, each a word of lowercase letters, digits
+   * and hyphens. Stored settings and the user's switch in the Plugins section
+   * are keyed by it.
    */
   readonly id: string;
   /** The name in the Plugins section and above the plugin's setting rows. */
@@ -172,7 +202,8 @@ export interface PetrinautPluginManifest {
   readonly settings?: Readonly<Record<string, PluginSettingSpec>>;
   /**
    * Palette commands; the hook returns what each one does under the same
-   * key. A button runs one with `command: key`.
+   * key. A button runs one with `command: key`. A key is one name, in the
+   * style of the names in an `id`.
    */
   readonly commands?: Readonly<Record<string, PluginCommandSpec>>;
   /** Icon buttons; the hook returns each one's icon and action under the same key. */
@@ -180,12 +211,24 @@ export interface PetrinautPluginManifest {
   /** Content in the top bar; the hook returns each item's node under the same key. */
   readonly topBarItems?: Readonly<Record<string, PluginTopBarItemSpec>>;
   /**
+   * Items of the menu, which the Menu plugin shows before its own; the hook
+   * returns what each one does under the same key.
+   */
+  readonly menuItems?: Readonly<Record<string, PluginMenuItemSpec>>;
+  /**
    * Tabs in the bottom panel, after the editor's own; the hook returns what
-   * each one shows under the same key.
+   * each one shows under the same key. A key is one name, as a command's is.
    */
   readonly bottomPanelViews?: Readonly<
     Record<string, PluginBottomPanelViewSpec>
   >;
+  /**
+   * Kinds of windows over the editor; the hook returns what one shows under
+   * the same key, and opens one with `api.windows.open(key, params)`. It goes
+   * with `access: { windows: "write" }`, which also opens the editor's own
+   * kinds. A key is one name, as a command's is.
+   */
+  readonly windowKinds?: PluginWindowKindSpecs;
   /**
    * A button on the notice that explains a blocked edit on a document the
    * host made read-only, such as one that saves an editable copy. The hook
@@ -214,6 +257,13 @@ export interface PetrinautPluginManifest {
    * does.
    */
   readonly textEdit?: true;
+  /**
+   * A picture language for a net's visualizers. The hook returns what reads
+   * and draws it under `visualizer`. A visualizer of the document that names
+   * this plugin's `id` under `plugin` is drawn by it, and the editor shows
+   * the plugin's `name` beside it.
+   */
+  readonly visualizer?: true;
   /** The service the hook returns under `provides`, declared with `pluginService<T>()`. */
   readonly provides?: PluginService<unknown>;
 }
@@ -238,15 +288,20 @@ type AccessOf<M> = M extends { readonly access: infer A extends PluginAccess }
   ? A
   : Record<never, never>;
 
+/** The kinds of windows a manifest declares, or none. */
+type WindowKindsOf<M> = M extends { readonly windowKinds: infer Kinds }
+  ? Kinds
+  : Readonly<Record<never, never>>;
+
 /**
  * What the hook receives: `errors` and `notifications`, plus a member for
- * each family in `access` and `settings` when the manifest declares them.
+ * each family in `access`, and `settings` when the manifest declares some.
  * Undeclared members are absent from the type and from the object.
  */
 export type PluginApi<
   D extends PluginDefinitionRef,
   M extends PetrinautPluginManifest = D["manifest"],
-> = AccessApi<AccessOf<M>> &
+> = AccessApi<AccessOf<M>, WindowKindsOf<M>> &
   (M extends { readonly settings: infer Specs }
     ? { readonly settings: PluginSettingsApi<Specs> }
     : unknown);
@@ -292,6 +347,32 @@ export type PluginButton<CommandKey extends string = string> =
           readonly ref: Ref<HTMLButtonElement>;
         }
     );
+
+/** One row of the submenu a declared menu item opens. */
+export interface PluginMenuSubItem {
+  /** Unique among the rows of its submenu. */
+  readonly id: string;
+  readonly label: string;
+  /** Quiet text at the end of the row, such as when a net last changed. */
+  readonly detail?: string;
+  readonly run: () => void;
+}
+
+/**
+ * What a declared menu item does; its label comes from the manifest. It runs
+ * an action or opens a submenu.
+ */
+export type PluginMenuItem = {
+  /** The menu lists the item while `true`; defaults to `true`. */
+  readonly when?: boolean;
+} & (
+  | { readonly run: () => void; readonly items?: never }
+  | {
+      /** The submenu's rows. The menu leaves out an item that has none. */
+      readonly items: readonly PluginMenuSubItem[];
+      readonly run?: never;
+    }
+);
 
 /** What a declared bottom panel view shows; its title and tooltip come from the manifest. */
 export interface PluginBottomPanelView {
@@ -345,6 +426,7 @@ interface ContributionTable<M extends PetrinautPluginManifest> {
   root: ReactNode;
   assistant: PluginAssistant;
   textEdit: PluginTextEdit;
+  visualizer: PluginVisualizer;
   commands: {
     readonly [K in keyof NonNullable<M["commands"]>]: PluginCommand;
   };
@@ -356,10 +438,18 @@ interface ContributionTable<M extends PetrinautPluginManifest> {
   topBarItems: {
     readonly [K in keyof NonNullable<M["topBarItems"]>]: ReactNode;
   };
+  menuItems: {
+    readonly [K in keyof NonNullable<M["menuItems"]>]: PluginMenuItem;
+  };
   bottomPanelViews: {
     readonly [
       K in keyof NonNullable<M["bottomPanelViews"]>
     ]: PluginBottomPanelView;
+  };
+  windowKinds: {
+    readonly [K in keyof NonNullable<M["windowKinds"]>]: PluginWindowKind<
+      PluginWindowParams<NonNullable<M["windowKinds"]>[K]>
+    >;
   };
   readOnlyAction: PluginReadOnlyAction;
   provides: ServiceOf<M>;
@@ -410,10 +500,13 @@ export interface AnyPluginContributions {
   readonly overlay?: boolean;
   readonly assistant?: PluginAssistant;
   readonly textEdit?: PluginTextEdit;
+  readonly visualizer?: PluginVisualizer;
   readonly commands?: Readonly<Record<string, PluginCommand>>;
   readonly buttons?: Readonly<Record<string, PluginButton>>;
   readonly topBarItems?: Readonly<Record<string, ReactNode>>;
+  readonly menuItems?: Readonly<Record<string, PluginMenuItem>>;
   readonly bottomPanelViews?: Readonly<Record<string, PluginBottomPanelView>>;
+  readonly windowKinds?: Readonly<Record<string, PluginWindowKind<never>>>;
   readonly readOnlyAction?: PluginReadOnlyAction;
   readonly provides?: unknown;
 }
@@ -492,21 +585,28 @@ type EntryChecks<
   ? { readonly [K in Key]: RejectUnknownEntryKeys<Specs, Known> }
   : unknown;
 
+/** Whether an entry's key is a name. A number is none, and `number` itself is a loosely typed record's key. */
+type IsEntryName<Entry extends PropertyKey> = Entry extends string
+  ? IsPluginName<Entry>
+  : number extends Entry
+    ? true
+    : false;
+
 /**
- * `never` for every entry key with a dot. A contribution's id is its
+ * `never` for every entry key that is not a name. A contribution's id is its
  * plugin's id, a dot and its key, which names one contribution only while
  * keys hold no dot.
  */
-type RejectDottedKeys<
+type RejectMisnamedKeys<
   M,
   Key extends keyof PetrinautPluginManifest,
 > = M extends { readonly [K in Key]: infer Specs }
   ? {
       readonly [K in Key]: {
         readonly [
-          Entry in keyof Specs as Entry extends `${string}.${string}`
-            ? Entry
-            : never
+          Entry in keyof Specs as IsEntryName<Entry> extends true
+            ? never
+            : Entry
         ]: never;
       };
     }
@@ -527,11 +627,25 @@ type ManifestChecks<M> = RejectUnknownKeys<M, keyof PetrinautPluginManifest> &
         }
       : unknown
     : unknown) &
-  (M extends { readonly id: ReservedPluginId }
-    ? { readonly id: never }
+  (M extends { readonly id: infer Id extends string }
+    ? Id extends ReservedPluginId
+      ? { readonly id: never }
+      : IsPluginId<Id> extends true
+        ? unknown
+        : { readonly id: never }
     : unknown) &
-  RejectDottedKeys<M, "commands"> &
-  RejectDottedKeys<M, "bottomPanelViews"> &
+  RejectMisnamedKeys<M, "commands"> &
+  RejectMisnamedKeys<M, "menuItems"> &
+  RejectMisnamedKeys<M, "bottomPanelViews"> &
+  RejectMisnamedKeys<M, "windowKinds"> &
+  // Nothing could open a window of a kind without the family's actions.
+  (M extends { readonly windowKinds: unknown }
+    ? M extends { readonly access: { readonly windows: "write" } }
+      ? unknown
+      : {
+          readonly 'Declare `access: { windows: "write" }` to open windows': never;
+        }
+    : unknown) &
   (M extends { readonly access: infer A }
     ? { readonly access: RejectUnknownKeys<A, keyof PluginAccess> }
     : unknown) &
@@ -545,18 +659,26 @@ type ManifestChecks<M> = RejectUnknownKeys<M, keyof PetrinautPluginManifest> &
     : unknown) &
   EntryChecks<M, "buttons", keyof PluginButtonSpec> &
   EntryChecks<M, "topBarItems", keyof PluginTopBarItemSpec> &
-  EntryChecks<M, "bottomPanelViews", keyof PluginBottomPanelViewSpec>;
+  EntryChecks<M, "menuItems", keyof PluginMenuItemSpec> &
+  EntryChecks<M, "bottomPanelViews", keyof PluginBottomPanelViewSpec> &
+  EntryChecks<M, "windowKinds", keyof PluginWindowKindSpec>;
 
 /** A plugin's implementation, whatever its manifest. */
 type AnyImplementation = PluginRuntime["hook"] | AnyPluginContributions;
 
 let nextSerial = 0;
 
+const nameRule =
+  "A name is lowercase letters, digits and hyphens. It starts with a letter and does not end with a hyphen.";
+
 /** Throws on what the manifest's type rejects, for manifests typed loosely. */
 const assertValidManifest = ({
   id,
+  access,
   commands,
+  menuItems,
   bottomPanelViews,
+  windowKinds,
   settings,
 }: PetrinautPluginManifest) => {
   if (id === "petrinaut" || id.startsWith("petrinaut.")) {
@@ -564,14 +686,35 @@ const assertValidManifest = ({
       `Plugin id "${id}" is reserved. Ids starting "petrinaut." name the editor's own commands.`,
     );
   }
+  if (!isPluginId(id)) {
+    throw new Error(
+      `Plugin id "${id}" is not two or more names joined by dots, such as "example.my-plugin". ${nameRule}`,
+    );
+  }
   for (const [kind, specs] of [
     ["command", commands],
+    ["menu item", menuItems],
     ["bottom panel view", bottomPanelViews],
+    ["window kind", windowKinds],
   ] as const) {
     for (const key of Object.keys(specs ?? {})) {
-      if (key.includes(".")) {
+      if (!isPluginName(key)) {
         throw new Error(
-          `Plugin "${id}" ${kind} "${key}" contains a dot. Its id is the plugin's id, a dot and the key.`,
+          `Plugin "${id}" ${kind} "${key}" is not a name, such as "show-log". ${nameRule}`,
+        );
+      }
+    }
+  }
+  if (windowKinds !== undefined && access?.windows !== "write") {
+    throw new Error(
+      `Plugin "${id}" declares window kinds and cannot open them. Add \`access: { windows: "write" }\` to its manifest.`,
+    );
+  }
+  for (const [kind, { params }] of Object.entries(windowKinds ?? {})) {
+    for (const [param, type] of Object.entries(params)) {
+      if (!windowParamTypes.includes(type)) {
+        throw new Error(
+          `Plugin "${id}" window kind "${kind}" parameter "${param}" has the type "${type}", which is not one of ${windowParamTypes.map((name) => `"${name}"`).join(", ")}.`,
         );
       }
     }

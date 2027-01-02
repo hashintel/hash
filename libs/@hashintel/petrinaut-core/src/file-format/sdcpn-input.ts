@@ -21,6 +21,7 @@ import type {
   InputArcType,
   Metric,
   ModelConstraint,
+  NetVisualizer,
   OutputArc,
   Parameter,
   Place,
@@ -66,6 +67,7 @@ export type SDCPNInput = {
   componentInstances?: ComponentInstance[];
   fusions?: Fusion[];
   implementations?: DefaultImplementation[];
+  visualizers?: NetVisualizer[];
 };
 
 export type SDCPNPlaceInput = {
@@ -275,6 +277,9 @@ export function migrateSDCPN(rawInput: SDCPNInput): {
   }
   if (input.implementations !== undefined) {
     result.implementations = input.implementations;
+  }
+  if (input.visualizers !== undefined) {
+    result.visualizers = input.visualizers;
   }
 
   return normalizeEntityNames(canonicalizePetrinautIds(result));

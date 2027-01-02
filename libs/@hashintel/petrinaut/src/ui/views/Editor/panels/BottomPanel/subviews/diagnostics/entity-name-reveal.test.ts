@@ -34,6 +34,14 @@ describe("revealOfEntityNameProblem", () => {
       componentId: null,
       selection: { type: "parameter", id: "p1" },
     });
+    expect(
+      revealOfEntityNameProblem(
+        problem({ entityKind: "visualizer", componentId: "stage", id: "v1" }),
+      ),
+    ).toEqual({
+      componentId: "stage",
+      selection: { type: "visualizer", id: "v1" },
+    });
   });
 
   it("shows a token attribute by its token type", () => {

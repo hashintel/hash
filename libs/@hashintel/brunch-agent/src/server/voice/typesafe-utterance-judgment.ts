@@ -2,8 +2,8 @@ import {
   isUtteranceJudgment,
   maxUtteranceTextLength,
   utteranceJudgmentUpstreamTimeoutMs,
-} from "../../shared/live-utterance-judgment.js";
-import { voiceDurationMs } from "../../shared/voice-diagnostics.js";
+} from "../../contracts/voice/live-utterance-judgment.js";
+import { voiceDurationMs } from "../../contracts/voice/voice-diagnostics.js";
 import { getUtteranceJudgmentMode } from "./openai-voice-config.js";
 import { readBoundedBody } from "./read-bounded-body.js";
 import {
@@ -15,7 +15,7 @@ import type {
   UtteranceContribution,
   UtteranceJudgmentMode,
   UtteranceJudgmentState,
-} from "../../shared/live-utterance-judgment.js";
+} from "../../contracts/voice/live-utterance-judgment.js";
 
 /** Roughly twice the finalized-transcript rate of continuous speech. */
 const judgmentRateLimit = {
