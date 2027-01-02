@@ -223,8 +223,8 @@ export const LocalStorageDemoApp = ({
     starterChips: brunchStarterChips,
     openDocument: brunchOpenDocument,
     voice: {
-      enabled: voicePreferenceReady && voiceEnabled && realtimePreferenceReady,
-      realtime: realtimeEnabled,
+      enabled: false,
+      realtime: false,
     },
     interviewBudget: {
       enabled: interviewBudgetPreferenceReady && interviewBudgetEnabled,

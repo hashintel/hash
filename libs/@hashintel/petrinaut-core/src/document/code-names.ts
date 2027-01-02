@@ -27,6 +27,7 @@ import {
   canReadCode,
   renameMaps,
   rewriteCodeReferences,
+  type CodeForm,
   type CodeRenames,
 } from "./rewrite-code-references";
 
@@ -57,6 +58,7 @@ type Net = Pick<
   | "differentialEquations"
   | "parameters"
   | "componentInstances"
+  | "visualizers"
 >;
 
 type NamesById = ReadonlyMap<ID, string>;
@@ -102,7 +104,8 @@ export type UnrewrittenCode = {
   /**
    * Why the code was left. It cannot be read to its end, or tokens of
    * several types reach it and a name is not the same attribute in each, or
-   * a name it reads was the name of more than one entity.
+   * a plugin reads it and an attribute's name can be a word of the plugin's
+   * own, or a name it reads was the name of more than one entity.
    */
   cause: "unreadable" | "ambiguous attribute" | "shared name";
   /** The cause as a sentence. */
@@ -346,13 +349,10 @@ const readsName = (
   code: string,
   kind: keyof CodeRenames,
   name: string,
-  jsx: boolean,
+  form: CodeForm,
 ): boolean =>
-  rewriteCodeReferences(
-    code,
-    { [kind]: new Map([[name, `${name}_`]]) },
-    { jsx },
-  ).count > 0;
+  rewriteCodeReferences(code, { [kind]: new Map([[name, `${name}_`]]) }, form)
+    .count > 0;
 
 const hasRenames = (
   before: NamesById | undefined,
@@ -368,6 +368,9 @@ const unreadable =
 
 const ambiguous = (name: string): string =>
   `Tokens of more than one type reach this code, and \`${name}\` is not the same attribute in each, so the code was left as it is.`;
+
+const ambiguousInPlugin = (name: string): string =>
+  `A plugin reads this code, where \`${name}\` can be a word of the plugin's own and not the attribute, so the code was left as it is.`;
 
 const sharedName = (names: readonly string[]): string =>
   `More than one entity was named ${names
@@ -445,7 +448,8 @@ const rekeyColumns = (
  * alone. The expression of a metric or of a constraint that reads such a
  * name is listed too. A token attribute is not followed into code that
  * tokens of several types reach, where the name is not the same attribute in
- * each. Code that cannot be read to its end is left whole.
+ * each, nor into the code a plugin reads, whose own words are not known here.
+ * Code that cannot be read to its end is left whole.
  */
 export const followNameChanges = (
   sdcpn: SDCPN,
@@ -561,7 +565,8 @@ export const followNameChanges = (
   /**
    * `code` with `renames` carried into it. `unsure` and `shared` are the
    * names the code can read that no rename is carried for: code that reads
-   * one is listed as left.
+   * one is listed as left, an unsure one for the reason `whyUnsure` gives.
+   * `readsPlaces` is set for the visualizer of a net.
    */
   const rewrite = (
     code: string,
@@ -570,29 +575,36 @@ export const followNameChanges = (
     part: CodePart,
     {
       unsure,
+      whyUnsure = ambiguous,
       shared = {},
-    }: { unsure?: ReadonlyMap<string, string>; shared?: SharedNames } = {},
+      readsPlaces = false,
+    }: {
+      unsure?: ReadonlyMap<string, string>;
+      whyUnsure?: (name: string) => string;
+      shared?: SharedNames;
+      readsPlaces?: boolean;
+    } = {},
   ): string => {
-    const jsx = part === "visualizer";
+    const form: CodeForm = { jsx: part === "visualizer", readsPlaces };
     for (const [name, now] of unsure ?? []) {
       if (readsAttribute(code, name)) {
         effects.unrewritten.push({
           itemId,
           part,
           cause: "ambiguous attribute",
-          reason: ambiguous(name),
+          reason: whyUnsure(name),
           resolves: false,
           names: [{ from: name, to: now }],
         });
       }
     }
-    const rewritten = rewriteCodeReferences(code, renames, { jsx });
+    const rewritten = rewriteCodeReferences(code, renames, form);
     const mayReadShared = codeNameKinds.some(
       (kind) => (shared[kind]?.size ?? 0) > 0,
     );
     // With no rename to carry the code was not read, and a shared name is
     // looked for in it all the same.
-    if (!rewritten.read || (mayReadShared && !canReadCode(code, { jsx }))) {
+    if (!rewritten.read || (mayReadShared && !canReadCode(code, form))) {
       const names = [
         ...namesIn(code, renames),
         ...sharedNamesFound(shared, (_kind, name) => code.includes(name)).names,
@@ -611,7 +623,7 @@ export const followNameChanges = (
       return code;
     }
     const sharedRead = sharedNamesFound(shared, (kind, name) =>
-      readsName(code, kind, name, jsx),
+      readsName(code, kind, name, form),
     );
     if (sharedRead.names.length > 0) {
       effects.unrewritten.push({
@@ -801,6 +813,39 @@ export const followNameChanges = (
       );
       if (visualizerCode !== place.visualizerCode) {
         place.visualizerCode = visualizerCode;
+      }
+    }
+
+    if (net.visualizers !== undefined && net.visualizers.length > 0) {
+      const attributes = attributeRenames(
+        net.places.map(typeOfPlace).filter((type) => type !== undefined),
+      );
+      for (const visualizer of net.visualizers) {
+        // A plugin gives the keys of a record and the properties of an object
+        // a meaning of its own, as `enter={{ color: "red" }}` of a scene: only
+        // what is read off `places` and `parameters` is sure to be the net's.
+        const drawnByPlugin = visualizer.plugin !== undefined;
+        const code = rewrite(
+          visualizer.code,
+          {
+            places,
+            parameters,
+            attributes: drawnByPlugin ? undefined : attributes.renames,
+          },
+          visualizer.id,
+          "visualizer",
+          {
+            unsure: drawnByPlugin
+              ? new Map([...attributes.unsure, ...attributes.renames])
+              : attributes.unsure,
+            whyUnsure: drawnByPlugin ? ambiguousInPlugin : ambiguous,
+            shared: { ...shared, attributes: attributes.shared },
+            readsPlaces: true,
+          },
+        );
+        if (code !== visualizer.code) {
+          visualizer.code = code;
+        }
       }
     }
 

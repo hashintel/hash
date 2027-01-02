@@ -2,6 +2,7 @@ import { use } from "react";
 
 import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
 import { useSDCPNState } from "../../../../../../../react/document/sdcpn-context";
+import { useOpenNetVisualizerList } from "../../../../../../../react/state/use-open-net-visualizers";
 import { usePetrinautPresentation } from "../../../../../../presentation/presentation-context";
 import {
   AddConstraintAction,
@@ -9,6 +10,7 @@ import {
   AddMetricAction,
   AddParameterAction,
   AddTypeAction,
+  AddVisualizerAction,
 } from "./add-entity-actions";
 import {
   entityGroups,
@@ -29,6 +31,7 @@ const addActions: Partial<Record<EntityGroupId, ComponentType>> = {
   "group-parameters": AddParameterAction,
   "group-metrics": AddMetricAction,
   "group-constraints": AddConstraintAction,
+  "group-visualizers": AddVisualizerAction,
 };
 
 /** The groups of the active net's entities, each with its Add button. */
@@ -52,6 +55,7 @@ export const useEntityTreeItems = (): EntityGroup[] => {
   const constraints = useSDCPNState(
     (document) => document.petriNetDefinition.constraints,
   );
+  const visualizers = useOpenNetVisualizerList();
   const { showMutationActions } = usePetrinautPresentation();
 
   // Adding an entity is a mutation, so a presentation that hides authoring
@@ -62,6 +66,7 @@ export const useEntityTreeItems = (): EntityGroup[] => {
     // Metrics and constraints read the root net, so only it lists them.
     activeComponentId === null ? (metrics ?? noMetrics) : undefined,
     activeComponentId === null ? (constraints ?? noConstraints) : undefined,
+    visualizers,
   ).map((group) => ({
     ...group,
     action: showMutationActions ? addActions[group.id] : undefined,

@@ -8,6 +8,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import { type ReactNode, use } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SDCPNContext } from "../../../../../../../react/document/sdcpn-context";
@@ -17,6 +18,8 @@ import {
   OptimizationsContext,
   type OptimizationsContextValue,
 } from "../../../../../../../react/optimizations/context";
+import { EditorContext } from "../../../../../../../react/state/editor-context";
+import { WindowsEditor } from "../../../../editor-view/editor-windows.test-helpers";
 import {
   makeConstrainedSweepExperiment,
   makeExperiment,
@@ -39,9 +42,11 @@ import {
   makeTrials,
 } from "../study-fixtures";
 import { frameLayoutSignature } from "./drawer-frame.test-helpers";
+import { DEFAULT_METRIC_VIEW_SETTINGS } from "./metric-timeline/view-state";
 import { ViewExperimentDrawer } from "./view-experiment-drawer";
 
 import type { ExperimentRecord } from "../../../../../../../react/experiments/context";
+import type { OpenWindow } from "../../../../../../../react/state/open-windows";
 import type { SweepOptimizer } from "../sweep-optimizer";
 import type { PetrinautConnectedOptimization } from "@hashintel/petrinaut-core/optimization";
 
@@ -149,7 +154,7 @@ const drawerElement = (experiment: ExperimentRecord) => (
 );
 
 const renderDrawer = (experiment: ExperimentRecord) =>
-  render(drawerElement(experiment));
+  render(<WindowsEditor>{drawerElement(experiment)}</WindowsEditor>);
 
 const sweep = makeParameterSweepExperiment();
 
@@ -220,6 +225,198 @@ const sweepIn = (status: ExperimentRecord["status"]): ExperimentRecord => ({
     status === "running"
       ? sweep.progress
       : { ...sweep.progress!, activeRuns: 0, allFinished: true },
+});
+
+/** The editor with its windows and their actions replaced, so a test sees what the drawer asks of it. */
+const EditorWith = ({
+  openWindows = [],
+  openWindow = () => {},
+  closeWindow = () => {},
+  children,
+}: {
+  openWindows?: readonly OpenWindow[];
+  openWindow?: (window: OpenWindow) => void;
+  closeWindow?: (key: string) => void;
+  children: ReactNode;
+}) => (
+  <EditorContext
+    value={{ ...use(EditorContext), openWindows, openWindow, closeWindow }}
+  >
+    {children}
+  </EditorContext>
+);
+
+describe("ViewExperimentDrawer and the experiment's window", () => {
+  it("opens the experiment in a window from the panel's header", () => {
+    const openWindow = vi.fn();
+    render(
+      <EditorWith openWindow={openWindow}>{drawerElement(sweep)}</EditorWith>,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open experiment in a window" }),
+    );
+
+    expect(openWindow).toHaveBeenCalledWith({
+      kind: "experiment",
+      experimentId: sweep.id,
+    });
+  });
+
+  it("shows a placeholder in the panel while the experiment is in a window, and Bring back closes the window", () => {
+    const closeWindow = vi.fn();
+    render(
+      <EditorWith
+        openWindows={[{ kind: "experiment", experimentId: sweep.id }]}
+        closeWindow={closeWindow}
+      >
+        {drawerElement(sweep)}
+      </EditorWith>,
+    );
+    const panel = screen.getByRole("region", {
+      name: "SIR transmission sweep",
+    });
+
+    expect(
+      within(panel).getByText("This experiment is open in a window"),
+    ).toBeTruthy();
+    expect(screen.queryByTestId("metric-timeline")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Open experiment in a window" }),
+    ).toBeNull();
+    expect(
+      panel.querySelector<HTMLElement>("[data-window-origin]")!.dataset
+        .windowOrigin,
+    ).toBe(`experiment:${sweep.id}`);
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Bring back" }));
+
+    expect(closeWindow).toHaveBeenCalledWith(`experiment:${sweep.id}`);
+  });
+
+  it("keeps each card's view and size while the results are in a window", () => {
+    renderDrawer(sweep);
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Chart options" })[0]!,
+    );
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Runs mode" })).getByRole(
+        "button",
+        { name: "Aggregate" },
+      ),
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Runs" }), {
+      target: { value: "median" },
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Enlarge" })[0]!);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open experiment in a window" }),
+    );
+    expect(screen.queryByTestId("metric-timeline")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Bring back" }));
+
+    expect(screen.getAllByText(/^median over runs/u).length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("button", { name: "Shrink", pressed: true }),
+    ).toBeTruthy();
+  });
+
+  it("marks the panel's results as the place the experiment's window comes out of", () => {
+    render(<EditorWith>{drawerElement(sweep)}</EditorWith>);
+
+    expect(
+      document.querySelector<HTMLElement>("[data-frame-body]")!.dataset
+        .windowOrigin,
+    ).toBe(`experiment:${sweep.id}`);
+  });
+
+  it("opens a metric card in a window with the view the card has", () => {
+    const openWindow = vi.fn();
+    render(
+      <WindowsEditor>
+        <EditorWith openWindow={openWindow}>{drawerElement(sweep)}</EditorWith>
+      </WindowsEditor>,
+    );
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Chart options" })[0]!,
+    );
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Runs mode" })).getByRole(
+        "button",
+        { name: "Aggregate" },
+      ),
+    );
+
+    const card = screen
+      .getAllByRole("button", { name: "Enlarge" })[0]!
+      .closest<HTMLElement>("[data-chart-card]")!;
+    fireEvent.click(
+      within(card).getByRole("button", {
+        name: `Open card in a window: ${sweep.metricSpecs[0]!.label}`,
+      }),
+    );
+
+    expect(openWindow).toHaveBeenCalledWith({
+      kind: "experiment-card",
+      experimentId: sweep.id,
+      metricId: sweep.metricSpecs[0]!.id,
+      view: { ...DEFAULT_METRIC_VIEW_SETTINGS, aggregateRuns: true },
+    });
+  });
+
+  it("shows a placeholder in the cell of a card that is in a window, with the window's view", () => {
+    const closeWindow = vi.fn();
+    const key = `experiment-card:${sweep.id}:${sweep.metricSpecs[0]!.id}`;
+    const view = render(<EditorWith>{drawerElement(sweep)}</EditorWith>);
+    const cards = screen.getAllByTestId("metric-timeline").length;
+
+    view.rerender(
+      <EditorWith
+        openWindows={[
+          {
+            kind: "experiment-card",
+            experimentId: sweep.id,
+            metricId: sweep.metricSpecs[0]!.id,
+            view: { ...DEFAULT_METRIC_VIEW_SETTINGS, aggregateRuns: true },
+          },
+        ]}
+        closeWindow={closeWindow}
+      >
+        {drawerElement(sweep)}
+      </EditorWith>,
+    );
+    const cell = screen
+      .getByText("This chart is open in a window")
+      .closest<HTMLElement>("[data-chart-card]")!;
+
+    expect(cell.dataset.windowOrigin).toBe(key);
+    expect(screen.queryAllByTestId("metric-timeline")).toHaveLength(cards - 1);
+    expect(within(cell).queryByRole("button", { name: "Enlarge" })).toBeNull();
+    expect(
+      within(cell).getByText(/average over runs · value over time/u),
+    ).toBeTruthy();
+
+    fireEvent.click(within(cell).getByRole("button", { name: "Bring back" }));
+    expect(closeWindow).toHaveBeenCalledWith(key);
+
+    view.rerender(<EditorWith>{drawerElement(sweep)}</EditorWith>);
+    expect(screen.getAllByTestId("metric-timeline")).toHaveLength(cards);
+  });
+
+  it("offers no window from results that are not in the panel", () => {
+    render(
+      <ViewExperimentDrawer
+        experiment={sweep}
+        onClose={() => {}}
+        presentation="inline"
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Open experiment in a window" }),
+    ).toBeNull();
+  });
 });
 
 describe("ViewExperimentDrawer in the frame", () => {

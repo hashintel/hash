@@ -3,11 +3,16 @@ import { describe, expect, it } from "vitest";
 import {
   definePetrinautPlugin,
   pluginCommandId,
+  pluginMenuItemId,
   pluginRuntime,
   pluginService,
   type PetrinautPluginManifest,
+  type PluginApi,
   type PluginHook,
 } from "./define-petrinaut-plugin";
+import { defineVisualizer } from "./plugin-visualizer";
+
+import type { PluginWindows } from "./plugin-windows";
 
 const noop = () => {};
 
@@ -34,6 +39,12 @@ const AssistantPlugin = definePetrinautPlugin({
   id: "test.assistant",
   name: "Assistant",
   assistant: true,
+});
+
+const DrawingPlugin = definePetrinautPlugin({
+  id: "test.drawing",
+  name: "Drawing",
+  visualizer: true,
 });
 
 const NoticePlugin = definePetrinautPlugin({
@@ -135,6 +146,37 @@ describe("definePetrinautPlugin", () => {
     );
   });
 
+  it("requires what each declared menu item does: an action or a submenu, never both", () => {
+    const MenuPlugin = definePetrinautPlugin({
+      id: "test.menu-items",
+      name: "Menu items",
+      menuItems: { new: { label: "New" }, open: { label: "Open" } },
+    });
+    const run = () => {};
+    const plugin = MenuPlugin({
+      menuItems: {
+        new: { run },
+        open: { items: [{ id: "a", label: "A", detail: "Today", run }] },
+      },
+    });
+    // @ts-expect-error The hook returns every declared item.
+    MenuPlugin({ menuItems: { new: { run } } });
+    // @ts-expect-error An item the manifest does not declare.
+    MenuPlugin({ menuItems: { new: { run }, open: { run }, close: { run } } });
+    // @ts-expect-error An item runs an action or opens a submenu.
+    MenuPlugin({ menuItems: { new: { run }, open: { run, items: [] } } });
+    definePetrinautPlugin({
+      id: "test.menu-items",
+      name: "Menu items",
+      // @ts-expect-error A menu item's spec has a label and nothing else.
+      menuItems: { new: { label: "New", icon: "plus" } },
+    });
+
+    expect(pluginMenuItemId(plugin.manifest.id, "open")).toBe(
+      "test.menu-items.open",
+    );
+  });
+
   it("requires the read-only action's run exactly when the manifest declares the action", () => {
     const run = () => {};
     const useNoticePlugin: PluginHook<typeof NoticePlugin> = () => ({
@@ -180,6 +222,28 @@ describe("definePetrinautPlugin", () => {
     });
   });
 
+  it("requires the visualizer exactly when the manifest declares one, whatever its code compiles to", () => {
+    const visualizer = defineVisualizer({
+      compile: (code) => ({ ok: true, compiled: { crates: code.length } }),
+      // What `draw` is given is typed from what `compile` made.
+      mount: () => (frame) => {
+        frame.compiled.crates satisfies number;
+      },
+    });
+    const plugin = DrawingPlugin({ visualizer });
+    // @ts-expect-error A declared visualizer the contributions leave out.
+    DrawingPlugin({});
+    PalettePlugin({
+      buttons: { toggle: { icon: null, onClick: noop } },
+      // @ts-expect-error A visualizer the manifest does not declare.
+      visualizer,
+    });
+
+    expect(plugin[pluginRuntime].hook(undefined as never)).toEqual({
+      visualizer,
+    });
+  });
+
   it("requires a bottom panel view's content exactly when the manifest declares the view", () => {
     const NotesPlugin = definePetrinautPlugin({
       id: "test.notes",
@@ -203,6 +267,77 @@ describe("definePetrinautPlugin", () => {
     expect(plugin[pluginRuntime].hook(undefined as never)).toEqual({
       bottomPanelViews: { notes: { content, when: false } },
     });
+  });
+
+  it("types a window's parameters, to open and to draw, from the manifest's spec", () => {
+    const ReaderPlugin = definePetrinautPlugin({
+      id: "test.reader",
+      name: "Reader",
+      access: { windows: "write" },
+      windowKinds: {
+        reading: {
+          title: "Reading",
+          params: { experimentIds: "string[]", page: "number" },
+        },
+      },
+    });
+    const calls = (api: PluginApi<typeof ReaderPlugin>) => {
+      api.windows.open("reading", { experimentIds: ["a"], page: 1 });
+      api.windows.open("petrinaut.experiment", { experimentId: "a" });
+      // @ts-expect-error A parameter of another type.
+      api.windows.open("reading", { experimentIds: ["a"], page: "1" });
+      // @ts-expect-error A kind the manifest does not declare.
+      api.windows.open("notes", {});
+      // @ts-expect-error A parameter of the editor's kind left out.
+      api.windows.open("petrinaut.experiment-card", { experimentId: "a" });
+      const opened = api.windows.open("reading", {
+        experimentIds: ["a"],
+        page: 1,
+      });
+      return opened.applied ? opened.value.params.page.toFixed() : null;
+    };
+    // A component that opens the editor's windows takes any plugin's `open`.
+    const editorOnly = (api: PluginApi<typeof ReaderPlugin>) =>
+      api.windows satisfies Pick<PluginWindows, "open" | "close">;
+    const render = ({
+      experimentIds,
+      page,
+    }: {
+      experimentIds: readonly string[];
+      page: number;
+    }) => `${experimentIds.join()} ${page}`;
+    const plugin = ReaderPlugin({ windowKinds: { reading: { render } } });
+    // @ts-expect-error A declared kind the contributions leave out.
+    ReaderPlugin({});
+    // @ts-expect-error Without `windows` in `access` there is no `windows`.
+    const without = (api: PluginApi<typeof PalettePlugin>) => api.windows;
+
+    expect(plugin[pluginRuntime].hook(undefined as never)).toEqual({
+      windowKinds: { reading: { render } },
+    });
+    expect([calls, editorOnly, without]).toHaveLength(3);
+  });
+
+  it("refuses window kinds the plugin could not open", () => {
+    const manifest = {
+      id: "test.reader",
+      name: "Reader",
+      windowKinds: { reading: { title: "Reading", params: {} } },
+    } as const;
+
+    expect(() =>
+      // @ts-expect-error No `access: { windows: "write" }`.
+      definePetrinautPlugin(manifest),
+    ).toThrow(
+      'Plugin "test.reader" declares window kinds and cannot open them. Add `access: { windows: "write" }` to its manifest.',
+    );
+    expect(() =>
+      // @ts-expect-error Reading the windows opens none.
+      definePetrinautPlugin({ ...manifest, access: { windows: "read" } }),
+    ).toThrow("cannot open them");
+    expect(() =>
+      definePetrinautPlugin({ ...manifest, access: { windows: "write" } }),
+    ).not.toThrow();
   });
 
   it("returns the plugin directly when given the implementation", () => {
@@ -353,22 +488,155 @@ describe("definePetrinautPlugin", () => {
       // @ts-expect-error An id starting "petrinaut." is reserved.
       definePetrinautPlugin({ id: "petrinaut.edit", name: "Edit" }),
     ).toThrow('Plugin id "petrinaut.edit" is reserved.');
+    // Only the dot makes the id the editor's.
+    definePetrinautPlugin({ id: "petrinauts.tools", name: "Tools" });
+  });
+
+  it("takes an id of names joined by dots, and nothing else", () => {
+    definePetrinautPlugin({ id: "test.run-summary", name: "Two names" });
+    definePetrinautPlugin({ id: "com.example.v2.a", name: "Four names" });
+
+    const refused = (id: string) =>
+      expect(() => definePetrinautPlugin({ id, name: "Refused" })).toThrow(
+        `Plugin id "${id}" is not two or more names joined by dots`,
+      );
+    refused("test");
+    refused("");
+    refused("test.");
+    refused(".test");
+    refused("test..summary");
+    refused("Test.summary");
+    refused("test.runSummary");
+    refused("test.run_summary");
+    refused("test.run summary");
+    refused("test.2d");
+    refused("test.-summary");
+    refused("test.summary-");
+    refused("test.résumé");
+    refused("test.summary\n");
+  });
+
+  it("types an id by the same rule", () => {
+    const refused = (define: () => unknown) => expect(define).toThrow();
+    // @ts-expect-error One name alone.
+    refused(() => definePetrinautPlugin({ id: "test", name: "" }));
+    // @ts-expect-error An empty name.
+    refused(() => definePetrinautPlugin({ id: "test.", name: "" }));
+    // @ts-expect-error A capital.
+    refused(() => definePetrinautPlugin({ id: "test.runSummary", name: "" }));
+    // @ts-expect-error An underscore.
+    refused(() => definePetrinautPlugin({ id: "test.run_summary", name: "" }));
+    // @ts-expect-error A digit first.
+    refused(() => definePetrinautPlugin({ id: "test.2d", name: "" }));
+    // @ts-expect-error A hyphen last.
+    refused(() => definePetrinautPlugin({ id: "test.summary-", name: "" }));
+    // @ts-expect-error A capital in the first name.
+    refused(() => definePetrinautPlugin({ id: "Test.summary", name: "" }));
+  });
+
+  it("takes one name for a command, a menu item, a bottom panel view and a window kind", () => {
+    definePetrinautPlugin({
+      id: "test.names",
+      name: "Names",
+      access: { windows: "write" },
+      commands: { "show-log": { label: "Show the log" } },
+      menuItems: { "load-example": { label: "Load example" } },
+      bottomPanelViews: { "event-log": { title: "Log" } },
+      windowKinds: { "log-entry": { title: "Entry", params: {} } },
+    });
+
     expect(() =>
       definePetrinautPlugin({
-        id: "test.dots",
-        name: "Dots",
+        id: "test.names",
+        name: "Names",
         // @ts-expect-error A command key with a dot.
         commands: { "a.b": { label: "A" } },
       }),
-    ).toThrow('Plugin "test.dots" command "a.b" contains a dot.');
+    ).toThrow('Plugin "test.names" command "a.b" is not a name');
     expect(() =>
       definePetrinautPlugin({
-        id: "test.dots",
-        name: "Dots",
+        id: "test.names",
+        name: "Names",
+        // @ts-expect-error A command key with a capital.
+        commands: { showLog: { label: "Show the log" } },
+      }),
+    ).toThrow('Plugin "test.names" command "showLog" is not a name');
+    expect(() =>
+      definePetrinautPlugin({
+        id: "test.names",
+        name: "Names",
+        // @ts-expect-error A menu item key with a dot.
+        menuItems: { "a.b": { label: "A" } },
+      }),
+    ).toThrow('Plugin "test.names" menu item "a.b" is not a name');
+    expect(() =>
+      definePetrinautPlugin({
+        id: "test.names",
+        name: "Names",
+        // @ts-expect-error A menu item key with a capital.
+        menuItems: { loadExample: { label: "Load example" } },
+      }),
+    ).toThrow('Plugin "test.names" menu item "loadExample" is not a name');
+    expect(() =>
+      definePetrinautPlugin({
+        id: "test.names",
+        name: "Names",
         // @ts-expect-error A view key with a dot.
         bottomPanelViews: { "a.b": { title: "A" } },
       }),
-    ).toThrow('Plugin "test.dots" bottom panel view "a.b" contains a dot.');
+    ).toThrow('Plugin "test.names" bottom panel view "a.b" is not a name');
+    expect(() =>
+      definePetrinautPlugin({
+        id: "test.names",
+        name: "Names",
+        // @ts-expect-error A number for a command key.
+        commands: { 1: { label: "Run" } },
+      }),
+    ).toThrow('Plugin "test.names" command "1" is not a name');
+    expect(() =>
+      definePetrinautPlugin({
+        id: "test.names",
+        name: "Names",
+        // @ts-expect-error A number for a view key.
+        bottomPanelViews: { 1: { title: "A" } },
+      }),
+    ).toThrow('Plugin "test.names" bottom panel view "1" is not a name');
+    expect(() =>
+      definePetrinautPlugin({
+        id: "test.names",
+        name: "Names",
+        access: { windows: "write" },
+        // @ts-expect-error A window kind with a capital.
+        windowKinds: { logEntry: { title: "Entry", params: {} } },
+      }),
+    ).toThrow('Plugin "test.names" window kind "logEntry" is not a name');
+  });
+
+  it("takes a window parameter of a type it knows", () => {
+    expect(() =>
+      definePetrinautPlugin({
+        id: "test.params",
+        name: "Params",
+        access: { windows: "write" },
+        windowKinds: {
+          // @ts-expect-error A type that is none of the list.
+          "log-entry": { title: "Entry", params: { page: "int" } },
+        },
+      }),
+    ).toThrow(
+      'Plugin "test.params" window kind "log-entry" parameter "page" has the type "int", which is not one of "string", "number", "boolean", "string[]", "experiment".',
+    );
+    expect(() =>
+      definePetrinautPlugin({
+        id: "test.params",
+        name: "Params",
+        access: { windows: "write" },
+        windowKinds: {
+          // @ts-expect-error A name that every object inherits.
+          "log-entry": { title: "Entry", params: { page: "toString" } },
+        },
+      }),
+    ).toThrow('parameter "page" has the type "toString"');
   });
 
   it("keeps an enum setting's default among its options", () => {

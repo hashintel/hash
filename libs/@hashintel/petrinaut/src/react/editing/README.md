@@ -66,9 +66,9 @@ refusal shows one notice and the mutation answers `false`.
 - **A reader of the reason renders only when the reason is a different
   one.** A panel that opens or a selection does not render every component
   that can edit. Held by `editor-provider.test.tsx`.
-- **Scenarios, metrics and a place's visualizer code stay editable in
-  Simulate mode and during a run.** They do not change the run. Only a
-  document the host made read-only refuses them. Held by
+- **Scenarios, metrics, a net's visualizers and a place's visualizer code
+  stay editable in Simulate mode and during a run.** They do not change the
+  run. Only a document the host made read-only refuses them. Held by
   `use-petrinaut-mutations.test.tsx`.
 
 ## Pitfalls

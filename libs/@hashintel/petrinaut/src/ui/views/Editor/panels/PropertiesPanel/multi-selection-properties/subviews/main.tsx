@@ -24,6 +24,7 @@ const TYPE_LABELS: Record<string, string> = {
   type: "type",
   differentialEquation: "differential equation",
   parameter: "parameter",
+  visualizer: "visualizer",
 };
 
 export const MultiSelectionContent: React.FC = () => {

@@ -5,7 +5,7 @@
 The editor is organized around a central canvas where you build your net:
 
 - **Top bar** -- net management menu, optional title field, **Edit / Simulate / Actual** mode switcher, active-experiments indicator, recent-changes history. See [Top bar](#top-bar).
-- **Canvas** (center) -- the main workspace where places and transitions are displayed and connected.
+- **Canvas** (center) -- the main workspace where places and transitions are displayed and connected. An open [visualizer of the net](net-visualizers.md) takes its place.
 - **Viewport controls** (bottom right of the canvas) -- zoom, fit and viewport settings buttons. Plugins may add buttons below them; see [Plugins](visual-settings.md#plugins).
 - **Left sidebar** -- everything in the net, as the **Entities** tree or as **Definitions** you open and edit in place. See [Left sidebar](#left-sidebar).
 - **Properties panel** (right) -- opens when you select an entity, showing its configurable properties.
@@ -66,7 +66,7 @@ Spans the full editor width and has three sections.
 **Left**
 
 - **Sidebar toggle** -- collapses or expands the left sidebar.
-- **Menu** (hamburger icon) -- file operations: **Export** (YAML or JSON, each with or without visual info, or with imports inlined when the net imports a library, or TikZ), **Layout** (apply auto-layout), and **Docs**. **Layout** is not offered on a read-only net, because it moves nodes. A standalone embed of Petrinaut may additionally show **New**, **Open**, **Import**, and **Load example**.
+- **Menu** (hamburger icon) -- **Export** (YAML or JSON, each with or without visual info, or with imports inlined when the net imports a library, or TikZ), **Layout** (apply auto-layout), **User settings**, and **Docs**. **Layout** is not offered on a read-only net, because it moves nodes. The application Petrinaut runs in can add items above these: the Petrinaut website adds **New**, **Open**, **Import**, and **Load example**. An application that does not include the menu shows no menu button.
 - The host application, or its plugins, may add buttons or items before the title.
 - **Net title** -- inline title for the current net. The host application decides whether the title is editable or read-only, and may hide it entirely.
 
@@ -114,8 +114,8 @@ cells it depends on and the cells that use it. The numbers at the end of a row
 count both. Open a cell with the arrow at its left to edit its name, fields, arc
 weights, type assignments, or code in place. The Properties panel stays closed
 for these, since the cell holds the same fields. It still opens for what has no
-cell: an arc, a component instance, a metric, a constraint, or several items
-selected together. **Order by token flow**, beside the search button, lists the
+cell: an arc, a component instance, a metric, a constraint, a visualizer, or
+several items selected together. **Order by token flow**, beside the search button, lists the
 cells along the arcs, each declaration before the first cell that uses it.
 
 Code needs more room than a tree, so the sidebar is wider in Definitions. Each
@@ -268,10 +268,11 @@ The left sidebar holds **Entities**, one tree of everything in the net, in the g
 | **Parameters**             | Global parameters available in all user code. Click **+** to create. |
 | **Metrics**                | The model's metrics, saved with the net. Click **+** to create.      |
 | **Constraints**            | The conditions the model is meant to keep. Click **+** to create.    |
+| **Visualizers**            | Pictures of the whole net. Click **+** to create.                    |
 
 The **⋯** menu of a token type, a differential equation or a parameter offers **Duplicate**, which adds an editable copy of it; see [token types](petri-net-extensions.md#typed-vs-untyped-places), [differential equations](petri-net-extensions.md#differential-equations-dynamics) and [global parameters](petri-net-extensions.md#global-parameters).
 
-A group appears only when the net's [extensions](petri-net-extensions.md) allow it: Token Types needs colours, Differential Equations needs colours and dynamics, Parameters needs parameters. Metrics and constraints are always listed for the root net; they belong to the whole model, so the two groups are not shown while you edit a component. A metric or a constraint that is selected stays selected when you open a component or go back to the root net, and its panel stays open. A net with components gets a **Components** panel below the tree, once **Net Components** is switched on in [visual settings](visual-settings.md); that setting is off by default.
+A group appears only when the net's [extensions](petri-net-extensions.md) allow it: Token Types needs colours, Differential Equations needs colours and dynamics, Parameters needs parameters, Visualizers needs colours. Metrics and constraints are always listed for the root net; they belong to the whole model, so the two groups are not shown while you edit a component. A metric or a constraint that is selected stays selected when you open a component or go back to the root net, and its panel stays open. [Visualizers](net-visualizers.md) belong to the net that is open: the root net and each component have their own. A net with components gets a **Components** panel below the tree, once **Net Components** is switched on in [visual settings](visual-settings.md); that setting is off by default.
 
 A row shows the object's name. An object with a [title](#names-and-titles) shows the title, with its name below it.
 
@@ -362,7 +363,7 @@ To add a place by hand, give it a name, and write that name where an arc uses it
 
 A net in which a name breaks its rule, or two objects share a name, is exported with ids instead: there a name would not say which object is meant. What comes from a library keeps the id the library gives it.
 
-**Import**: loads a net from a `.yaml`, `.yml`, or `.json` file -- the format is detected from the content, so files exported by any Petrinaut version load the same way. A file may name its objects, give them ids, or mix the two. A link that names nothing in the file stops the import, and the message says which one. If node positions are missing, an automatic layout is applied on load.
+**Import**, on the Petrinaut website: loads a net from a `.yaml`, `.yml`, or `.json` file -- the format is detected from the content, so files exported by any Petrinaut version load the same way. A file may name its objects, give them ids, or mix the two. A link that names nothing in the file stops the import, and the message says which one. If node positions are missing, an automatic layout is applied on load.
 
 A net written before names had a rule is brought to it when it is opened or imported. A name written as free text takes the case of its kind, so `Waiting line` becomes `WaitingLine` and a parameter `arrivalRate` becomes `arrival_rate`. A name another object of the same net already has takes a number, as `Served2`. The name the object came with becomes its title, and the code that read the former name is rewritten. Where two places shared a name, the code of a transition follows the place its arcs reach; code that could mean either place stays as written. Arcs and every other link between objects stay as they were. After an import, a notice counts the names that were changed. Where code that reads a former name could not be rewritten, a warning names the objects that hold it, with the component of an object inside one. It stays until you dismiss it or open another net. The warning points to **Diagnostics** where the tab lists the errors. It does not for code inside a component, which **Diagnostics** does not check. Code that reads a name two objects shared may still run, reading the object that kept the name, so the warning asks you to check which of the two it means.
 

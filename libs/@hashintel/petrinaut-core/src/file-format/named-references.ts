@@ -26,9 +26,9 @@ type Keys = ReadonlyMap<string, string>;
 
 /**
  * The collections of a net whose objects a reference is looked for among,
- * with the kind of each. The constraints of a net are not one of them:
- * nothing in a file refers to a constraint, so the name of one takes no
- * reference from the place or the parameter that has the same name.
+ * with the kind of each. The constraints and the visualizers of a net are not
+ * among them: nothing in a file refers to one, so its name takes no reference
+ * from the place or the parameter that has the same name.
  */
 const netCollections = [
   ["places", "place"],
@@ -390,6 +390,7 @@ const convertNet = (
       (value) => component(value, document.components, "implementation"),
     ),
   );
+  convert("visualizers", "visualizer");
   convert("metrics", "metric");
   convert("constraints", "constraint");
   convert("scenarios", "scenario", (scenario) =>

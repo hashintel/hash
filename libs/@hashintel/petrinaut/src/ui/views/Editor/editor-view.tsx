@@ -16,16 +16,18 @@ import { useAssistantChoice } from "../../plugins/plugin-assistant";
 import { useCanvasRegistration } from "../../plugins/plugin-editor";
 import { PluginRoots } from "../../plugins/plugin-outlets";
 import { Stack } from "../../shared/stack";
-import { SDCPNView } from "../SDCPN/sdcpn-view";
 import { PetrinautIconProvider } from "../shared/icon-provider";
 import { BottomBar } from "./components/BottomBar/bottom-bar";
 import { TopBar } from "./components/TopBar/top-bar";
+import { CanvasRegion } from "./editor-view/canvas-region";
 import { CodeNavigationProvider } from "./editor-view/code-navigation-provider";
 import {
   AssistantCommands,
   EditorAssistantPanel,
 } from "./editor-view/editor-assistant";
 import { EditorResizers } from "./editor-view/editor-resizers";
+import { EditorWindows } from "./editor-view/editor-windows";
+import { windowKinds } from "./editor-view/editor-windows/window-kinds";
 import { EmptyNetPrompt } from "./editor-view/empty-net-prompt";
 import { UserSettings } from "./editor-view/user-settings";
 import { BottomPanel } from "./panels/BottomPanel/panel";
@@ -112,7 +114,7 @@ const EditorViewContent = ({
             <div className={canvasContainerStyle}>
               <LeftSideBar />
               <PropertiesPanel />
-              <SDCPNView onControllerChange={registerController} />
+              <CanvasRegion onControllerChange={registerController} />
               {!isEmptyNetPromptDismissed && (
                 <EmptyNetPrompt
                   onDismiss={() => setEmptyNetPromptDismissed(true)}
@@ -128,6 +130,7 @@ const EditorViewContent = ({
         </SimulationWorkspace>
         <EditorAssistantPanel />
         <EditorResizers canvasShows={canvasShows} />
+        <EditorWindows kinds={windowKinds} />
       </Stack>
     </>
   );

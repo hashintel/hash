@@ -6,6 +6,7 @@ import { use } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ExperimentsActionsContext } from "../../../../../../../react/experiments/context";
+import { WindowsEditor } from "../../../../editor-view/editor-windows.test-helpers";
 import { makeParameterSweepExperiment } from "../experiments-story-fixtures";
 import { SweepSurface } from "./sweep-surface";
 
@@ -121,6 +122,36 @@ const renderSurface = (
   );
   return setSweepSelection;
 };
+
+describe("SweepSurface choices", () => {
+  it("shows the axes and the metric chosen before it was mounted again", () => {
+    const surface = (shown: boolean) => (
+      <WindowsEditor>
+        {shown ? (
+          <SweepSurface experiment={threeAxes} following={false} />
+        ) : null}
+      </WindowsEditor>
+    );
+    const view = render(surface(true));
+    const selected = (name: string) =>
+      screen.getByRole<HTMLSelectElement>("combobox", { name }).value;
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Surface X parameter" }),
+      { target: { value: "initial_infected" } },
+    );
+    const metricId = threeAxes.metricSpecs.at(-1)!.id;
+    fireEvent.change(screen.getByRole("combobox", { name: "Surface metric" }), {
+      target: { value: metricId },
+    });
+
+    view.rerender(surface(false));
+    view.rerender(surface(true));
+
+    expect(selected("Surface X parameter")).toBe("initial_infected");
+    expect(selected("Surface Y parameter")).toBe("recovery_days");
+    expect(selected("Surface metric")).toBe(metricId);
+  });
+});
 
 describe("SweepSurface picks", () => {
   it("collapses every axis to a point: the shown ones at the pick, the hidden one at the middle of its range", () => {
