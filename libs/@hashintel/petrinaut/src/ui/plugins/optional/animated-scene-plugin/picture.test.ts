@@ -1,0 +1,613 @@
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { compileScene, placesOf } from "./animated-scene.test-helpers";
+import { modelStore } from "./model-store";
+import { mountAnimatedScene } from "./picture";
+import { disposeScene, drawScene } from "./renderer";
+
+import type {
+  VisualizerFrame,
+  VisualizerNotice,
+  VisualizerState,
+} from "../../plugin-visualizer";
+import type { AnimatedSceneProgram } from "./compile";
+
+// The renderer needs WebGL, and reads colours through a canvas. Neither is
+// here, and neither is what a picture is: it decides what to draw, and when.
+vi.mock("./renderer", () => ({ drawScene: vi.fn(), disposeScene: vi.fn() }));
+vi.mock("./color", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./color")>();
+  const { Color } = await import("three");
+  return { ...original, colorOf: (css: string) => new Color(css) };
+});
+
+const drawn = vi.mocked(drawScene);
+const ending: AbortController[] = [];
+let now = 0;
+
+beforeEach(() => {
+  drawn.mockReset();
+  drawn.mockReturnValue(null);
+  now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+});
+
+afterEach(() => {
+  // A picture listens for the models that arrive until it ends.
+  for (const controller of ending.splice(0)) {
+    controller.abort();
+  }
+  vi.restoreAllMocks();
+});
+
+/** A part on the dock at the left, or in the truck four units to the right. */
+const dockAndTruck = `return (
+  <Visualizer.Scene navigation="orbit" camera={[6, 5, 8]} target={[0, 0, 0]}>
+    <box position={[-9, 0, 0]} />
+    {places.Dock.tokens.map((part) => (
+      <box key={part.id} position={[0, 0, 0]} />
+    ))}
+    {places.Truck.tokens.map((part) => (
+      <box key={part.id} position={[4, 0, 0]} move={{ duration: 1, ease: "linear" }} />
+    ))}
+  </Visualizer.Scene>
+);`;
+
+const holding = (held: Parameters<typeof placesOf>[0]): VisualizerState => ({
+  places: placesOf(held),
+  parameters: {},
+});
+
+/** One firing of `Load`, and the state it left. */
+const loaded = (state: VisualizerState) => ({
+  firings: [{ time: 1, transitions: ["Load"], state }],
+  state,
+});
+
+/** A picture of `code`, drawn as the editor does: what a call leaves out stays. */
+const mount = async (code: string, state: VisualizerState) => {
+  const canvas = document.createElement("canvas");
+  // jsdom has no pointer capture.
+  canvas.setPointerCapture = vi.fn();
+  canvas.releasePointerCapture = vi.fn();
+  const notify = vi.fn<(notices: readonly VisualizerNotice[]) => void>();
+  const redraw = vi.fn();
+  const controller = new AbortController();
+  ending.push(controller);
+  const draw = mountAnimatedScene({
+    canvas,
+    signal: controller.signal,
+    redraw,
+    notify,
+  });
+
+  let frame: VisualizerFrame<AnimatedSceneProgram> = {
+    compiled: await compileScene(code),
+    size: { width: 400, height: 300, pixelRatio: 2 },
+    state,
+    time: 0,
+    firings: [],
+    animate: false,
+    speed: 1,
+  };
+  draw(frame);
+
+  return {
+    canvas,
+    notify,
+    redraw,
+    end: () => controller.abort(),
+    /** Draws again `after` milliseconds. Whether the picture asked for one more. */
+    draw: (
+      after: number,
+      changes: Partial<VisualizerFrame<AnimatedSceneProgram>> = {},
+    ): boolean => {
+      now += after;
+      frame = { ...frame, animate: true, firings: [], ...changes };
+      redraw.mockClear();
+      draw(frame);
+      return redraw.mock.calls.length > 0;
+    },
+  };
+};
+
+/** A pointer event. jsdom has mouse events only, which carry no pointer. */
+const pointerEvent = (type: string, pointerId: number, x = 0, y = 0) =>
+  Object.assign(new MouseEvent(type, { clientX: x, clientY: y }), {
+    pointerId,
+  });
+
+/** Lets no request finish, until it is cancelled. */
+const holdRequests = () =>
+  vi.spyOn(globalThis, "fetch").mockImplementation(
+    (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () =>
+          reject(new Error("The load was cancelled.")),
+        );
+      }),
+  );
+
+/** Where each box last drawn is, along x. */
+const drawnAlongX = () =>
+  drawn.mock.lastCall?.[1].scene.nodes.map((node) => node.position[0]);
+
+describe("the picture of an animated scene", () => {
+  it("draws a saved Animated.Scene with its declared models", async () => {
+    await mount(
+      `return <Animated.Scene models={{ Crate: "/crate.glb" }}>
+        <model name="Crate" position={[3, 0, 0]} />
+      </Animated.Scene>;`,
+      holding({}),
+    );
+    expect(drawnAlongX()).toEqual([3]);
+    expect(drawn.mock.lastCall?.[1].models.get("Crate")).toBe("/crate.glb");
+  });
+
+  it("releases the canvas when the editor ends its picture", async () => {
+    const { canvas, end } = await mount(dockAndTruck, holding({ Dock: [7n] }));
+    end();
+    expect(disposeScene).toHaveBeenCalledWith(canvas);
+  });
+
+  it("draws the state it is given, and asks for no other draw while nothing moves", async () => {
+    const { canvas, redraw } = await mount(
+      dockAndTruck,
+      holding({ Dock: [7n] }),
+    );
+
+    expect(drawn).toHaveBeenCalledExactlyOnceWith(
+      canvas,
+      expect.objectContaining({ pixelRatio: 2 }),
+    );
+    expect(drawnAlongX()).toEqual([-9, 0]);
+    // The view is fitted to the box that has no key, which stays.
+    expect(
+      drawn.mock.lastCall?.[1].fitTo?.map((node) => node.position[0]),
+    ).toEqual([-9]);
+    expect(redraw).not.toHaveBeenCalled();
+  });
+
+  it("moves a keyed element over the draws after a firing, by the seconds of the run that pass", async () => {
+    const { draw } = await mount(dockAndTruck, holding({ Dock: [7n] }));
+
+    // `Load` moves the part to the truck, in a run played at twice its pace.
+    const firing = { ...loaded(holding({ Truck: [7n] })), speed: 2 };
+    expect(draw(1000, firing)).toBe(true);
+    expect(drawnAlongX()).toEqual([-9, 0]);
+    // 50 ms later, a tenth of a second of the run has passed.
+    expect(draw(50)).toBe(true);
+    expect(drawnAlongX()?.[1]).toBeCloseTo(0.4);
+    // Even a long foreground frame counts all the time that passed.
+    expect(draw(4000)).toBe(false);
+    expect(drawnAlongX()).toEqual([-9, 4]);
+  });
+
+  it.each([0.5, 1, 2])(
+    "keeps up with playback at 5 FPS and speed %s",
+    async (speed) => {
+      const { draw } = await mount(dockAndTruck, holding({ Dock: [7n] }));
+      draw(16, { ...loaded(holding({ Truck: [7n] })), speed });
+
+      const duration = 1000 / speed;
+      let elapsed = 0;
+      while (elapsed < duration) {
+        const step = Math.min(200, duration - elapsed);
+        elapsed += step;
+        draw(step);
+        expect(drawnAlongX()?.[1]).toBeCloseTo((4 * elapsed) / duration);
+      }
+      // Repeated fractional steps can leave a floating-point remainder.
+      expect(draw(1)).toBe(false);
+      expect(drawnAlongX()).toEqual([-9, 4]);
+    },
+  );
+
+  it.each([false, true])(
+    "excludes time in a background tab, with a hidden draw: %s",
+    async (drawWhileHidden) => {
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+      const { draw } = await mount(dockAndTruck, holding({ Dock: [7n] }));
+      draw(16, loaded(holding({ Truck: [7n] })));
+      draw(200);
+      expect(drawnAlongX()?.[1]).toBeCloseTo(0.8);
+
+      hidden.mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      if (drawWhileHidden) {
+        draw(4000);
+        expect(drawnAlongX()?.[1]).toBeCloseTo(0.8);
+      } else {
+        now += 4000;
+      }
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+
+      expect(draw(200)).toBe(true);
+      expect(drawnAlongX()?.[1]).toBeCloseTo(1.6);
+      expect(draw(600)).toBe(false);
+      expect(drawnAlongX()).toEqual([-9, 4]);
+    },
+  );
+
+  it("goes through every firing since the last draw", async () => {
+    const { draw } = await mount(dockAndTruck, holding({ Dock: [7n] }));
+    const away = holding({ Truck: [7n] });
+    const back = holding({ Dock: [7n] });
+
+    draw(16, {
+      firings: [
+        { time: 1, transitions: ["Load"], state: away },
+        { time: 2, transitions: ["Ship"], state: back },
+      ],
+      state: back,
+    });
+    draw(100);
+
+    // On its way to the truck, though the state in view has it on the dock.
+    expect(drawnAlongX()?.[1]).toBeGreaterThan(0);
+  });
+
+  it("shows the state at once when the editor says so, and ends the moves", async () => {
+    const { draw } = await mount(dockAndTruck, holding({ Dock: [7n] }));
+    draw(16, loaded(holding({ Truck: [7n] })));
+
+    expect(draw(16, { animate: false })).toBe(false);
+
+    expect(drawnAlongX()).toEqual([-9, 4]);
+  });
+
+  it("takes in a state that no firing led to without a move", async () => {
+    const { draw } = await mount(dockAndTruck, holding({ Dock: [7n] }));
+
+    expect(draw(16, { state: holding({ Truck: [7n] }) })).toBe(false);
+
+    expect(drawnAlongX()).toEqual([-9, 4]);
+  });
+
+  it("reads the state again for another size", async () => {
+    const { draw } = await mount(
+      `return (
+        <Visualizer.Scene>
+          <box key="floor" size={[width / 100, 1, height / 100]} />
+        </Visualizer.Scene>
+      );`,
+      holding({}),
+    );
+
+    draw(16, { size: { width: 800, height: 600, pixelRatio: 1 } });
+
+    expect(drawn.mock.lastCall?.[1].scene.nodes).toEqual([
+      expect.objectContaining({ size: [8, 1, 6] }),
+    ]);
+  });
+
+  it("keeps the state before and says why when one cannot be drawn", async () => {
+    const { draw, notify } = await mount(
+      `return (
+        <Visualizer.Scene>
+          {places.Dock.tokens.map((part) => (
+            <sphere key={part.id} position={[part.weight, 0, 0]} radius={1 / (part.weight - 3)} />
+          ))}
+        </Visualizer.Scene>
+      );`,
+      holding({ Dock: [5n] }),
+    );
+    expect(notify).not.toHaveBeenCalled();
+
+    // A part that weighs three has a radius that is no number.
+    draw(16, loaded(holding({ Dock: [5n, 3n] })));
+    draw(16);
+
+    expect(drawnAlongX()).toEqual([5]);
+    // Told once, for as long as it stays the same.
+    expect(notify.mock.calls).toEqual([
+      [[{ message: "`radius` of `<sphere>` takes a number." }]],
+    ]);
+
+    draw(16, loaded(holding({ Dock: [5n, 4n] })));
+    expect(notify).toHaveBeenLastCalledWith([]);
+  });
+
+  it("settles the incoming state when a departing element has an invalid exit pose", async () => {
+    const { draw, notify } = await mount(
+      `return (
+        <Visualizer.Scene>
+          {places.Dock.tokens.map((part) => (
+            <sphere key={part.id} position={[part.weight, 0, 0]} exit={{ radius: 1 / (part.weight - 3) }} />
+          ))}
+        </Visualizer.Scene>
+      );`,
+      holding({ Dock: [5n, 3n] }),
+    );
+    expect(notify).not.toHaveBeenCalled();
+
+    // A resize reads the incoming scene again in the same draw.
+    const moving = draw(16, {
+      ...loaded(holding({ Dock: [4n] })),
+      size: { width: 800, height: 600, pixelRatio: 1 },
+    });
+    expect(moving).toBe(false);
+    expect(drawnAlongX()).toEqual([4]);
+    expect(notify).toHaveBeenCalledExactlyOnceWith([
+      { message: "`radius` of `<sphere>` takes a number." },
+    ]);
+
+    draw(16, loaded(holding({})));
+    expect(notify).toHaveBeenLastCalledWith([]);
+  });
+
+  it("says which key is on more than one element", async () => {
+    const { notify } = await mount(
+      `return (
+        <Visualizer.Scene>
+          <box key="a" />
+          <box key="a" position={[2, 0, 0]} />
+        </Visualizer.Scene>
+      );`,
+      holding({}),
+    );
+
+    expect(notify).toHaveBeenCalledWith([
+      {
+        message:
+          "The key a is on more than one element. A key names one thing in the whole scene, so only the first element moves.",
+      },
+    ]);
+  });
+
+  it("says what the scene asks for and is not drawn", async () => {
+    const { draw, notify } = await mount(dockAndTruck, holding({ Dock: [7n] }));
+    expect(notify).not.toHaveBeenCalled();
+
+    drawn.mockReturnValue("This scene draws too many copies of its models.");
+    draw(16);
+    draw(16);
+
+    expect(notify).toHaveBeenCalledExactlyOnceWith([
+      { message: "This scene draws too many copies of its models." },
+    ]);
+  });
+
+  it("names an undeclared model once while it is on screen", async () => {
+    const { notify, draw } = await mount(
+      `return (
+        <Visualizer.Scene>
+          <group>{places.Dock.tokens.map(() => <model name="Trcuk" />)}</group>
+        </Visualizer.Scene>
+      );`,
+      holding({ Dock: [1n, 2n] }),
+    );
+
+    expect(notify).toHaveBeenCalledWith([
+      { message: expect.stringContaining("Trcuk") as string },
+    ]);
+    draw(16, { state: holding({}), animate: false });
+    expect(notify).toHaveBeenLastCalledWith([]);
+  });
+
+  it("keeps drawing other models when a URL cannot resolve on this page", async () => {
+    // A single slash after https: denotes a path against the compiler's
+    // HTTPS base, but the browser needs a valid host on an HTTP page.
+    const { notify } = await mount(
+      `return (
+        <Visualizer.Scene models={{ Crate: "https:/[broken/model.glb", Truck: "https://truck.example/truck.glb" }}>
+          <model name="Crate" />
+          <model name="Truck" />
+        </Visualizer.Scene>
+      );`,
+      holding({}),
+    );
+
+    const notices = notify.mock.lastCall?.[0];
+    expect(notices?.[0]?.action?.label).toBe("Load models from truck.example");
+    expect(notices?.[1]?.message).toContain("Model Crate did not load");
+  });
+
+  it("requests a model on this site only while the scene shows it, including inside groups", async () => {
+    holdRequests();
+    const { draw } = await mount(
+      `return (
+        <Visualizer.Scene models={{ Crate: "/held-crate.glb", Spare: "/held-spare.glb" }}>
+          <group><model name={places.Dock.count ? "Spare" : "Crate"} /></group>
+        </Visualizer.Scene>
+      );`,
+      holding({}),
+    );
+
+    expect(drawn.mock.lastCall?.[1].models).toEqual(
+      new Map([["Crate", "/held-crate.glb"]]),
+    );
+    expect(modelStore.getStates().has("/held-spare.glb")).toBe(false);
+    draw(16, { state: holding({ Dock: [7n] }), animate: false });
+    expect(modelStore.getStates().has("/held-spare.glb")).toBe(true);
+  });
+
+  it.each([
+    ["One", [7n]],
+    ["Zero", []],
+  ])(
+    "asks other sites for the same models when a token chooses %s",
+    async (chosen, Truck) => {
+      const request = holdRequests();
+      const one = `one-${chosen.toLowerCase()}.example`;
+      const two = `two-${chosen.toLowerCase()}.example`;
+      const { notify, draw } = await mount(
+        `return (
+          <Visualizer.Scene models={{ One: "https://${one}/one.glb", Zero: "https://${two}/zero.glb" }}>
+            {places.Dock.count > 0 && <model name={places.Truck.count > 0 ? "One" : "Zero"} />}
+          </Visualizer.Scene>
+        );`,
+        holding({ Truck }),
+      );
+
+      // Nothing is on screen, and the person is asked for both sites at once.
+      const actions = notify.mock.lastCall?.[0].map(({ action }) => action);
+      expect(actions?.map((action) => action?.label)).toEqual([
+        `Load models from ${one}`,
+        `Load models from ${two}`,
+      ]);
+      expect(request).not.toHaveBeenCalled();
+      for (const action of actions ?? []) {
+        action?.run();
+      }
+      const requested = () => request.mock.calls.map(([url]) => url);
+      const both = [`https://${one}/one.glb`, `https://${two}/zero.glb`];
+      expect(requested()).toEqual(both);
+
+      for (const held of [{ Dock: [7n] }, {}, { Dock: [7n] }]) {
+        draw(16, {
+          state: holding({ ...held, Truck }),
+          animate: false,
+        });
+      }
+      expect(requested()).toEqual(both);
+    },
+  );
+
+  it("keeps loading a model that leaves the scene, until the code changes", async () => {
+    holdRequests();
+    const { draw } = await mount(
+      `return (
+        <Visualizer.Scene models={{ Crate: "/crate.glb" }}>
+          {places.Dock.count > 0 && <model name="Crate" />}
+        </Visualizer.Scene>
+      );`,
+      holding({ Dock: [7n] }),
+    );
+    const status = () => modelStore.getStates().get("/crate.glb")?.status;
+
+    draw(16, { state: holding({}), animate: false });
+    expect(drawn.mock.lastCall?.[1].models.size).toBe(0);
+    expect(status()).toBe("loading");
+
+    draw(16, {
+      compiled: await compileScene("return <Visualizer.Scene />;"),
+      animate: false,
+    });
+    expect(status()).toBeUndefined();
+  });
+
+  it("turns the view with a drag and the wheel, and goes back on a double click", async () => {
+    const { draw, canvas, redraw } = await mount(
+      dockAndTruck,
+      holding({ Dock: [7n] }),
+    );
+    const orbit = () => drawn.mock.lastCall?.[1].orbit;
+    expect(canvas.style.cursor).toBe("grab");
+
+    canvas.dispatchEvent(pointerEvent("pointerdown", 1, 10, 10));
+    expect(canvas.style.cursor).toBe("grabbing");
+    // Another pointer turns nothing.
+    canvas.dispatchEvent(pointerEvent("pointermove", 2, 900, 900));
+    canvas.dispatchEvent(pointerEvent("pointermove", 1, 110, 10));
+    expect(redraw).toHaveBeenCalledTimes(1);
+    canvas.dispatchEvent(pointerEvent("lostpointercapture", 1));
+    canvas.dispatchEvent(pointerEvent("pointermove", 1, 500, 10));
+    draw(16);
+    expect(orbit()?.yaw).toBeCloseTo(0.8);
+    expect(canvas.style.cursor).toBe("grab");
+
+    const wheel = new WheelEvent("wheel", { deltaY: -32, cancelable: true });
+    canvas.dispatchEvent(wheel);
+    expect(redraw).toHaveBeenCalledTimes(1);
+    draw(16);
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(orbit()?.zoom).toBeGreaterThan(1);
+
+    canvas.dispatchEvent(new MouseEvent("dblclick"));
+    draw(16);
+    expect(orbit()).toEqual({ yaw: 0, pitch: 0, zoom: 1 });
+  });
+
+  it("offers orbit keys only while navigation is enabled", async () => {
+    const { canvas, draw, redraw } = await mount(
+      `return places.Dock.count > 0 ? <Visualizer.Scene navigation="orbit" /> : <Visualizer.Scene />;`,
+      holding({ Dock: [7n] }),
+    );
+    const press = (key: string, ctrlKey = false) =>
+      canvas.dispatchEvent(
+        new KeyboardEvent("keydown", { key, ctrlKey, cancelable: true }),
+      );
+    const orbit = () => drawn.mock.lastCall?.[1].orbit;
+    expect(canvas.tabIndex).toBe(0);
+    expect(canvas.getAttribute("aria-label")).toContain("Home");
+    expect(press("Tab")).toBe(true);
+    expect(press("+", true)).toBe(true);
+    expect(redraw).not.toHaveBeenCalled();
+    expect(press("ArrowRight")).toBe(false);
+    press("ArrowUp");
+    press("+");
+    expect(redraw).toHaveBeenCalledTimes(3);
+    draw(16);
+    expect(orbit()?.yaw).toBeGreaterThan(0);
+    expect(orbit()?.pitch).toBeLessThan(0);
+    expect(orbit()?.zoom).toBeGreaterThan(1);
+    press("Home");
+    draw(16);
+    expect(orbit()).toEqual({ yaw: 0, pitch: 0, zoom: 1 });
+    draw(16, loaded(holding({})));
+    expect(canvas.hasAttribute("tabindex")).toBe(false);
+    expect(canvas.hasAttribute("aria-label")).toBe(false);
+    expect(press("ArrowLeft")).toBe(true);
+    expect(redraw).not.toHaveBeenCalled();
+  });
+
+  it("resets the view and releases a drag when orbit is disabled", async () => {
+    const { canvas, draw, redraw } = await mount(
+      `return places.Dock.count > 0
+        ? <Visualizer.Scene navigation="orbit" />
+        : <Visualizer.Scene />;`,
+      holding({ Dock: [7n] }),
+    );
+    const release = vi.spyOn(canvas, "releasePointerCapture");
+    canvas.dispatchEvent(pointerEvent("pointerdown", 1));
+    canvas.dispatchEvent(pointerEvent("pointermove", 1, 100, 50));
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -32 }));
+
+    draw(16, loaded(holding({})));
+    expect(drawn.mock.lastCall?.[1].orbit).toEqual({
+      yaw: 0,
+      pitch: 0,
+      zoom: 1,
+    });
+    expect(release).toHaveBeenCalledWith(1);
+    expect(canvas.style.cursor).toBe("");
+    canvas.dispatchEvent(pointerEvent("pointermove", 1, 200, 50));
+    expect(redraw).not.toHaveBeenCalled();
+  });
+
+  it("leaves the pointer alone in a scene that does not turn", async () => {
+    const { canvas, redraw } = await mount(
+      `return <Visualizer.Scene><box key="a" /></Visualizer.Scene>;`,
+      holding({}),
+    );
+
+    const wheel = new WheelEvent("wheel", { deltaY: -32, cancelable: true });
+    canvas.dispatchEvent(wheel);
+
+    expect(wheel.defaultPrevented).toBe(false);
+    expect(canvas.style.cursor).toBe("");
+    expect(redraw).not.toHaveBeenCalled();
+  });
+
+  it("asks for nothing once it ended: not for the pointer, visibility, or a model", async () => {
+    const { canvas, redraw, end, draw } = await mount(
+      dockAndTruck,
+      holding({ Dock: [7n] }),
+    );
+
+    draw(16, loaded(holding({ Truck: [7n] })));
+    redraw.mockClear();
+    end();
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -32 }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    const other = new AbortController();
+    ending.push(other);
+    const requestModels = modelStore.subscribe(vi.fn(), other.signal);
+    requestModels(["https://models.example/another.glb"]);
+
+    expect(redraw).not.toHaveBeenCalled();
+  });
+});
