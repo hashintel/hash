@@ -63,13 +63,14 @@ import {
 } from "./auth/create-auth-handlers";
 // import { createUnverifiedEmailCleanupJob } from "./auth/create-unverified-email-cleanup-job";
 import { getActorIdFromRequest } from "./auth/get-actor-id";
+import { issueSiteIdentity } from "./auth/issue-site-identity";
 import { guardKratosProxy } from "./auth/kratos-endpoint-allowlist";
 import {
   oauthConsentRequestHandler,
   oauthConsentSubmissionHandler,
 } from "./auth/oauth-consent-handlers";
 import { hydraPublicUrl } from "./auth/ory-hydra";
-import { kratosPublicUrl } from "./auth/ory-kratos";
+import { kratosFrontendApi, kratosPublicUrl } from "./auth/ory-kratos";
 import { setupBlockProtocolExternalServiceMethodProxy } from "./block-protocol-external-service-method-proxy";
 import { createEmailTransporter } from "./email/create-email-transporter";
 import { setupFlowRunRecordHandler } from "./flows/setup-flow-run-record-handler";
@@ -338,16 +339,50 @@ const kratosProxy = guardKratosProxy({
           "access-control-allow-origin",
         );
 
-        return responseInterceptor((responseBuffer, _, __, inflightRes) => {
-          if (typeof expectedAccessControlAllowOriginHeader === "string") {
-            inflightRes.setHeader(
-              "access-control-allow-origin",
-              expectedAccessControlAllowOriginHeader,
-            );
-          }
+        return responseInterceptor(
+          async (responseBuffer, _, __, inflightRes) => {
+            if (typeof expectedAccessControlAllowOriginHeader === "string") {
+              inflightRes.setHeader(
+                "access-control-allow-origin",
+                expectedAccessControlAllowOriginHeader,
+              );
+            }
 
-          return Promise.resolve(responseBuffer);
-        })(proxyRes, req, res);
+            if (
+              !isSelfHostedInstance &&
+              process.env.SITE_IDENTITY_HANDOFF_ENABLED === "true"
+            ) {
+              const proof = await issueSiteIdentity({
+                method: req.method,
+                originalUrl: req.originalUrl,
+                headers: req.headers,
+                status: proxyRes.statusCode,
+                setCookies: proxyRes.headers["set-cookie"],
+                body: responseBuffer,
+                readSession: async (cookie) =>
+                  (
+                    await kratosFrontendApi.toSession(
+                      { cookie },
+                      {
+                        timeout: 500,
+                        maxRedirects: 0,
+                        signal: AbortSignal.timeout(500),
+                      },
+                    )
+                  ).data,
+              });
+              if (proof) {
+                inflightRes.setHeader("Cache-Control", "private, no-store");
+                inflightRes.setHeader("X-Site-Identity", proof);
+                inflightRes.appendHeader(
+                  "Access-Control-Expose-Headers",
+                  "X-Site-Identity",
+                );
+              }
+            }
+            return responseBuffer;
+          },
+        )(proxyRes, req, res);
       },
     },
   }),

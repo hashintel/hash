@@ -21,6 +21,7 @@ import {
   oryKratosClient,
   uiPathForKratosBrowserRedirect,
 } from "./shared/ory-kratos";
+import { sendSiteIdentity } from "./shared/send-site-identity";
 import { SsoProviderButtons } from "./shared/sso-provider-buttons";
 import { useKratosErrorHandler } from "./shared/use-kratos-flow-error-handler";
 import { WorkspaceContext } from "./shared/workspace-context";
@@ -325,7 +326,7 @@ const SigninPage: NextPageWithLayout = () => {
             updateLoginFlowBody,
           })
           // We logged in successfully! Let's redirect the user.
-          .then(async ({ data: loginResponse }) => {
+          .then(async ({ data: loginResponse, headers }) => {
             if (!isAal2Flow) {
               const redirectAction = loginResponse.continue_with?.find(
                 (
@@ -376,6 +377,7 @@ const SigninPage: NextPageWithLayout = () => {
               }
             }
 
+            void sendSiteIdentity(headers["x-site-identity"]);
             await completeSignin(flow);
           })
           .catch(handleFlowError)
